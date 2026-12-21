@@ -1,0 +1,43 @@
+# Changelog
+
+## [1.5.1] - 2026-12-21
+- **Storage Path Persistence**: Fixed add-on `run.sh` so WebUI-configured storage folders persist across container restarts when direct SMB isn't configured.
+- **Events & Playback Polish**: Added date filter + quick Download/Delete buttons on Events cards, auto-scroll for active Playback clips, and `F` / `M` keyboard shortcuts.
+
+## [1.5.0] - 2026-12-20
+- **Auto SD Grid / HD Fullscreen**: Streams lightweight SD `detect_stream` in multi-camera grids and automatically switches to HD in Fullscreen or `1×1` view (`SD`/`HD` badge toggleable per camera).
+- **Timeline Scrubbing & Bulk Delete**: Drag/click anywhere along the 24h Playback timeline to seek directly inside clips, plus multi-select checkboxes & bulk delete in the clips list.
+
+## [1.4.0] - 2026-12-20
+- **Seamless Home Assistant Panel Layout**: Removed duplicate left sidebar in favor of native HA clean header (`#ffffff` Light / `#111111` Dark) + horizontal underlined HA tabs (`#03a9f4` active bar) and inset filled `ha-textfield` inputs (`#f5f5f5` / `#2a2a2a`) for seamless Ingress integration.
+
+## [1.3.2] - 2026-12-20
+- **Authentic Home Assistant UI Styling**: Updated cards (`ha-card`), filled inputs (`ha-textfield`), pill buttons (`ha-button`), 28px dialogs (`ha-dialog`), and Light `#03a9f4` / Dark `#111111`/`#1c1c1c` headers to match native Home Assistant panels.
+- **Auto-Stop Playback**: Switching away from the Playback tab now automatically pauses the recording video player.
+
+## [1.3.1] - 2026-12-20
+- **Verified `hybrid` Mode (Now Default)**: Upgraded `hybrid` to verify P-frame bitrate spikes against an immediate JPEG pixel-diff frame (`bitrate + JPEG verify`) before recording, rejecting VBR/IR false positives while keeping near-zero idle CPU.
+
+## [1.3.0] - 2026-12-20
+- **Home Assistant Default Theme**: Restyled the WebUI to match Home Assistant's native default Light & Dark Material theme (`#03a9f4` accent, `#111111`/`#1c1c1c` dark surfaces, `#fafafa`/`#ffffff` light surfaces, HA toggle switches).
+- **Raised Default Motion Thresholds**: Increased default bitrate sensitivity (`1.45` → `1.85`), min P-frame floor (`500` → `900` B), and sustained frames guard (`2` → `5`), plus 2-GOP warmup hardening to eliminate idle false recordings (auto-migrates untouched legacy defaults).
+- Added add-on `CHANGELOG.md`.
+
+## [1.2.3] - 2026-12-20
+- Enabled `host_network: true` so `http://127.0.0.1:1984` connects directly to `go2rtc` on the Home Assistant host.
+- Synced `go2rtc_user`, `go2rtc_password`, and `insecure_tls` from add-on options on every restart and added support for inline URL credentials (`http://user:pass@host:1984`).
+
+## [1.2.2] - 2026-12-20
+- Set English as the primary default language (`EN | SK` switcher preserved), added in-app Help & Quick Guide dialog, and added `DOCS.md`.
+
+## [1.2.1] - 2026-12-20
+- Added **System / Light / Dark** theme switcher.
+
+## [1.2.0] - 2026-12-20
+- Added instant FIFO quota rotation (`max_storage_gb` & `retention_days`), quota usage bar, **Rotate now** button, Material SVG icons, and add-on `icon.png` / `logo.png`.
+
+## [1.1.0] - 2026-12-20
+- Added configurable local/NAS/SMB storage selection, responsive mobile/tablet/desktop UI, and clean camera-first live view.
+
+## [1.0.0] - 2026-12-20
+- Initial release: zero-transcoding Go NVR over `go2rtc`, GOP-aware motion recording, multi-server support, 24h timeline playback, and Home Assistant Ingress.

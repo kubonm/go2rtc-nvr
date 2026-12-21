@@ -1,0 +1,36 @@
+configuration:
+  server_name:
+    name: Názov NVR servera
+    description: Zobrazovaný názov v hlavičke NVR konzoly a v názve karty prehliadača.
+  storage_path:
+    name: Priečinok pre ukladanie nahrávok
+    description: Lokálny alebo sieťový priečinok pripojený v HA (napr. /media/go2rtc-nvr, /media/moj_nas/nvr alebo /share/nvr).
+  smb_url:
+    name: Priama SMB/CIFS sieťová cesta (voliteľné)
+    description: Voliteľná SMB cesta ako //192.168.1.50/nvr (alebo nechajte prázdne a pripojte sieťové úložisko cez Home Assistant → Úložisko do /media).
+  smb_user:
+    name: SMB Používateľ (voliteľné)
+  smb_password:
+    name: SMB Heslo (voliteľné)
+  go2rtc_url:
+    name: Primárna URL go2rtc servera
+    description: Adresa existujúceho go2rtc servera (ďalšie servery môžete pridať priamo vo WebUI).
+  go2rtc_user:
+    name: Používateľ go2rtc (voliteľné)
+  go2rtc_password:
+    name: Heslo go2rtc (voliteľné)
+  insecure_tls:
+    name: Ignorovať neoverený TLS certifikát
+  motion_mode:
+    name: Predvolený režim detekcie pohybu
+    description: "bitrate = analýza full-GOP P-framov (0 % CPU), hybrid = P-frame + záložná JPEG kontrola, jpeg = periodické JPEG snímky."
+  retention_days:
+    name: Retencia (dní)
+    description: Automatické mazanie starších nahrávok (0 = neobmedzene).
+  max_storage_gb:
+    name: Maximálne miesto na disku (GB)
+    description: Limit pre úložisko nahrávok (0 = neobmedzene).
+  auto_discover:
+    name: Automaticky objaviť kamery pri štarte
+  enable_active:
+    name: Pri prvom objavení automaticky zapnúť aktívne streamy

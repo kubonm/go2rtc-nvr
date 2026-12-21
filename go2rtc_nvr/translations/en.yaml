@@ -1,0 +1,36 @@
+configuration:
+  server_name:
+    name: NVR Server Name
+    description: Display name shown in the NVR console header and browser title.
+  storage_path:
+    name: Recordings storage folder
+    description: Local or Home Assistant mounted network storage path (e.g. /media/go2rtc-nvr, /media/my_nas/nvr, or /share/nvr).
+  smb_url:
+    name: Direct SMB/CIFS share (optional)
+    description: Optional UNC share path like //192.168.1.50/nvr (or leave blank to use Home Assistant Storage network mounts under /media).
+  smb_user:
+    name: SMB Username (optional)
+  smb_password:
+    name: SMB Password (optional)
+  go2rtc_url:
+    name: Primary go2rtc URL
+    description: Base URL of your existing go2rtc server (additional servers can be added in the WebUI).
+  go2rtc_user:
+    name: go2rtc Username (optional)
+  go2rtc_password:
+    name: go2rtc Password (optional)
+  insecure_tls:
+    name: Ignore untrusted TLS certificate
+  motion_mode:
+    name: Default motion detection mode
+    description: "bitrate = full-GOP P-frame analysis (0% CPU), hybrid = GOP P-frame + JPEG backup, jpeg = periodic JPEG diff."
+  retention_days:
+    name: Retention (days)
+    description: Automatically delete recordings older than this many days (0 = keep forever).
+  max_storage_gb:
+    name: Max storage (GB)
+    description: Maximum disk space for recordings (0 = unlimited).
+  auto_discover:
+    name: Auto-discover cameras on startup
+  enable_active:
+    name: Auto-enable currently active streams during discovery

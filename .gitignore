@@ -1,0 +1,8 @@
+*.exe
+*.tmp
+dist/
+data/
+nvr_data/
+config.json
+.DS_Store
+Thumbs.db

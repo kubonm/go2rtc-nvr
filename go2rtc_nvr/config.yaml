@@ -1,0 +1,52 @@
+name: "go2rtc NVR"
+version: "1.5.1"
+slug: "go2rtc_nvr"
+description: "Ultra-lightweight Go NVR with motion recording, FIFO quota rotation, and Home Assistant styled web player for go2rtc"
+url: "https://github.com/kubonm/go2rtc-nvr"
+arch:
+  - amd64
+  - aarch64
+  - armv7
+startup: application
+boot: auto
+init: false
+host_network: true
+ingress: true
+ingress_port: 8090
+panel_icon: "mdi:cctv"
+panel_title: "go2rtc NVR"
+privileged:
+  - SYS_ADMIN
+map:
+  - media:rw
+  - share:rw
+options:
+  server_name: "Home Assistant NVR"
+  storage_path: "/media/go2rtc-nvr"
+  smb_url: ""
+  smb_user: ""
+  smb_password: ""
+  go2rtc_url: "http://127.0.0.1:1984"
+  go2rtc_user: ""
+  go2rtc_password: ""
+  insecure_tls: false
+  motion_mode: "hybrid"
+  retention_days: 14
+  max_storage_gb: 50
+  auto_discover: true
+  enable_active: false
+schema:
+  server_name: str
+  storage_path: str
+  smb_url: str?
+  smb_user: str?
+  smb_password: password?
+  go2rtc_url: str
+  go2rtc_user: str?
+  go2rtc_password: password?
+  insecure_tls: bool
+  motion_mode: "list(bitrate|hybrid|jpeg|continuous|off)"
+  retention_days: "int(0,3650)"
+  max_storage_gb: "float(0,)"
+  auto_discover: bool
+  enable_active: bool
