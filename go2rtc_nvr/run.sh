@@ -1,47 +1,39 @@
 #!/bin/sh
 set -e
 
-OPT="/data/options.json"
-STORAGE_PATH="/media/go2rtc-nvr"
-SMB_MOUNTED=0
+OPTIONS=/data/options.json
+MOUNT=/media/nvr_smb
 
-if [ -f "$OPT" ]; then
-  CFG_PATH=$(jq -r '.storage_path // empty' "$OPT")
-  if [ -n "$CFG_PATH" ]; then
-    STORAGE_PATH="$CFG_PATH"
+option() { jq -r --arg key "$1" '.[$key] // empty' "$OPTIONS"; }
+
+mount_smb() {
+  user=$(option smb_user)
+  opts="rw,vers=3.0,iocharset=utf8"
+  if [ -n "$user" ]; then
+    # A file keeps the password out of the process list and may contain commas.
+    credentials=/run/smb-credentials
+    (umask 077 && printf 'username=%s\npassword=%s\n' "$user" "$(option smb_password)" > "$credentials")
+    opts="$opts,credentials=$credentials"
+  else
+    opts="$opts,guest"
   fi
-  SMB_URL=$(jq -r '.smb_url // empty' "$OPT")
-  if [ -n "$SMB_URL" ]; then
-    SMB_USER=$(jq -r '.smb_user // empty' "$OPT")
-    SMB_PASS=$(jq -r '.smb_password // empty' "$OPT")
-    MNT_DIR="/media/nvr_smb"
-    mkdir -p "$MNT_DIR"
-    OPTS="rw,vers=3.0,iocharset=utf8"
-    if [ -n "$SMB_USER" ]; then
-      OPTS="$OPTS,username=$SMB_USER,password=$SMB_PASS"
+  mkdir -p "$MOUNT"
+  mount -t cifs "$1" "$MOUNT" -o "$opts"
+}
+
+set -- -config /data/config.json -addr :8090
+if [ -f "$OPTIONS" ]; then
+  set -- "$@" -ha-options "$OPTIONS"
+  share=$(option smb_url)
+  if [ -n "$share" ]; then
+    echo "Mounting $share"
+    if mount_smb "$share"; then
+      mkdir -p "$MOUNT/go2rtc-nvr"
+      set -- "$@" -data "$MOUNT/go2rtc-nvr"
     else
-      OPTS="$OPTS,guest"
-    fi
-    echo "Mounting SMB storage $SMB_URL -> $MNT_DIR"
-    if mount -t cifs "$SMB_URL" "$MNT_DIR" -o "$OPTS"; then
-      STORAGE_PATH="$MNT_DIR/go2rtc-nvr"
-      SMB_MOUNTED=1
-    else
-      echo "WARNING: SMB mount failed, falling back to $STORAGE_PATH"
+      echo "WARNING: cannot mount $share, recording to the local folder"
     fi
   fi
 fi
 
-mkdir -p "$STORAGE_PATH"
-if [ "$SMB_MOUNTED" = "1" ]; then
-  exec /usr/local/bin/go2rtc-nvr \
-    -ha-options "$OPT" \
-    -config /data/config.json \
-    -data "$STORAGE_PATH" \
-    -addr :8090
-fi
-
-exec /usr/local/bin/go2rtc-nvr \
-  -ha-options "$OPT" \
-  -config /data/config.json \
-  -addr :8090
+exec /usr/local/bin/go2rtc-nvr "$@"

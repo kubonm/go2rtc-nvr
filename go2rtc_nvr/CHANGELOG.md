@@ -1,5 +1,29 @@
 # Changelog
 
+## [1.8.0] - 2026-12-24
+- **Native look**: the NVR now uses the header, tabs, cards, menus, font, language and colors of Home Assistant. Phones show one header instead of two.
+- **Camera details** in HD open with a click, with recording, sound, snapshot and the latest clips.
+- **Undo** for a deleted recording, **links** to a moment in a recording, **saving a picture** from it.
+- **New events** since your last visit are counted and marked, a **calendar** shows the days with recordings.
+- **Order of cameras** can be changed from the camera menu.
+- The open page updates itself after an update of the add-on.
+
+## [1.7.0] - 2026-12-23
+- **Access only through Home Assistant**: port `8090` has no login, so direct access is now refused. If you use `http://<address>:8090`, turn off `ingress_only` on the configuration page.
+- **Protection against a full disk**: the oldest recordings are deleted before the disk runs out, even when something else fills it. The last 24 hours and locked clips stay.
+- **Locked clips** are never deleted until you unlock them.
+- **Export** of a section of the timeline as one MP4 per camera, without loss of quality.
+
+## [1.6.0] - 2026-12-23
+- **Playback of all cameras in sync** or one by one, with a new zoomable timeline.
+- **Better motion detection**: finds short motion within about a second, adapts to the noise of each camera, zones can be drawn in the camera settings.
+- **Lower load**: hybrid mode asks go2rtc for far fewer snapshots.
+- **Fixed seeking** in recorded clips, including the old ones, stalled streams, overlapping clips and recording when snapshots fail.
+- **New web UI** in the Material style of Home Assistant that follows its theme.
+- **Options** on the configuration page no longer overwrite settings from the web UI on every restart.
+- **Security**: passwords are no longer returned by the API or visible in the process list.
+- **Removed** 32-bit ARM (`armv7`), which Home Assistant no longer supports.
+
 ## [1.5.1] - 2026-12-21
 - **Storage Path Persistence**: Fixed add-on `run.sh` so WebUI-configured storage folders persist across container restarts when direct SMB isn't configured.
 - **Events & Playback Polish**: Added date filter + quick Download/Delete buttons on Events cards, auto-scroll for active Playback clips, and `F` / `M` keyboard shortcuts.

@@ -1,0 +1,176 @@
+// Small DOM, formatting and API helpers shared by all views.
+import { lang, t } from './i18n.js';
+
+export const $ = id => document.getElementById(id);
+
+/** Creates an element. Text children are escaped by the DOM itself. */
+export function h(tag, props = {}, ...children) {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(props)) {
+    if (v === undefined || v === null || v === false) continue;
+    if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
+    else if (k === 'class') el.className = v;
+    else if (k === 'data') Object.assign(el.dataset, v);
+    else if (k in el && k !== 'list' && k !== 'href') el[k] = v;
+    else el.setAttribute(k, v === true ? '' : v);
+  }
+  el.append(...children.flat(9).filter(c => c !== null && c !== undefined && c !== false));
+  return el;
+}
+
+export function icon(name) {
+  const NS = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(NS, 'svg');
+  svg.setAttribute('class', 'icon');
+  const use = document.createElementNS(NS, 'use');
+  use.setAttribute('href', '#i-' + name);
+  svg.append(use);
+  return svg;
+}
+
+export const setIcon = (btn, name) => {
+  const use = btn.querySelector('use'), href = '#i-' + name;
+  if (use.getAttribute('href') !== href) use.setAttribute('href', href);
+};
+
+export const iconButton = (name, title, onclick, cls = '') =>
+  h('button', { type: 'button', class: 'icon-btn ' + cls, title, 'aria-label': title, onclick }, icon(name));
+
+export const pressed = (el, on) => el.setAttribute('aria-pressed', String(!!on));
+
+export function debounce(fn, ms) {
+  let timer;
+  return (...args) => { clearTimeout(timer); timer = setTimeout(fn, ms, ...args); };
+}
+
+// --- API. All URLs are relative, which Home Assistant ingress requires. ---
+
+export const url = path => new URL(path, document.baseURI).href;
+export const wsURL = path => url(path).replace(/^http/, 'ws');
+export const thumbURL = clip => url(`api/recordings/${encodeURIComponent(clip.id)}/thumb.jpg`);
+export const videoURL = (clip, download) => url(`api/recordings/${encodeURIComponent(clip.id)}/video.mp4${download ? '?download=1' : ''}`);
+
+async function call(method, path, body) {
+  const res = await fetch(url(path), {
+    method,
+    headers: body === undefined ? {} : { 'Content-Type': 'application/json' },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw Object.assign(new Error(data.error || `HTTP ${res.status}`), { status: res.status });
+  return data;
+}
+export const api = {
+  get: path => call('GET', path),
+  post: (path, body = {}) => call('POST', path, body),
+  put: (path, body) => call('PUT', path, body),
+  del: path => call('DELETE', path),
+};
+
+// Kept here because it moves between containers that may be emptied meanwhile.
+export const toastBar = $('toast');
+let toastTimer;
+/** Options: true for an error, or {action: {label, run}, ms}; ms 0 stays until hideToast(). */
+export function toast(message, options = {}) {
+  const { action, ms } = options === true ? { ms: 7000 } : options;
+  const el = toastBar;
+  el.replaceChildren(h('span', {}, message),
+    action && h('button', { type: 'button', class: 'btn plain small', onclick: () => { hideToast(); action.run(); } }, action.label) || '');
+  el.hidden = false;
+  // A modal dialog covers everything else, so show the message inside it.
+  (document.querySelector('dialog[open]') || document.fullscreenElement || document.body).append(el);
+  clearTimeout(toastTimer);
+  if (ms !== 0) toastTimer = setTimeout(hideToast, ms || 4000);
+}
+export function hideToast() {
+  clearTimeout(toastTimer);
+  toastBar.hidden = true;
+}
+
+/** Offers data made in the browser as a file. */
+export function saveBlob(blob, name) {
+  const link = h('a', { href: URL.createObjectURL(blob), download: name });
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 60000);
+}
+
+export async function copyText(text) {
+  // Home Assistant often runs over plain http, where the clipboard is missing.
+  if (await navigator.clipboard?.writeText(text).then(() => true, () => false)) return;
+  const area = h('textarea', { value: text, style: 'position:fixed;opacity:0' });
+  document.body.append(area);
+  area.select();
+  const ok = document.execCommand('copy');
+  area.remove();
+  if (!ok) throw new Error(text);
+}
+
+/** Keeps the screen on while the condition is met; needs https. */
+let wakeLock = null, awake = false;
+export async function keepAwake(on) {
+  awake = on;
+  if (!on) { wakeLock?.release(); wakeLock = null; return; }
+  if (document.hidden || (wakeLock && !wakeLock.released)) return;
+  const lock = await navigator.wakeLock?.request('screen').catch(() => null);
+  if (awake) wakeLock = lock; else lock?.release();
+}
+// The browser takes the lock away from a hidden page.
+document.addEventListener('visibilitychange', () => { if (awake) keepAwake(true); });
+
+/** Runs an async action and shows its error instead of failing silently. */
+export async function attempt(fn) {
+  try {
+    return await fn();
+  } catch (err) {
+    toast(err.message || t('error'), true);
+    return undefined;
+  }
+}
+
+// --- Formatting ---
+
+const pad = n => String(n).padStart(2, '0');
+
+export function bytes(n) {
+  if (!n) return '0 B';
+  const units = ['B', 'KB', 'MB', 'GB', 'TB'];
+  const i = Math.min(units.length - 1, Math.floor(Math.log2(n) / 10));
+  return `${(n / 1024 ** i).toFixed(i > 1 ? 1 : 0)} ${units[i]}`;
+}
+export function duration(sec) {
+  sec = Math.max(0, Math.round(sec || 0));
+  const m = Math.floor(sec / 60) % 60, hrs = Math.floor(sec / 3600);
+  return hrs ? `${hrs}:${pad(m)}:${pad(sec % 60)}` : `${m}:${pad(sec % 60)}`;
+}
+export const clock = ms => { const d = new Date(ms); return `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`; };
+export const clockShort = ms => clock(ms).slice(0, 5);
+export const dayKey = ms => { const d = new Date(ms); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
+export const dayStart = ms => new Date(ms).setHours(0, 0, 0, 0);
+export const addDays = (ms, n) => { const d = new Date(ms); return d.setDate(d.getDate() + n); };
+export const parseDay = key => new Date(key + 'T00:00:00').getTime();
+export const dateLong = ms => new Date(ms).toLocaleDateString(lang(), { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+export const dateShort = ms => new Date(ms).toLocaleDateString(lang(), { weekday: 'short', day: 'numeric', month: 'numeric' });
+/** "Today", "Yesterday" or the date, as in the logbook of Home Assistant. */
+export function dayName(ms) {
+  const today = dayStart(Date.now());
+  if (dayStart(ms) === today) return t('today');
+  if (dayStart(ms) === dayStart(addDays(today, -1))) return t('yesterday');
+  return new Date(ms).toLocaleDateString(lang(), { weekday: 'long', day: 'numeric', month: 'long' });
+}
+/** Time for file names and links: 2026-12-24T10-30-00 with the given separator. */
+export const stamp = (ms, colon = '-') => `${dayKey(ms)}T${clock(ms).replaceAll(':', colon)}`;
+
+/** Adds numeric start/end to a recording received from the API. */
+export function toClip(rec) {
+  const start = Date.parse(rec.start_time);
+  return { ...rec, start, end: start + rec.duration_sec * 1000 };
+}
+
+export const pref = {
+  get(key, fallback) {
+    try { return JSON.parse(localStorage.getItem('nvr.' + key)) ?? fallback; } catch { return fallback; }
+  },
+  set(key, value) {
+    try { localStorage.setItem('nvr.' + key, JSON.stringify(value)); } catch { /* private mode */ }
+  },
+};

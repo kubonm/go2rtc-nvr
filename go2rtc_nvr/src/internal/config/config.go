@@ -1,30 +1,41 @@
+// Package config holds the persisted NVR configuration: go2rtc servers, cameras
+// and recording defaults.
 package config
 
 import (
-	"crypto/tls"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
-	"net/http"
-	"net/url"
 	"os"
 	"path/filepath"
-	"sort"
+	"slices"
 	"strings"
 	"sync"
-	"time"
 )
 
-// MotionMode constants define how a camera triggers recordings.
+// Motion modes define how a camera triggers recordings.
 const (
-	ModeBitrate    = "bitrate"    // Pure fMP4 P-frame window anomaly (~0% CPU)
-	ModeHybrid     = "hybrid"     // Smart hybrid: P-frame spike triggers JPEG verification + slow CBR backup
-	ModeJPEG       = "jpeg"       // Periodic pure-Go JPEG grid diff
-	ModeContinuous = "continuous" // Continuous segmented recording
-	ModeOff        = "off"        // Live view & manual recording only
+	ModeBitrate    = "bitrate"    // fMP4 P-frame size anomaly (~0% CPU)
+	ModeHybrid     = "hybrid"     // P-frame spike verified by a JPEG diff
+	ModeJPEG       = "jpeg"       // periodic JPEG grid diff
+	ModeContinuous = "continuous" // 24/7 segmented recording
+	ModeOff        = "off"        // live view and manual recording only
 )
 
+const (
+	currentVersion    = 3
+	defaultServerName = "go2rtc NVR"
+	defaultListenAddr = ":8090"
+	defaultDataDir    = "nvr_data"
+)
+
+var (
+	ErrNotFound = errors.New("not found")
+	ErrConflict = errors.New("already exists")
+	ErrInvalid  = errors.New("invalid value")
+)
+
+// Zone is a detection rectangle in relative (0..1) picture coordinates.
 type Zone struct {
 	X float64 `json:"x"`
 	Y float64 `json:"y"`
@@ -32,7 +43,7 @@ type Zone struct {
 	H float64 `json:"h"`
 }
 
-type ServerConfig struct {
+type Server struct {
 	ID          string `json:"id"`
 	Name        string `json:"name"`
 	URL         string `json:"url"`
@@ -41,7 +52,7 @@ type ServerConfig struct {
 	InsecureTLS bool   `json:"insecure_tls,omitempty"`
 }
 
-type DefaultsConfig struct {
+type Defaults struct {
 	MotionMode         string  `json:"motion_mode"`
 	PreBufferSeconds   int     `json:"pre_buffer_seconds"`
 	PostRecordSeconds  int     `json:"post_record_seconds"`
@@ -56,13 +67,16 @@ type DefaultsConfig struct {
 	JPEGAreaPercent    float64 `json:"jpeg_area_percent"`
 }
 
-type CameraConfig struct {
+// Camera is one recorded stream. Zero values of the tuning fields mean
+// "use the global default".
+type Camera struct {
 	ID                 string  `json:"id"`
 	ServerID           string  `json:"server_id"`
 	Name               string  `json:"name"`
 	Stream             string  `json:"stream"`
 	DetectStream       string  `json:"detect_stream,omitempty"`
 	Enabled            bool    `json:"enabled"`
+	Order              int     `json:"order,omitempty"` // position in the UI, 0 = not chosen
 	MotionMode         string  `json:"motion_mode,omitempty"`
 	PreBufferSeconds   int     `json:"pre_buffer_seconds,omitempty"`
 	PostRecordSeconds  int     `json:"post_record_seconds,omitempty"`
@@ -73,621 +87,339 @@ type CameraConfig struct {
 	Zones              []Zone  `json:"zones,omitempty"`
 }
 
-type EffectiveCameraConfig struct {
-	CameraConfig
-	Server             ServerConfig
-	MotionMode         string
-	PreBufferSeconds   int
-	PostRecordSeconds  int
-	MaxClipSeconds     int
-	BitrateSensitivity float64
-	BitrateMinBytes    int
-	BitrateConsecutive int
-	JPEGIntervalMS     int
-	JPEGThreshold      int
-	JPEGAreaPercent    float64
+// EffectiveCamera is a Camera with every default filled in, plus its server.
+type EffectiveCamera struct {
+	Camera
+	Server         Server
+	MaxClipSeconds int
+	JPEGIntervalMS int
+	JPEGThreshold  int
 }
 
+// HAOptions remembers the Home Assistant add-on options applied last, so that
+// only options the user really changed override settings made in the web UI.
+type HAOptions struct {
+	ServerName    string  `json:"server_name"`
+	StoragePath   string  `json:"storage_path"`
+	Go2RTCURL     string  `json:"go2rtc_url"`
+	MotionMode    string  `json:"motion_mode"`
+	RetentionDays int     `json:"retention_days"`
+	MaxStorageGB  float64 `json:"max_storage_gb"`
+}
+
+// Data is the plain configuration document as stored on disk.
+type Data struct {
+	Version    int        `json:"config_version,omitempty"`
+	ServerName string     `json:"server_name"`
+	ListenAddr string     `json:"listen_addr"`
+	DataDir    string     `json:"data_dir"`
+	Servers    []Server   `json:"servers"`
+	Defaults   Defaults   `json:"defaults"`
+	Cameras    []Camera   `json:"cameras"`
+	HAOptions  *HAOptions `json:"ha_options,omitempty"`
+
+	// Single-server fields of the first releases, migrated on load.
+	LegacyURL         string `json:"go2rtc_url,omitempty"`
+	LegacyInsecureTLS bool   `json:"insecure_tls,omitempty"`
+}
+
+// Config guards Data and persists every change.
 type Config struct {
-	mu            sync.RWMutex
-	path          string
-	ConfigVersion int            `json:"config_version,omitempty"`
-	ServerName    string         `json:"server_name"`
-	ListenAddr    string         `json:"listen_addr"`
-	DataDir       string         `json:"data_dir"`
-	Servers       []ServerConfig `json:"servers"`
-	Defaults      DefaultsConfig `json:"defaults"`
-	Cameras       []CameraConfig `json:"cameras"`
+	mu   sync.RWMutex
+	path string
+	data Data
 
-	// Legacy single-server fields (migrated into Servers on load)
-	Go2RTCURL   string `json:"go2rtc_url,omitempty"`
-	InsecureTLS bool   `json:"insecure_tls,omitempty"`
+	// dataDirOverride wins over Data.DataDir but is never saved. It is used for
+	// storage that exists only while the add-on runs, such as an SMB mount.
+	dataDirOverride string
 }
 
-func DefaultConfig() *Config {
-	return &Config{
-		ConfigVersion: 3,
-		ServerName:    "go2rtc NVR",
-		ListenAddr:    ":8090",
-		DataDir:       "nvr_data",
-		Servers: []ServerConfig{
-			{
-				ID:   "default",
-				Name: "go2rtc",
-				URL:  "http://127.0.0.1:1984",
-			},
-		},
-		Defaults: DefaultsConfig{
-			MotionMode:         ModeHybrid,
-			PreBufferSeconds:   6,
-			PostRecordSeconds:  10,
-			MaxClipSeconds:     300,
-			RetentionDays:      14,
-			MaxStorageGB:       50,
-			BitrateSensitivity: 1.85,
-			BitrateMinBytes:    900,
-			BitrateConsecutive: 5,
-			JPEGIntervalMS:     2000,
-			JPEGThreshold:      20,
-			JPEGAreaPercent:    1.0,
-		},
-		Cameras: []CameraConfig{},
+// New returns an in-memory configuration with default values.
+func New() *Config {
+	return &Config{data: defaultData()}
+}
+
+// Load reads the configuration file. A missing file yields the defaults and
+// created == true; nothing is written until the first change.
+func Load(path string) (cfg *Config, created bool, err error) {
+	raw, err := os.ReadFile(path)
+	if errors.Is(err, os.ErrNotExist) {
+		cfg = New()
+		cfg.path = path
+		return cfg, true, nil
 	}
-}
-
-func LoadOrCreate(path string) (*Config, bool, error) {
-	cfg := DefaultConfig()
-	cfg.path = path
-
-	data, err := os.ReadFile(path)
 	if err != nil {
-		if errors.Is(err, os.ErrNotExist) {
-			return cfg, true, nil
-		}
 		return nil, false, err
 	}
 
-	cfg.ConfigVersion = 0
-	if err := json.Unmarshal(data, cfg); err != nil {
+	data := defaultData()
+	defaultServers := data.Servers
+	data.Version = 0
+	data.Servers = nil
+	if err := json.Unmarshal(raw, &data); err != nil {
 		return nil, false, fmt.Errorf("parse config %s: %w", path, err)
 	}
-	cfg.path = path
-	prevVer := cfg.ConfigVersion
-	cfg.applyMissingDefaults()
-	if prevVer < 3 {
-		_ = cfg.Save()
+	if data.Servers == nil && data.LegacyURL == "" {
+		data.Servers = defaultServers
+	}
+
+	migrated := data.Version < currentVersion
+	data.normalize()
+	cfg = &Config{path: path, data: data}
+	if migrated {
+		if err := cfg.Save(); err != nil {
+			return nil, false, fmt.Errorf("save migrated config: %w", err)
+		}
 	}
 	return cfg, false, nil
 }
 
-func (c *Config) applyMissingDefaults() {
-	def := DefaultConfig().Defaults
-	if strings.TrimSpace(c.ServerName) == "" {
-		c.ServerName = "go2rtc NVR"
+// Snapshot returns an independent copy of the current configuration.
+func (c *Config) Snapshot() Data {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	d := c.data.clone()
+	if c.dataDirOverride != "" {
+		d.DataDir = c.dataDirOverride
 	}
-	if c.ListenAddr == "" {
-		c.ListenAddr = ":8090"
-	}
-	if c.DataDir == "" {
-		c.DataDir = "nvr_data"
-	}
-
-	// Migrate legacy go2rtc_url if Servers is empty.
-	if len(c.Servers) == 0 && c.Go2RTCURL != "" {
-		u := strings.TrimRight(c.Go2RTCURL, "/")
-		c.Servers = []ServerConfig{{
-			ID:          "default",
-			Name:        serverDisplayName(u),
-			URL:         u,
-			InsecureTLS: c.InsecureTLS,
-		}}
-	}
-	c.Go2RTCURL = ""
-	c.InsecureTLS = false
-
-	for i := range c.Servers {
-		c.Servers[i].URL = strings.TrimRight(strings.TrimSpace(c.Servers[i].URL), "/")
-		if c.Servers[i].ID == "" {
-			c.Servers[i].ID = sanitizeID(c.Servers[i].Name)
-		}
-		if c.Servers[i].Name == "" {
-			c.Servers[i].Name = serverDisplayName(c.Servers[i].URL)
-		}
-	}
-
-	if len(c.Servers) > 0 {
-		defSrvID := c.Servers[0].ID
-		for i := range c.Cameras {
-			if c.Cameras[i].ServerID == "" {
-				c.Cameras[i].ServerID = defSrvID
-			}
-		}
-	}
-
-	if c.ConfigVersion < 2 {
-		// One-time upgrade of legacy v1.0-v1.2.3 untouched bitrate threshold defaults
-		// to prevent false motion triggers on idle VBR/IR streams.
-		if c.Defaults.BitrateSensitivity == 1.45 {
-			c.Defaults.BitrateSensitivity = def.BitrateSensitivity
-		}
-		if c.Defaults.BitrateMinBytes == 500 {
-			c.Defaults.BitrateMinBytes = def.BitrateMinBytes
-		}
-		if c.Defaults.BitrateConsecutive == 2 {
-			c.Defaults.BitrateConsecutive = def.BitrateConsecutive
-		}
-		c.ConfigVersion = 2
-	}
-	if c.ConfigVersion < 3 {
-		// One-time upgrade of legacy untouched default motion mode to verified hybrid.
-		if c.Defaults.MotionMode == ModeBitrate || c.Defaults.MotionMode == "" {
-			c.Defaults.MotionMode = def.MotionMode
-		}
-		c.ConfigVersion = 3
-	}
-	if c.Defaults.MotionMode == "" {
-		c.Defaults.MotionMode = def.MotionMode
-	}
-	if c.Defaults.PreBufferSeconds <= 0 {
-		c.Defaults.PreBufferSeconds = def.PreBufferSeconds
-	}
-	if c.Defaults.PostRecordSeconds <= 0 {
-		c.Defaults.PostRecordSeconds = def.PostRecordSeconds
-	}
-	if c.Defaults.MaxClipSeconds <= 0 {
-		c.Defaults.MaxClipSeconds = def.MaxClipSeconds
-	}
-	if c.Defaults.BitrateSensitivity <= 1.0 {
-		c.Defaults.BitrateSensitivity = def.BitrateSensitivity
-	}
-	if c.Defaults.BitrateMinBytes <= 0 {
-		c.Defaults.BitrateMinBytes = def.BitrateMinBytes
-	}
-	if c.Defaults.BitrateConsecutive <= 0 {
-		c.Defaults.BitrateConsecutive = def.BitrateConsecutive
-	}
-	if c.Defaults.JPEGIntervalMS <= 0 {
-		c.Defaults.JPEGIntervalMS = def.JPEGIntervalMS
-	}
-	if c.Defaults.JPEGThreshold <= 0 {
-		c.Defaults.JPEGThreshold = def.JPEGThreshold
-	}
-	if c.Defaults.JPEGAreaPercent <= 0 {
-		c.Defaults.JPEGAreaPercent = def.JPEGAreaPercent
-	}
+	return d
 }
 
-func ServerDisplayName(u string) string {
-	return serverDisplayName(u)
+// Update applies fn to a copy of the configuration and commits it only when fn
+// and the write to disk both succeed.
+func (c *Config) Update(fn func(*Data) error) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.updateLocked(fn)
 }
 
-func serverDisplayName(u string) string {
-	s := strings.TrimPrefix(u, "https://")
-	s = strings.TrimPrefix(s, "http://")
-	if idx := strings.IndexByte(s, '/'); idx > 0 {
-		s = s[:idx]
+func (c *Config) updateLocked(fn func(*Data) error) error {
+	next := c.data.clone()
+	if err := fn(&next); err != nil {
+		return err
 	}
-	if idx := strings.IndexByte(s, '.'); idx > 0 {
-		s = s[:idx]
+	next.normalize()
+	if err := writeFile(c.path, next); err != nil {
+		return fmt.Errorf("save config: %w", err)
 	}
-	if s == "" {
-		return "go2rtc"
+	c.data = next
+	return nil
+}
+
+// OverrideDataDir uses dir for this run only, without saving it.
+func (c *Config) OverrideDataDir(dir string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.dataDirOverride = dir
+}
+
+// SetDataDir persists a new recordings directory and drops any override.
+func (c *Config) SetDataDir(dir string) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	err := c.updateLocked(func(d *Data) error {
+		d.DataDir = dir
+		return nil
+	})
+	if err == nil {
+		c.dataDirOverride = ""
 	}
-	return s
+	return err
 }
 
 func (c *Config) Save() error {
 	c.mu.RLock()
 	defer c.mu.RUnlock()
-	return c.saveLocked()
+	return writeFile(c.path, c.data)
 }
 
-func (c *Config) saveLocked() error {
-	if c.path == "" {
+func (c *Config) Server(id string) (Server, error) {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	if s := c.data.server(id); s != nil {
+		return *s, nil
+	}
+	return Server{}, fmt.Errorf("server %q: %w", id, ErrNotFound)
+}
+
+// UpdateServer edits one server in place.
+func (c *Config) UpdateServer(id string, fn func(*Server) error) error {
+	return c.Update(func(d *Data) error {
+		s := d.server(id)
+		if s == nil {
+			return fmt.Errorf("server %q: %w", id, ErrNotFound)
+		}
+		return fn(s)
+	})
+}
+
+// UpdateCamera edits one camera in place.
+func (c *Config) UpdateCamera(id string, fn func(*Camera)) error {
+	return c.Update(func(d *Data) error {
+		cam := d.camera(id)
+		if cam == nil {
+			return fmt.Errorf("camera %q: %w", id, ErrNotFound)
+		}
+		fn(cam)
+		return nil
+	})
+}
+
+func (d *Data) server(id string) *Server {
+	i := slices.IndexFunc(d.Servers, func(s Server) bool { return s.ID == id })
+	if i < 0 {
 		return nil
 	}
-	if err := os.MkdirAll(filepath.Dir(c.path), 0o755); err != nil {
-		return err
-	}
-	data, err := json.MarshalIndent(c, "", "  ")
-	if err != nil {
-		return err
-	}
-	tmp := c.path + ".tmp"
-	if err := os.WriteFile(tmp, data, 0o644); err != nil {
-		return err
-	}
-	return os.Rename(tmp, c.path)
+	return &d.Servers[i]
 }
 
-// Snapshot is a lock-free point-in-time copy of Config fields.
-type Snapshot struct {
-	ConfigVersion int
-	ServerName    string
-	ListenAddr    string
-	DataDir       string
-	Servers       []ServerConfig
-	Defaults      DefaultsConfig
-	Cameras       []CameraConfig
+func (d *Data) camera(id string) *Camera {
+	i := slices.IndexFunc(d.Cameras, func(c Camera) bool { return c.ID == id })
+	if i < 0 {
+		return nil
+	}
+	return &d.Cameras[i]
 }
 
-func (c *Config) Snapshot() Snapshot {
-	c.mu.RLock()
-	defer c.mu.RUnlock()
-	srvs := make([]ServerConfig, len(c.Servers))
-	copy(srvs, c.Servers)
-	cams := make([]CameraConfig, len(c.Cameras))
-	copy(cams, c.Cameras)
-	return Snapshot{
-		ConfigVersion: c.ConfigVersion,
-		ServerName:    c.ServerName,
-		ListenAddr:    c.ListenAddr,
-		DataDir:       c.DataDir,
-		Servers:       srvs,
-		Defaults:      c.Defaults,
-		Cameras:       cams,
+// AddServer validates s, gives it a free ID and returns the stored value.
+func (d *Data) AddServer(s Server) (Server, error) {
+	if err := s.setURL(s.URL); err != nil {
+		return Server{}, err
 	}
+	s.Name = strings.TrimSpace(s.Name)
+	if s.Name == "" {
+		s.Name = ServerDisplayName(s.URL)
+	}
+	base := SanitizeID(s.Name)
+	if s.ID != "" {
+		base = SanitizeID(s.ID)
+	}
+	s.ID = uniqueID(base, func(id string) bool { return d.server(id) != nil })
+	d.Servers = append(d.Servers, s)
+	return s, nil
 }
 
-func (c *Config) ServerByID(id string) (ServerConfig, bool) {
-	c.mu.RLock()
-	defer c.mu.RUnlock()
-	for _, s := range c.Servers {
-		if s.ID == id {
-			return s, true
-		}
+// RemoveServer deletes a server and, optionally, its cameras.
+func (d *Data) RemoveServer(id string, withCameras bool) error {
+	if d.server(id) == nil {
+		return fmt.Errorf("server %q: %w", id, ErrNotFound)
 	}
-	if len(c.Servers) > 0 && id == "" {
-		return c.Servers[0], true
+	d.Servers = slices.DeleteFunc(d.Servers, func(s Server) bool { return s.ID == id })
+	if withCameras {
+		d.Cameras = slices.DeleteFunc(d.Cameras, func(c Camera) bool { return c.ServerID == id })
 	}
-	return ServerConfig{}, false
+	return nil
 }
 
-func (c *Config) EffectiveCamera(cam CameraConfig) EffectiveCameraConfig {
-	c.mu.RLock()
-	def := c.Defaults
-	var srv ServerConfig
-	for _, s := range c.Servers {
-		if s.ID == cam.ServerID {
-			srv = s
-			break
-		}
+// AddCamera validates cam and returns the stored value. The ID becomes a folder
+// name, so it is always sanitized.
+func (d *Data) AddCamera(cam Camera) (Camera, error) {
+	cam.Stream = strings.TrimSpace(cam.Stream)
+	if cam.Stream == "" {
+		return Camera{}, fmt.Errorf("stream is required: %w", ErrInvalid)
 	}
-	if srv.URL == "" && len(c.Servers) > 0 {
-		srv = c.Servers[0]
+	if cam.ID == "" {
+		cam.ID = cam.Stream
 	}
-	c.mu.RUnlock()
+	cam.ID = SanitizeID(cam.ID)
+	if cam.Name = strings.TrimSpace(cam.Name); cam.Name == "" {
+		cam.Name = prettyCameraName(cam.Stream)
+	}
+	if d.camera(cam.ID) != nil {
+		return Camera{}, fmt.Errorf("camera %q: %w", cam.ID, ErrConflict)
+	}
+	d.Cameras = append(d.Cameras, cam)
+	return cam, nil
+}
 
-	eff := EffectiveCameraConfig{
-		CameraConfig:       cam,
-		Server:             srv,
-		MotionMode:         def.MotionMode,
-		PreBufferSeconds:   def.PreBufferSeconds,
-		PostRecordSeconds:  def.PostRecordSeconds,
-		MaxClipSeconds:     def.MaxClipSeconds,
-		BitrateSensitivity: def.BitrateSensitivity,
-		BitrateMinBytes:    def.BitrateMinBytes,
-		BitrateConsecutive: def.BitrateConsecutive,
-		JPEGIntervalMS:     def.JPEGIntervalMS,
-		JPEGThreshold:      def.JPEGThreshold,
-		JPEGAreaPercent:    def.JPEGAreaPercent,
+func (d *Data) RemoveCamera(id string) error {
+	if d.camera(id) == nil {
+		return fmt.Errorf("camera %q: %w", id, ErrNotFound)
 	}
-	if cam.MotionMode != "" {
-		eff.MotionMode = cam.MotionMode
+	d.Cameras = slices.DeleteFunc(d.Cameras, func(c Camera) bool { return c.ID == id })
+	return nil
+}
+
+// Effective resolves a camera against the global defaults.
+func (d *Data) Effective(cam Camera) EffectiveCamera {
+	def := d.Defaults
+	eff := EffectiveCamera{
+		Camera:         cam,
+		MaxClipSeconds: def.MaxClipSeconds,
+		JPEGIntervalMS: def.JPEGIntervalMS,
+		JPEGThreshold:  def.JPEGThreshold,
 	}
-	if cam.PreBufferSeconds > 0 {
-		eff.PreBufferSeconds = cam.PreBufferSeconds
+	if s := d.server(cam.ServerID); s != nil {
+		eff.Server = *s
+	} else if len(d.Servers) > 0 {
+		eff.Server = d.Servers[0]
 	}
-	if cam.PostRecordSeconds > 0 {
-		eff.PostRecordSeconds = cam.PostRecordSeconds
-	}
-	if cam.BitrateSensitivity > 1.0 {
-		eff.BitrateSensitivity = cam.BitrateSensitivity
-	}
-	if cam.BitrateMinBytes > 0 {
-		eff.BitrateMinBytes = cam.BitrateMinBytes
-	}
-	if cam.BitrateConsecutive > 0 {
-		eff.BitrateConsecutive = cam.BitrateConsecutive
-	}
-	if cam.JPEGAreaPercent > 0 {
-		eff.JPEGAreaPercent = cam.JPEGAreaPercent
-	}
-	if eff.DetectStream == "" {
-		eff.DetectStream = eff.Stream
-	}
+	setIfZero(&eff.DetectStream, cam.Stream)
+	setIfZero(&eff.MotionMode, def.MotionMode)
+	setIfZero(&eff.PreBufferSeconds, def.PreBufferSeconds)
+	setIfZero(&eff.PostRecordSeconds, def.PostRecordSeconds)
+	setIfZero(&eff.BitrateSensitivity, def.BitrateSensitivity)
+	setIfZero(&eff.BitrateMinBytes, def.BitrateMinBytes)
+	setIfZero(&eff.BitrateConsecutive, def.BitrateConsecutive)
+	setIfZero(&eff.JPEGAreaPercent, def.JPEGAreaPercent)
 	return eff
 }
 
-func (c *Config) Update(fn func(*Config)) error {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	fn(c)
-	c.applyMissingDefaults()
-	return c.saveLocked()
+func (d Data) clone() Data {
+	d.Servers = slices.Clone(d.Servers)
+	d.Cameras = slices.Clone(d.Cameras)
+	for i := range d.Cameras {
+		d.Cameras[i].Zones = slices.Clone(d.Cameras[i].Zones)
+	}
+	if d.HAOptions != nil {
+		opt := *d.HAOptions
+		d.HAOptions = &opt
+	}
+	return d
 }
 
-func HTTPClient(insecureTLS bool, timeout time.Duration) *http.Client {
-	tr := http.DefaultTransport.(*http.Transport).Clone()
-	tr.MaxIdleConns = 32
-	tr.MaxIdleConnsPerHost = 16
-	tr.IdleConnTimeout = 90 * time.Second
-	if insecureTLS {
-		tr.TLSClientConfig = &tls.Config{InsecureSkipVerify: true}
+// writeFile replaces the file atomically. It holds go2rtc passwords, hence 0600.
+func writeFile(path string, data Data) error {
+	if path == "" {
+		return nil
 	}
-	return &http.Client{
-		Timeout:   timeout,
-		Transport: tr,
-	}
-}
-
-func NewServerRequest(method, fullURL string, srv ServerConfig) (*http.Request, error) {
-	user, pass := srv.Username, srv.Password
-	cleanURL := fullURL
-	if parsed, err := url.Parse(fullURL); err == nil && parsed.User != nil {
-		if user == "" && pass == "" {
-			user = parsed.User.Username()
-			pass, _ = parsed.User.Password()
-		}
-		parsed.User = nil
-		cleanURL = parsed.String()
-	}
-	req, err := http.NewRequest(method, cleanURL, nil)
+	raw, err := json.MarshalIndent(data, "", "  ")
 	if err != nil {
-		return nil, err
+		return err
 	}
-	if user != "" || pass != "" {
-		req.SetBasicAuth(user, pass)
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return err
 	}
-	return req, nil
-}
-
-type go2rtcStreamInfo struct {
-	Producers []struct {
-		URL    string   `json:"url"`
-		Medias []string `json:"medias"`
-	} `json:"producers"`
-	Consumers []any `json:"consumers"`
-}
-
-// DiscoveredStream describes a stream returned by go2rtc /api/streams.
-type DiscoveredStream struct {
-	Name   string `json:"name"`
-	Active bool   `json:"active"`
-	HasURL bool   `json:"has_url"`
-	URL    string `json:"url,omitempty"`
-}
-
-type ServerInfo struct {
-	Version string `json:"version"`
-	Host    string `json:"host"`
-}
-
-// FetchServerStreams queries /api/streams on a specific go2rtc server.
-func FetchServerStreams(srv ServerConfig) ([]DiscoveredStream, error) {
-	client := HTTPClient(srv.InsecureTLS, 8*time.Second)
-	req, err := NewServerRequest(http.MethodGet, srv.URL+"/api/streams", srv)
+	tmp := path + ".tmp"
+	f, err := os.OpenFile(tmp, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
 	if err != nil {
-		return nil, err
+		return err
 	}
-	resp, err := client.Do(req)
+	_, err = f.Write(raw)
+	if err == nil {
+		err = f.Sync()
+	}
+	if cerr := f.Close(); err == nil {
+		err = cerr
+	}
 	if err != nil {
-		return nil, err
+		_ = os.Remove(tmp)
+		return err
 	}
-	defer resp.Body.Close()
-
-	if resp.StatusCode != http.StatusOK {
-		body, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
-		return nil, fmt.Errorf("go2rtc /api/streams HTTP %d: %s", resp.StatusCode, string(body))
-	}
-
-	var raw map[string]go2rtcStreamInfo
-	if err := json.NewDecoder(resp.Body).Decode(&raw); err != nil {
-		return nil, err
-	}
-
-	out := make([]DiscoveredStream, 0, len(raw))
-	for name, info := range raw {
-		ds := DiscoveredStream{
-			Name:   name,
-			HasURL: len(info.Producers) > 0,
-		}
-		for _, p := range info.Producers {
-			if p.URL != "" && ds.URL == "" {
-				ds.URL = p.URL
-			}
-			if len(p.Medias) > 0 {
-				ds.Active = true
-			}
-		}
-		out = append(out, ds)
-	}
-	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
-	return out, nil
+	return os.Rename(tmp, path)
 }
 
-// TestServer verifies connectivity to a go2rtc server and returns its info + stream count.
-func TestServer(srv ServerConfig) (ServerInfo, int, error) {
-	client := HTTPClient(srv.InsecureTLS, 6*time.Second)
-	req, err := NewServerRequest(http.MethodGet, srv.URL+"/api", srv)
-	if err != nil {
-		return ServerInfo{}, 0, err
+func setIfZero[T comparable](v *T, def T) {
+	var zero T
+	if *v == zero {
+		*v = def
 	}
-	resp, err := client.Do(req)
-	if err != nil {
-		return ServerInfo{}, 0, err
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode == http.StatusUnauthorized {
-		return ServerInfo{}, 0, fmt.Errorf("HTTP 401 Unauthorized (check username and password)")
-	}
-	if resp.StatusCode != http.StatusOK {
-		return ServerInfo{}, 0, fmt.Errorf("HTTP %d", resp.StatusCode)
-	}
-	var info ServerInfo
-	_ = json.NewDecoder(resp.Body).Decode(&info)
-
-	streams, err := FetchServerStreams(srv)
-	if err != nil {
-		return info, 0, err
-	}
-	return info, len(streams), nil
 }
 
-// DiscoverFromServer discovers cameras on a single go2rtc server and merges new ones.
-func (c *Config) DiscoverFromServer(serverID string, autoEnableActive bool) (int, error) {
-	srv, ok := c.ServerByID(serverID)
-	if !ok {
-		return 0, fmt.Errorf("server %q not found", serverID)
+// OrderCameras puts the given cameras first, in this order. The others follow
+// sorted by name.
+func (d *Data) OrderCameras(ids []string) {
+	for i := range d.Cameras {
+		d.Cameras[i].Order = slices.Index(ids, d.Cameras[i].ID) + 1
 	}
-	streams, err := FetchServerStreams(srv)
-	if err != nil {
-		return 0, err
-	}
-
-	streamMap := make(map[string]DiscoveredStream, len(streams))
-	for _, s := range streams {
-		streamMap[s.Name] = s
-	}
-
-	added := 0
-	err = c.Update(func(cfg *Config) {
-		existingStreams := make(map[string]bool)
-		existingIDs := make(map[string]bool)
-		for _, cam := range cfg.Cameras {
-			existingStreams[cam.ServerID+"|"+cam.Stream] = true
-			existingIDs[cam.ID] = true
-		}
-
-		pairedSD := make(map[string]bool)
-		for _, s := range streams {
-			if !s.HasURL || strings.HasSuffix(s.Name, "_mic") || strings.HasPrefix(s.URL, "tapo://") {
-				continue
-			}
-			if strings.HasSuffix(s.Name, "_hd_stream") {
-				sdName := strings.TrimSuffix(s.Name, "_hd_stream") + "_sd_stream"
-				if _, ok := streamMap[sdName]; ok {
-					pairedSD[sdName] = true
-				}
-			} else if strings.HasSuffix(s.Name, "_hd") {
-				sdName := strings.TrimSuffix(s.Name, "_hd") + "_sd"
-				if _, ok := streamMap[sdName]; ok {
-					pairedSD[sdName] = true
-				}
-			}
-		}
-
-		for _, s := range streams {
-			if !s.HasURL || strings.HasSuffix(s.Name, "_mic") || strings.HasPrefix(s.URL, "tapo://") {
-				continue
-			}
-			if pairedSD[s.Name] {
-				continue
-			}
-
-			detectStream := s.Name
-			if strings.HasSuffix(s.Name, "_hd_stream") {
-				sdName := strings.TrimSuffix(s.Name, "_hd_stream") + "_sd_stream"
-				if sd, ok := streamMap[sdName]; ok && sd.HasURL {
-					detectStream = sdName
-				}
-			} else if strings.HasSuffix(s.Name, "_hd") {
-				sdName := strings.TrimSuffix(s.Name, "_hd") + "_sd"
-				if sd, ok := streamMap[sdName]; ok && sd.HasURL {
-					detectStream = sdName
-				}
-			}
-
-			if existingStreams[srv.ID+"|"+s.Name] {
-				continue
-			}
-
-			id := sanitizeID(s.Name)
-			if existingIDs[id] {
-				id = sanitizeID(srv.ID + "_" + s.Name)
-			}
-			for n := 2; existingIDs[id]; n++ {
-				id = fmt.Sprintf("%s_%d", sanitizeID(srv.ID+"_"+s.Name), n)
-			}
-
-			enabled := autoEnableActive && (s.Active || streamMap[detectStream].Active)
-			cfg.Cameras = append(cfg.Cameras, CameraConfig{
-				ID:           id,
-				ServerID:     srv.ID,
-				Name:         prettyCameraName(s.Name),
-				Stream:       s.Name,
-				DetectStream: detectStream,
-				Enabled:      enabled,
-			})
-			existingStreams[srv.ID+"|"+s.Name] = true
-			existingIDs[id] = true
-			added++
-		}
-	})
-	return added, err
-}
-
-// DiscoverAllServers discovers cameras from every configured go2rtc server.
-func (c *Config) DiscoverAllServers(autoEnableActive bool) (int, error) {
-	snap := c.Snapshot()
-	if len(snap.Servers) == 0 {
-		return 0, fmt.Errorf("no go2rtc servers configured")
-	}
-	totalAdded := 0
-	var firstErr error
-	for _, srv := range snap.Servers {
-		added, err := c.DiscoverFromServer(srv.ID, autoEnableActive)
-		if err != nil && firstErr == nil {
-			firstErr = err
-		}
-		totalAdded += added
-	}
-	if totalAdded == 0 && firstErr != nil {
-		return 0, firstErr
-	}
-	return totalAdded, nil
-}
-
-func SanitizeID(s string) string {
-	return sanitizeID(s)
-}
-
-func sanitizeID(s string) string {
-	s = strings.TrimPrefix(s, "camera.")
-	s = strings.TrimSuffix(s, "_hd_stream")
-	s = strings.TrimSuffix(s, "_sd_stream")
-	s = strings.TrimSuffix(s, "_stream")
-	b := strings.Builder{}
-	for _, r := range strings.ToLower(s) {
-		if (r >= 'a' && r <= 'z') || (r >= '0' && r <= '9') || r == '_' || r == '-' {
-			b.WriteRune(r)
-		} else {
-			b.WriteByte('_')
-		}
-	}
-	res := strings.Trim(b.String(), "_-")
-	if res == "" {
-		return "cam"
-	}
-	return res
-}
-
-func prettyCameraName(s string) string {
-	s = strings.TrimPrefix(s, "camera.")
-	s = strings.TrimPrefix(s, "tb_kamera_")
-	s = strings.TrimPrefix(s, "tb_")
-	s = strings.TrimSuffix(s, "_hd_stream")
-	s = strings.TrimSuffix(s, "_sd_stream")
-	s = strings.TrimSuffix(s, "_hd")
-	s = strings.ReplaceAll(s, "_", " ")
-	parts := strings.Fields(s)
-	for i, p := range parts {
-		if len(p) > 0 {
-			parts[i] = strings.ToUpper(p[:1]) + p[1:]
-		}
-	}
-	if len(parts) == 0 {
-		return "Camera"
-	}
-	return strings.Join(parts, " ")
 }

@@ -1,128 +1,125 @@
-package fmp4
+package fmp4_test
 
 import (
 	"bytes"
 	"encoding/binary"
+	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 	"time"
+
+	"go2rtc-nvr/internal/fmp4"
+	"go2rtc-nvr/internal/testmedia"
 )
 
-func makeBox(name string, payload []byte) []byte {
-	b := make([]byte, 8+len(payload))
-	binary.BigEndian.PutUint32(b[0:4], uint32(len(b)))
-	copy(b[4:8], name)
-	copy(b[8:], payload)
-	return b
+func TestParseAndRewrite(t *testing.T) {
+	init, err := fmp4.ReadInitSegment(bytes.NewReader(testmedia.Init()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if init.VideoTrackID != 1 || init.Tracks[1].Timescale != testmedia.Timescale {
+		t.Fatalf("init = %+v", init)
+	}
+	for _, n := range []int{10, 11} {
+		r := bytes.NewReader(testmedia.Frame(n, 200))
+		_, moof, _ := fmp4.ReadBox(r)
+		_, mdat, _ := fmp4.ReadBox(r)
+		f, err := fmp4.ParseFragment(moof, mdat, init, time.Now())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if f.IsVideoKeyframe() != (n == 10) || f.DecodeTime != uint64(n)*testmedia.FrameTicks {
+			t.Errorf("frame %d = %+v", n, f)
+		}
+		f, err = fmp4.ParseFragment(fmp4.RewriteMoof(moof, 2, 3000), mdat, init, time.Now())
+		if err != nil || f.DecodeTime != 3000 {
+			t.Errorf("rewritten decode time = %d, %v", f.DecodeTime, err)
+		}
+	}
 }
 
-func makeTestMoov() ([]byte, []byte) {
-	ftyp := makeBox("ftyp", []byte("isom\x00\x00\x02\x00isomiso5"))
-
-	mvhdPayload := make([]byte, 100) // ver 0 (108 bytes total)
-	binary.BigEndian.PutUint32(mvhdPayload[12:16], 1000) // timescale 1000
-	mvhd := makeBox("mvhd", mvhdPayload)
-
-	tkhdPayload := make([]byte, 84) // ver 0 (92 bytes total)
-	binary.BigEndian.PutUint32(tkhdPayload[12:16], 1) // track ID 1
-	tkhd := makeBox("tkhd", tkhdPayload)
-
-	mdhdPayload := make([]byte, 24) // ver 0 (32 bytes total)
-	binary.BigEndian.PutUint32(mdhdPayload[12:16], 90000) // timescale 90000
-	mdhd := makeBox("mdhd", mdhdPayload)
-
-	hdlrPayload := make([]byte, 37)
-	copy(hdlrPayload[8:12], "vide")
-	hdlr := makeBox("hdlr", hdlrPayload)
-
-	mdia := makeBox("mdia", append(mdhd, hdlr...))
-	trak := makeBox("trak", append(tkhd, mdia...))
-	trex := makeBox("trex", make([]byte, 24))
-	mvex := makeBox("mvex", trex)
-
-	moovBody := append(mvhd, trak...)
-	moovBody = append(moovBody, mvex...)
-	moov := makeBox("moov", moovBody)
-	return ftyp, moov
-}
-
-func makeTestFrag(trackID, seq uint32, decodeTime uint64, sampleFlags uint32, payloadSize int) ([]byte, []byte) {
-	mfhdPayload := make([]byte, 8)
-	binary.BigEndian.PutUint32(mfhdPayload[4:8], seq)
-	mfhd := makeBox("mfhd", mfhdPayload)
-
-	// tfhd flags = 0x20038 (default-base-is-moof | duration | size | flags)
-	tfhdPayload := make([]byte, 20)
-	binary.BigEndian.PutUint32(tfhdPayload[0:4], 0x00020038)
-	binary.BigEndian.PutUint32(tfhdPayload[4:8], trackID)
-	binary.BigEndian.PutUint32(tfhdPayload[16:20], sampleFlags)
-	tfhd := makeBox("tfhd", tfhdPayload)
-
-	tfdtPayload := make([]byte, 12)
-	tfdtPayload[0] = 1 // version 1
-	binary.BigEndian.PutUint64(tfdtPayload[4:12], decodeTime)
-	tfdt := makeBox("tfdt", tfdtPayload)
-
-	traf := makeBox("traf", append(tfhd, tfdt...))
-	moof := makeBox("moof", append(mfhd, traf...))
-	mdat := makeBox("mdat", make([]byte, payloadSize))
-	return moof, mdat
-}
-
-func TestParseAndRewriteFMP4(t *testing.T) {
-	ftyp, moov := makeTestMoov()
-	stream := append(append([]byte(nil), ftyp...), moov...)
-	init, err := ReadInitSegment(bytes.NewReader(stream))
+// The finalized file must describe every frame at its real position.
+func TestFinalizeBuildsSampleTables(t *testing.T) {
+	const frames = 35
+	media := testmedia.Init()
+	for n := range frames {
+		media = append(media, testmedia.Frame(n, 100+n)...)
+	}
+	path := filepath.Join(t.TempDir(), "clip.mp4")
+	if err := os.WriteFile(path, append(media, testmedia.Frame(frames, 100)[:90]...), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	f, err := os.OpenFile(path, os.O_RDWR, 0)
 	if err != nil {
-		t.Fatalf("ReadInitSegment: %v", err)
+		t.Fatal(err)
 	}
-	if init.VideoTrackID != 1 {
-		t.Fatalf("expected VideoTrackID=1, got %d", init.VideoTrackID)
-	}
-	if init.Tracks[1].Timescale != 90000 {
-		t.Fatalf("expected timescale=90000, got %d", init.Tracks[1].Timescale)
-	}
-
-	moofK, mdatK := makeTestFrag(1, 5, 900000, 0x02000000, 1000)
-	fragK, err := ParseFragment(moofK, mdatK, init, time.Now())
+	defer f.Close()
+	index, err := fmp4.ReadIndex(f)
 	if err != nil {
-		t.Fatalf("ParseFragment keyframe: %v", err)
+		t.Fatal(err)
 	}
-	if !fragK.IsVideo || !fragK.IsKeyframe || fragK.DecodeTime != 900000 {
-		t.Fatalf("unexpected keyframe metadata: %+v", fragK)
-	}
-
-	moofP, mdatP := makeTestFrag(1, 6, 903000, 0x01010000, 200)
-	fragP, err := ParseFragment(moofP, mdatP, init, time.Now())
+	size, err := index.Finalize(f)
 	if err != nil {
-		t.Fatalf("ParseFragment p-frame: %v", err)
+		t.Fatal(err)
 	}
-	if fragP.IsKeyframe {
-		t.Fatalf("expected non-keyframe")
-	}
-
-	rewritten := RewriteMoof(fragP.Moof, 2, 3000)
-	fragP2, err := ParseFragment(rewritten, fragP.Mdat, init, time.Now())
-	if err != nil {
-		t.Fatalf("ParseFragment rewritten: %v", err)
-	}
-	if fragP2.DecodeTime != 3000 {
-		t.Fatalf("expected rebased DecodeTime=3000, got %d", fragP2.DecodeTime)
+	raw, _ := os.ReadFile(path)
+	if int64(len(raw)) != size {
+		t.Fatalf("size %d, file has %d bytes", size, len(raw))
 	}
 
-	patched := PatchMoovDurations(init.Moov, init, 12.5)
-	if len(patched) != len(init.Moov) {
-		t.Fatalf("patched moov length mismatch")
+	// Top level: ftyp, free, one mdat reaching up to moov.
+	var names []string
+	for pos := 0; pos < len(raw); {
+		n := int(binary.BigEndian.Uint32(raw[pos:]))
+		if n == 1 {
+			n = int(binary.BigEndian.Uint64(raw[pos+8:]))
+		}
+		names = append(names, string(raw[pos+4:pos+8]))
+		pos += n
+	}
+	if got := strings.Join(names, " "); got != "ftyp free mdat moov" {
+		t.Fatalf("boxes = %s", got)
+	}
+
+	moov := raw[bytes.LastIndex(raw, []byte("moov")):]
+	entries := func(name string, skip int) []byte { return moov[bytes.Index(moov, []byte(name))+4+skip:] }
+	u32 := binary.BigEndian.Uint32
+	stsz, co64, stss := entries("stsz", 12), entries("co64", 8), entries("stss", 4)
+	for n := range frames {
+		pos := binary.BigEndian.Uint64(co64[8*n:])
+		if got := u32(stsz[4*n:]); got != uint32(100+n) {
+			t.Fatalf("frame %d has size %d", n, got)
+		}
+		if raw[pos] != byte(n) || raw[pos+uint64(99+n)] != byte(n) {
+			t.Fatalf("frame %d is not at offset %d", n, pos)
+		}
+	}
+	if u32(stss) != 4 || u32(stss[4:]) != 1 || u32(stss[8:]) != 11 {
+		t.Errorf("keyframes = %v", stss[:20])
+	}
+	if stts := entries("stts", 4); u32(stts) != 1 || u32(stts[4:]) != frames || u32(stts[8:]) != testmedia.FrameTicks {
+		t.Errorf("stts = %v", stts[:12])
+	}
+	if d, err := fmp4.IndexedDuration(bytes.NewReader(raw)); err != nil || d != frames/25.0 {
+		t.Errorf("duration = %v, %v", d, err)
+	}
+	if done, err := fmp4.IsIndexed(bytes.NewReader(raw)); !done || err != nil {
+		t.Errorf("IsIndexed = %v, %v", done, err)
+	}
+	if done, _ := fmp4.IsIndexed(bytes.NewReader(media)); done {
+		t.Error("fragmented file reported as indexed")
 	}
 }
 
 func TestRingBufferKeyframes(t *testing.T) {
-	rb := NewRingBuffer(4 * time.Second)
+	rb := fmp4.NewRingBuffer(4 * time.Second)
 	t0 := time.Now()
-	rb.Push(&Fragment{IsVideo: true, IsKeyframe: false, WallTime: t0})
-	rb.Push(&Fragment{IsVideo: true, IsKeyframe: true, WallTime: t0.Add(1 * time.Second)})
-	rb.Push(&Fragment{IsVideo: true, IsKeyframe: false, WallTime: t0.Add(2 * time.Second)})
-	rb.Push(&Fragment{IsVideo: true, IsKeyframe: true, WallTime: t0.Add(4 * time.Second)})
-	rb.Push(&Fragment{IsVideo: true, IsKeyframe: false, WallTime: t0.Add(7 * time.Second)})
+	rb.Push(&fmp4.Fragment{IsVideo: true, IsKeyframe: false, WallTime: t0})
+	rb.Push(&fmp4.Fragment{IsVideo: true, IsKeyframe: true, WallTime: t0.Add(1 * time.Second)})
+	rb.Push(&fmp4.Fragment{IsVideo: true, IsKeyframe: false, WallTime: t0.Add(2 * time.Second)})
+	rb.Push(&fmp4.Fragment{IsVideo: true, IsKeyframe: true, WallTime: t0.Add(4 * time.Second)})
+	rb.Push(&fmp4.Fragment{IsVideo: true, IsKeyframe: false, WallTime: t0.Add(7 * time.Second)})
 
 	snap := rb.SnapshotFromFirstKeyframe()
 	if len(snap) == 0 || !snap[0].IsKeyframe {

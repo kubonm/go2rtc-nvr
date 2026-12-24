@@ -1,208 +1,307 @@
+// Package nvr records camera streams, detects motion and manages the clips.
 package nvr
 
 import (
 	"context"
-	"net/http"
+	"errors"
+	"fmt"
+	"log"
 	"sort"
 	"sync"
 	"time"
 
 	"go2rtc-nvr/internal/config"
+	"go2rtc-nvr/internal/go2rtc"
 )
 
-type Event struct {
-	Type      string        `json:"type"`
-	CameraID  string        `json:"camera_id,omitempty"`
-	Camera    *CameraStatus `json:"camera,omitempty"`
-	Recording *Recording    `json:"recording,omitempty"`
-}
+const retentionInterval = time.Minute // cheap: one look at the free space
 
+// Manager runs one CameraWorker per configured camera.
 type Manager struct {
-	cfg               *config.Config
-	store             *Store
-	streamCliSecure   *http.Client
-	streamCliInsecure *http.Client
-	jpegCliSecure     *http.Client
-	jpegCliInsecure   *http.Client
+	cfg    *config.Config
+	store  *Store
+	client *go2rtc.Client
+	events broker
 
 	mu      sync.RWMutex
+	syncMu  sync.Mutex // serializes SyncCameras and Stop
 	workers map[string]*CameraWorker
 
-	evMu sync.Mutex
-	subs map[chan Event]struct{}
+	ctx     context.Context
+	cancel  context.CancelFunc
+	cleanup chan struct{} // requests a retention run
 
-	ctx    context.Context
-	cancel context.CancelFunc
+	retention sync.Mutex // guards space and serializes retention runs
+	space     spaceGuard
 }
 
-func NewManager(cfg *config.Config, store *Store) *Manager {
+func NewManager(cfg *config.Config, store *Store, client *go2rtc.Client) *Manager {
 	ctx, cancel := context.WithCancel(context.Background())
 	return &Manager{
-		cfg:               cfg,
-		store:             store,
-		streamCliSecure:   config.HTTPClient(false, 0),
-		streamCliInsecure: config.HTTPClient(true, 0),
-		jpegCliSecure:     config.HTTPClient(false, 8*time.Second),
-		jpegCliInsecure:   config.HTTPClient(true, 8*time.Second),
-		workers:           make(map[string]*CameraWorker),
-		subs:              make(map[chan Event]struct{}),
-		ctx:               ctx,
-		cancel:            cancel,
+		cfg:     cfg,
+		store:   store,
+		client:  client,
+		workers: make(map[string]*CameraWorker),
+		ctx:     ctx,
+		cancel:  cancel,
+		cleanup: make(chan struct{}, 1),
 	}
-}
-
-func (m *Manager) clientsFor(srv config.ServerConfig) (*http.Client, *http.Client) {
-	if srv.InsecureTLS {
-		return m.streamCliInsecure, m.jpegCliInsecure
-	}
-	return m.streamCliSecure, m.jpegCliSecure
 }
 
 func (m *Manager) Start() {
 	m.SyncCameras()
 	go m.retentionLoop()
-	go m.periodicBroadcastLoop()
+	go m.statusLoop()
+	go func() {
+		if m.store.RecoverInterrupted() > 0 {
+			m.events.publish(Event{Type: EventRecordingSaved})
+		}
+	}()
 }
 
+// Stop finishes all recordings before it returns.
 func (m *Manager) Stop() {
+	m.syncMu.Lock()
+	defer m.syncMu.Unlock()
 	m.cancel()
-	m.mu.Lock()
-	for _, w := range m.workers {
-		w.Stop()
+	var wg sync.WaitGroup
+	for _, w := range m.list() {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			w.Stop()
+		}()
 	}
-	m.mu.Unlock()
+	wg.Wait()
 }
 
+// SyncCameras makes the running workers match the configuration.
 func (m *Manager) SyncCameras() {
+	m.syncMu.Lock()
+	defer m.syncMu.Unlock()
+	if m.ctx.Err() != nil {
+		return
+	}
 	snap := m.cfg.Snapshot()
-	want := make(map[string]config.EffectiveCameraConfig, len(snap.Cameras))
+	want := make(map[string]config.EffectiveCamera, len(snap.Cameras))
 	for _, c := range snap.Cameras {
-		want[c.ID] = m.cfg.EffectiveCamera(c)
+		want[c.ID] = snap.Effective(c)
 	}
 
+	// Stopping and restarting can take seconds, so it happens outside m.mu.
+	var removed, kept []*CameraWorker
 	m.mu.Lock()
 	for id, w := range m.workers {
-		if _, ok := want[id]; !ok {
-			w.Stop()
+		if _, ok := want[id]; ok {
+			kept = append(kept, w)
+		} else {
+			removed = append(removed, w)
 			delete(m.workers, id)
 		}
 	}
+	var wg sync.WaitGroup
 	for id, eff := range want {
-		sc, jc := m.clientsFor(eff.Server)
-		if w, ok := m.workers[id]; ok {
-			w.UpdateConfig(eff, sc, jc)
-		} else {
-			w := NewCameraWorker(eff, sc, jc, m.store, m.publishEvent)
+		if m.workers[id] == nil {
+			w := NewCameraWorker(eff, m.client, m.store, m.publish)
 			m.workers[id] = w
 			w.Start()
 		}
 	}
 	m.mu.Unlock()
+	for _, w := range removed {
+		wg.Add(1)
+		go func() { defer wg.Done(); w.Stop() }()
+	}
+	for _, w := range kept {
+		eff := want[w.config().ID]
+		wg.Add(1)
+		go func() { defer wg.Done(); w.UpdateConfig(eff) }()
+	}
+	wg.Wait()
 }
 
-func (m *Manager) GetWorker(id string) (*CameraWorker, bool) {
+// SetDataDir moves recording to another directory. Existing clips stay behind.
+func (m *Manager) SetDataDir(dir string) error {
+	if err := CheckWritable(dir); err != nil {
+		return fmt.Errorf("storage path is not writable: %w", err)
+	}
+	if err := m.store.SetDataDir(dir); err != nil {
+		return err
+	}
+	for _, w := range m.list() {
+		w.CutClip()
+	}
+	return m.cfg.SetDataDir(dir)
+}
+
+// Discover adds cameras for new streams of one server and returns their number.
+func (m *Manager) Discover(ctx context.Context, serverID string, enableActive bool) (int, error) {
+	srv, err := m.cfg.Server(serverID)
+	if err != nil {
+		return 0, err
+	}
+	streams, err := m.client.Streams(ctx, srv)
+	if err != nil {
+		return 0, err
+	}
+	added := 0
+	err = m.cfg.Update(func(d *config.Data) error {
+		added = d.MergeStreams(serverID, streams, enableActive)
+		return nil
+	})
+	if err == nil && added > 0 {
+		m.SyncCameras()
+	}
+	return added, err
+}
+
+// DiscoverAll queries every server. It fails only if no server answered.
+func (m *Manager) DiscoverAll(ctx context.Context, enableActive bool) (int, error) {
+	servers := m.cfg.Snapshot().Servers
+	if len(servers) == 0 {
+		return 0, fmt.Errorf("no go2rtc servers configured: %w", config.ErrNotFound)
+	}
+	total, answered := 0, 0
+	var errs []error
+	for _, srv := range servers {
+		added, err := m.Discover(ctx, srv.ID, enableActive)
+		if err != nil {
+			errs = append(errs, fmt.Errorf("%s: %w", srv.Name, err))
+			continue
+		}
+		answered++
+		total += added
+	}
+	if answered == 0 {
+		return 0, errors.Join(errs...)
+	}
+	return total, nil
+}
+
+func (m *Manager) Worker(id string) (*CameraWorker, error) {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
-	w, ok := m.workers[id]
-	return w, ok
+	if w, ok := m.workers[id]; ok {
+		return w, nil
+	}
+	return nil, fmt.Errorf("camera %q: %w", id, config.ErrNotFound)
 }
 
-func (m *Manager) Statuses() []CameraStatus {
+func (m *Manager) list() []*CameraWorker {
 	m.mu.RLock()
-	list := make([]*CameraWorker, 0, len(m.workers))
+	defer m.mu.RUnlock()
+	out := make([]*CameraWorker, 0, len(m.workers))
 	for _, w := range m.workers {
-		list = append(list, w)
+		out = append(out, w)
 	}
-	m.mu.RUnlock()
+	return out
+}
 
-	out := make([]CameraStatus, 0, len(list))
-	for _, w := range list {
+// Statuses lists all cameras: enabled ones first, then in the order chosen by the
+// user, by server and name.
+func (m *Manager) Statuses() []CameraStatus {
+	out := []CameraStatus{}
+	for _, w := range m.list() {
 		out = append(out, w.Status())
 	}
 	sort.Slice(out, func(i, j int) bool {
-		if out[i].Enabled != out[j].Enabled {
-			return out[i].Enabled
+		a, b := out[i], out[j]
+		if a.Enabled != b.Enabled {
+			return a.Enabled
 		}
-		if out[i].ServerName != out[j].ServerName {
-			return out[i].ServerName < out[j].ServerName
+		if a.Order != b.Order {
+			// 0 means not chosen and comes last.
+			return b.Order == 0 || (a.Order != 0 && a.Order < b.Order)
 		}
-		return out[i].Name < out[j].Name
+		if a.ServerName != b.ServerName {
+			return a.ServerName < b.ServerName
+		}
+		if a.Name != b.Name {
+			return a.Name < b.Name
+		}
+		return a.ID < b.ID
 	})
 	return out
 }
 
-func (m *Manager) SubscribeEvents() chan Event {
-	ch := make(chan Event, 64)
-	m.evMu.Lock()
-	m.subs[ch] = struct{}{}
-	m.evMu.Unlock()
-	return ch
+// SubscribeEvents returns a channel of events and a function to stop them.
+func (m *Manager) SubscribeEvents() (<-chan Event, func()) {
+	return m.events.subscribe()
 }
 
-func (m *Manager) UnsubscribeEvents(ch chan Event) {
-	m.evMu.Lock()
-	if _, ok := m.subs[ch]; ok {
-		delete(m.subs, ch)
-		close(ch)
+func (m *Manager) publish(ev Event) {
+	if ev.Type == EventRecordingSaved {
+		m.RequestRetention()
 	}
-	m.evMu.Unlock()
+	m.events.publish(ev)
 }
 
-func (m *Manager) publishEvent(ev Event) {
-	if ev.Type == "recording_saved" {
-		go m.RunRetentionNow()
-	}
-	m.evMu.Lock()
-	for ch := range m.subs {
-		select {
-		case ch <- ev:
-		default:
-		}
-	}
-	m.evMu.Unlock()
-}
-
-func (m *Manager) periodicBroadcastLoop() {
-	ticker := time.NewTicker(1 * time.Second)
+func (m *Manager) statusLoop() {
+	ticker := time.NewTicker(time.Second)
 	defer ticker.Stop()
 	for {
 		select {
 		case <-m.ctx.Done():
 			return
 		case <-ticker.C:
-			for _, st := range m.Statuses() {
-				if st.Enabled {
-					s := st
-					m.publishEvent(Event{Type: "camera_status", CameraID: st.ID, Camera: &s})
-				}
+		}
+		if !m.events.active() {
+			continue
+		}
+		for _, st := range m.Statuses() {
+			if st.Enabled {
+				m.events.publish(Event{Type: EventCameraStatus, CameraID: st.ID, Camera: &st})
 			}
 		}
 	}
 }
 
+// RequestRetention schedules a cleanup without waiting for it.
+func (m *Manager) RequestRetention() {
+	select {
+	case m.cleanup <- struct{}{}:
+	default: // one is pending already
+	}
+}
+
 func (m *Manager) retentionLoop() {
-	m.runRetention()
-	ticker := time.NewTicker(10 * time.Minute)
+	ticker := time.NewTicker(retentionInterval)
 	defer ticker.Stop()
 	for {
+		m.RunRetention()
 		select {
 		case <-m.ctx.Done():
 			return
 		case <-ticker.C:
-			m.runRetention()
+		case <-m.cleanup:
 		}
 	}
 }
 
-func (m *Manager) RunRetentionNow() int {
-	snap := m.cfg.Snapshot()
-	deleted := m.store.EnforceRetention(snap.Defaults.RetentionDays, snap.Defaults.MaxStorageGB)
-	if deleted > 0 {
-		m.publishEvent(Event{Type: "retention_ran"})
+// RunRetention deletes clips above the configured limits or when the disk is
+// running full.
+func (m *Manager) RunRetention() int {
+	m.retention.Lock()
+	defer m.retention.Unlock()
+	def := m.cfg.Snapshot().Defaults
+	missing := m.store.checkSpace()
+	limits := Limits{
+		Days:  def.RetentionDays,
+		Bytes: int64(def.MaxStorageGB * (1 << 30)),
+		Need:  m.space.allow(missing, time.Now()),
 	}
+	before := m.store.Stats().TotalBytes
+	deleted := m.store.EnforceRetention(limits)
+	if deleted == 0 {
+		return 0
+	}
+	after := m.store.checkSpace()
+	if limits.Need > 0 {
+		log.Printf("[store] low disk space, deleted %d old recording(s)", deleted)
+		if m.space.result(before-m.store.Stats().TotalBytes, missing, after, time.Now()) {
+			log.Printf("[store] deleting did not free the disk (recycle bin, snapshots or other data?), next attempt in an hour")
+		}
+	}
+	m.events.publish(Event{Type: EventRetentionRan})
 	return deleted
-}
-
-func (m *Manager) runRetention() {
-	m.RunRetentionNow()
 }

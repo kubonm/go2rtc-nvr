@@ -1,0 +1,302 @@
+// Zoomable timeline with one lane per camera, drawn on a canvas so that a day
+// with thousands of clips stays smooth even on a wall tablet.
+import { clock, clockShort, dateShort, h, thumbURL } from './util.js';
+import { t } from './i18n.js';
+
+const MINUTE = 60e3, HOUR = 3600e3, DAY = 24 * HOUR;
+const MIN_SPAN = 2 * MINUTE, MAX_SPAN = 7 * DAY;
+const STEPS = [5e3, 10e3, 30e3, MINUTE, 2 * MINUTE, 5 * MINUTE, 10 * MINUTE, 30 * MINUTE, HOUR, 2 * HOUR, 3 * HOUR, 6 * HOUR, 12 * HOUR, DAY];
+const RULER = 26;
+
+export class Timeline {
+  start = 0; span = DAY; cursor = 0;
+  #lanes = []; #clips; #filter = () => true; #live = () => null;
+  range = null; // {from, to}: section chosen for export
+  #drawQueued = false; #pointers = new Map(); #gesture = null; #tipClip = undefined;
+
+  /**
+   * @param clips ClipIndex
+   * @param on {seek(ms, cameraId), scrub(ms, done), view(), range()}
+   */
+  constructor(root, clips, on) {
+    this.root = root; this.#clips = clips; this.on = on;
+    this.canvas = h('canvas');
+    this.tip = h('div', { class: 'timeline-tip', hidden: true }, h('img', { alt: '' }), h('strong'), h('span'));
+    root.append(this.canvas);
+    document.body.append(this.tip);
+    this.ctx = this.canvas.getContext('2d');
+    new ResizeObserver(() => this.draw()).observe(root);
+    document.addEventListener('theme', () => this.draw());
+    clips.addEventListener('change', () => this.draw());
+
+    const c = this.canvas;
+    c.addEventListener('pointerdown', e => this.#down(e));
+    c.addEventListener('pointermove', e => this.#move(e));
+    c.addEventListener('pointerup', e => this.#up(e));
+    c.addEventListener('pointercancel', e => this.#up(e, true));
+    c.addEventListener('pointerleave', () => this.#hideTip());
+    c.addEventListener('wheel', e => this.#wheel(e), { passive: false });
+  }
+
+  // --- State ---
+  setLanes(lanes) { this.#lanes = lanes; this.draw(); }
+  setFilter(fn) { this.#filter = fn; this.draw(); }
+  /** fn(cameraId) returns the start of a recording in progress, or null. */
+  setLive(fn) { this.#live = fn; }
+  get end() { return this.start + this.span; }
+
+  setCursor(ms, follow) {
+    this.cursor = ms;
+    if (follow && !this.#gesture && (ms < this.start || ms > this.end - this.span * .04)) {
+      this.setView(ms - this.span * .15, this.span);
+    }
+    this.draw();
+  }
+
+  setView(start, span = this.span) {
+    this.span = Math.min(MAX_SPAN, Math.max(MIN_SPAN, span));
+    // Leave the present reachable, but do not get lost in the future.
+    this.start = Math.min(start, Math.max(Date.now(), this.cursor) + this.span * .5 - this.span * .1);
+    this.draw();
+    this.on.view();
+  }
+
+  zoom(factor, anchor = this.cursor) {
+    if (anchor < this.start || anchor > this.end) anchor = this.start + this.span / 2;
+    const span = Math.min(MAX_SPAN, Math.max(MIN_SPAN, this.span * factor));
+    this.setView(anchor - (anchor - this.start) * (span / this.span), span);
+  }
+
+  // --- Geometry ---
+  get #width() { return this.root.clientWidth; }
+  get #gutter() { return this.#width > 700 ? 132 : 0; }
+  get #laneHeight() { return this.#lanes.length > 6 ? 22 : this.#lanes.length > 3 ? 28 : 36; }
+  #x(ms) { return this.#gutter + ((ms - this.start) / this.span) * (this.#width - this.#gutter); }
+  #ms(x) { return this.start + ((x - this.#gutter) / (this.#width - this.#gutter)) * this.span; }
+  #laneAt(y) { return this.#lanes[Math.floor((y - RULER) / this.#laneHeight)]; }
+
+  // --- Drawing ---
+  draw() {
+    if (this.#drawQueued) return;
+    this.#drawQueued = true;
+    requestAnimationFrame(() => { this.#drawQueued = false; this.#paint(); });
+  }
+
+  #paint() {
+    const width = this.#width, laneH = this.#laneHeight, gutter = this.#gutter;
+    if (!width) return;
+    const height = RULER + laneH * Math.max(1, this.#lanes.length);
+    const dpr = window.devicePixelRatio || 1;
+    if (this.canvas.width !== Math.round(width * dpr) || this.canvas.height !== Math.round(height * dpr)) {
+      this.canvas.width = Math.round(width * dpr);
+      this.canvas.height = Math.round(height * dpr);
+      this.canvas.style.height = height + 'px';
+    }
+    const css = getComputedStyle(document.documentElement);
+    const color = name => css.getPropertyValue(name).trim();
+    const text = color('--primary-text-color'), muted = color('--secondary-text-color'), line = color('--divider-color');
+    const colors = { motion: color('--warning-color'), manual: color('--error-color'), continuous: color('--primary-color') };
+    const g = this.ctx;
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    g.clearRect(0, 0, width, height);
+    g.font = `12px ${color('--ha-font-family-body') || 'sans-serif'}`;
+    g.textBaseline = 'middle';
+
+    // Ruler and grid, aligned to local time
+    const pxPerMs = (width - gutter) / this.span;
+    const step = STEPS.find(s => s * pxPerMs >= 70) || DAY;
+    const offset = new Date(this.start).getTimezoneOffset() * MINUTE;
+    const first = Math.ceil((this.start - offset) / step) * step + offset;
+    for (let ms = first; ms <= this.end; ms += step) {
+      const x = Math.round(this.#x(ms)) + .5;
+      const midnight = new Date(ms).getHours() === 0 && new Date(ms).getMinutes() === 0 && step >= MINUTE;
+      g.strokeStyle = line;
+      g.beginPath(); g.moveTo(x, RULER - 5); g.lineTo(x, height); g.stroke();
+      const label = midnight ? dateShort(ms) : step < MINUTE ? clock(ms) : clockShort(ms);
+      const half = g.measureText(label).width / 2;
+      if (x - half < gutter || x + half > width) continue;
+      g.fillStyle = midnight ? text : muted;
+      g.textAlign = 'center';
+      g.fillText(label, x, RULER / 2);
+    }
+
+    // Lanes
+    const now = Date.now();
+    g.save();
+    g.beginPath(); g.rect(gutter, 0, width - gutter, height); g.clip();
+    this.#lanes.forEach((lane, i) => {
+      const y = RULER + i * laneH;
+      g.fillStyle = line;
+      g.fillRect(gutter, y, width, 1);
+      const top = y + 5, barH = laneH - 9;
+      for (const clip of this.#clips.of(lane.id)) {
+        if (clip.start > this.end) break;
+        if (clip.end < this.start || !this.#filter(clip)) continue;
+        const x = this.#x(clip.start), w = Math.max(2.5, this.#x(clip.end) - x);
+        const current = clip.start <= this.cursor && this.cursor < clip.end;
+        g.globalAlpha = current ? 1 : .72;
+        g.fillStyle = colors[clip.trigger] || muted;
+        g.beginPath(); g.roundRect(x, top, w, barH, Math.min(3, w / 2)); g.fill();
+        g.globalAlpha = 1;
+      }
+      const live = this.#live(lane.id);
+      if (live) { // recording in progress: visible, but not playable yet
+        g.globalAlpha = .4;
+        g.fillStyle = colors.manual;
+        g.fillRect(this.#x(live), top, Math.max(3, this.#x(now) - this.#x(live)), barH);
+        g.globalAlpha = 1;
+      }
+    });
+    if (now < this.end) { // the future
+      const x = Math.max(gutter, this.#x(now));
+      g.fillStyle = color('--secondary-background-color');
+      g.globalAlpha = .55;
+      g.fillRect(x, RULER, width - x, height - RULER);
+      g.globalAlpha = 1;
+    }
+    if (this.range) {
+      const x0 = this.#x(this.range.from), x1 = this.#x(this.range.to);
+      g.fillStyle = colors.continuous;
+      g.globalAlpha = .2;
+      g.fillRect(x0, 0, x1 - x0, height);
+      g.globalAlpha = 1;
+      for (const x of [x0, x1]) {
+        g.fillRect(x - 1, 0, 2, height);
+        g.beginPath(); g.roundRect(x - 5, height / 2 - 12 + RULER / 2, 10, 24, 5); g.fill();
+      }
+    }
+    // Playhead
+    const x = this.#x(this.cursor);
+    g.fillStyle = text;
+    g.fillRect(x - 1, 8, 2, height - 8);
+    g.beginPath(); g.moveTo(x - 6, 4); g.lineTo(x + 6, 4); g.lineTo(x + 6, 11); g.lineTo(x, 18); g.lineTo(x - 6, 11); g.closePath(); g.fill();
+    g.restore();
+
+    // Camera names
+    g.textAlign = 'left';
+    this.#lanes.forEach((lane, i) => {
+      const y = RULER + i * laneH + laneH / 2 + 1;
+      if (gutter) {
+        let name = lane.name;
+        while (name.length > 2 && g.measureText(name).width > gutter - 28) name = name.slice(0, -2) + '…';
+        g.fillStyle = text;
+        g.fillText(name, 14, y);
+      } else if (this.#lanes.length > 1) { // no room for a column: label inside the lane
+        const w = g.measureText(lane.name).width;
+        g.fillStyle = color('--card-background-color');
+        g.globalAlpha = .8;
+        g.fillRect(4, y - 8, w + 10, 16);
+        g.globalAlpha = 1;
+        g.fillStyle = text;
+        g.fillText(lane.name, 9, y);
+      }
+    });
+  }
+
+  // --- Interaction: click = seek, drag = move, drag on the ruler = scrub,
+  //     two fingers or wheel = zoom ---
+  #pos(e) {
+    const r = this.canvas.getBoundingClientRect();
+    return { x: e.clientX - r.left, y: e.clientY - r.top };
+  }
+
+  #down(e) {
+    if (e.button) return;
+    const p = this.#pos(e);
+    this.canvas.setPointerCapture(e.pointerId);
+    this.#pointers.set(e.pointerId, p);
+    if (this.#pointers.size === 2) {
+      const [a, b] = [...this.#pointers.values()];
+      this.#gesture = { type: 'pinch', dist: Math.max(20, Math.abs(a.x - b.x)), span: this.span, anchor: this.#ms((a.x + b.x) / 2) };
+    } else if (this.#pointers.size === 1) {
+      const edge = this.#edgeAt(p.x, e.pointerType === 'mouse' ? 7 : 20);
+      const scrub = p.y < RULER || (e.pointerType === 'mouse' && Math.abs(p.x - this.#x(this.cursor)) < 5);
+      this.#gesture = { type: edge ? 'range' : scrub ? 'scrub' : 'tap', edge, x: p.x, start: this.start };
+      if (scrub && !edge) this.on.scrub(this.#ms(p.x), false);
+    }
+    this.#hideTip();
+  }
+
+  /** Which end of the export section is at x, if any. */
+  #edgeAt(x, slack) {
+    if (!this.range) return null;
+    const from = Math.abs(x - this.#x(this.range.from)), to = Math.abs(x - this.#x(this.range.to));
+    if (Math.min(from, to) > slack) return null;
+    return from < to || (from === to && x < this.#x(this.range.from)) ? 'from' : 'to';
+  }
+
+  #move(e) {
+    const p = this.#pos(e), gesture = this.#gesture;
+    if (!this.#pointers.has(e.pointerId)) {
+      if (e.pointerType === 'mouse') this.#showTip(e, p);
+      return;
+    }
+    this.#pointers.set(e.pointerId, p);
+    if (!gesture) return;
+    if (gesture.type === 'pinch' && this.#pointers.size === 2) {
+      const [a, b] = [...this.#pointers.values()];
+      const span = gesture.span * gesture.dist / Math.max(20, Math.abs(a.x - b.x));
+      const ratio = ((a.x + b.x) / 2 - this.#gutter) / (this.#width - this.#gutter);
+      this.setView(gesture.anchor - ratio * Math.min(MAX_SPAN, Math.max(MIN_SPAN, span)), span);
+    } else if (gesture.type === 'range') {
+      this.on.range(gesture.edge, this.#ms(p.x));
+      this.#showTip(e, p);
+    } else if (gesture.type === 'scrub') {
+      this.on.scrub(this.#ms(p.x), false);
+      this.#showTip(e, p);
+    } else if (gesture.type === 'pan' || Math.abs(p.x - gesture.x) > 5) {
+      gesture.type = 'pan';
+      this.canvas.classList.add('grabbing');
+      this.setView(gesture.start - ((p.x - gesture.x) / (this.#width - this.#gutter)) * this.span);
+    }
+  }
+
+  #up(e, cancelled) {
+    const gesture = this.#gesture;
+    if (!this.#pointers.delete(e.pointerId) || !gesture) return;
+    const p = this.#pos(e);
+    if (gesture.type === 'scrub') this.on.scrub(this.#ms(p.x), true);
+    else if (gesture.type === 'tap' && !cancelled && p.x >= this.#gutter) this.on.seek(this.#ms(p.x), this.#laneAt(p.y)?.id);
+    // After a pinch the remaining finger must not start panning with a jump.
+    if (this.#pointers.size === 0 || gesture.type === 'pinch') this.#gesture = null;
+    this.canvas.classList.remove('grabbing');
+    if (e.pointerType !== 'mouse') this.#hideTip();
+  }
+
+  #wheel(e) {
+    const unit = e.deltaMode === 1 ? 30 : 1;
+    if (e.shiftKey || Math.abs(e.deltaX) > Math.abs(e.deltaY)) {
+      e.preventDefault();
+      const px = (e.shiftKey ? e.deltaY || e.deltaX : e.deltaX) * unit;
+      this.setView(this.start + (px / this.#width) * this.span);
+    } else {
+      e.preventDefault();
+      this.zoom(Math.exp(Math.max(-120, Math.min(120, e.deltaY * unit)) * .0022), this.#ms(this.#pos(e).x));
+    }
+  }
+
+  #showTip(e, p) {
+    if (p.x < this.#gutter) return this.#hideTip();
+    const ms = this.#ms(p.x), lane = this.#laneAt(p.y) || (this.#lanes.length === 1 ? this.#lanes[0] : null);
+    // A few pixels of tolerance make short clips easy to hit.
+    const slack = this.span / this.#width * 3;
+    const clip = lane && (this.#clips.at(lane.id, ms) || this.#clips.at(lane.id, ms + slack) || this.#clips.at(lane.id, ms - slack));
+    const visible = clip && this.#filter(clip) ? clip : null;
+    const [img, strong, span] = this.tip.children;
+    strong.textContent = clock(ms);
+    span.textContent = lane ? `${lane.name}${visible ? ' · ' + t(visible.trigger) : ''}` : '';
+    if (this.#tipClip !== visible) {
+      this.#tipClip = visible;
+      const thumb = visible?.has_thumb;
+      img.hidden = !thumb;
+      if (thumb) img.src = thumbURL(visible);
+      this.tip.classList.toggle('bare', !thumb);
+    }
+    this.tip.hidden = false;
+    const half = this.tip.offsetWidth / 2 + 4;
+    this.tip.style.left = Math.min(innerWidth - half, Math.max(half, e.clientX)) + 'px';
+    this.tip.style.top = this.canvas.getBoundingClientRect().top - 6 + 'px';
+  }
+
+  #hideTip() { this.tip.hidden = true; }
+}

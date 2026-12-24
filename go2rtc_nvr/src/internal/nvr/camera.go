@@ -1,20 +1,27 @@
 package nvr
 
 import (
-	"bufio"
 	"context"
+	"errors"
 	"fmt"
-	"io"
 	"log"
-	"net/http"
-	"net/url"
-	"strings"
+	"slices"
 	"sync"
 	"time"
 
 	"go2rtc-nvr/internal/config"
 	"go2rtc-nvr/internal/fmp4"
+	"go2rtc-nvr/internal/go2rtc"
 	"go2rtc-nvr/internal/motion"
+)
+
+const (
+	minBackoff = 2 * time.Second
+	maxBackoff = 30 * time.Second
+
+	telemetryWindow  = 1500 * time.Millisecond
+	motionHold       = 2 * time.Second // how long the motion flag stays lit
+	recordRetryDelay = 10 * time.Second
 )
 
 type CameraStatus struct {
@@ -25,6 +32,7 @@ type CameraStatus struct {
 	Stream             string    `json:"stream"`
 	DetectStream       string    `json:"detect_stream"`
 	Enabled            bool      `json:"enabled"`
+	Order              int       `json:"order"`
 	MotionMode         string    `json:"motion_mode"`
 	PreBufferSeconds   int       `json:"pre_buffer_seconds"`
 	PostRecordSeconds  int       `json:"post_record_seconds"`
@@ -43,146 +51,155 @@ type CameraStatus struct {
 	RecordingTrigger   string    `json:"recording_trigger,omitempty"`
 	RecordingSec       float64   `json:"recording_sec,omitempty"`
 	ManualHold         bool      `json:"manual_hold"`
-	LastMotionAt       time.Time `json:"last_motion_at,omitempty"`
+	LastMotionAt       time.Time `json:"last_motion_at,omitzero"`
 }
 
-type LiveSub struct {
-	C      chan []byte
-	Codecs string
-	Init   []byte
-
-	seqNum    uint32
-	baseDT    map[uint32]uint64
-	hasBaseDT map[uint32]bool
-	started   bool
-}
-
+// CameraWorker keeps one camera connected, detects motion and records clips.
 type CameraWorker struct {
-	mu      sync.Mutex
-	cfg     config.EffectiveCameraConfig
-	client  *http.Client
-	jpegCli *http.Client
-	store   *Store
-	onEvent func(Event)
+	client *go2rtc.Client
+	store  *Store
+	emit   func(Event)
 
-	ctx    context.Context
+	mu  sync.Mutex
+	cfg config.EffectiveCamera
+
+	ctx    context.Context // nil while stopped
 	cancel context.CancelFunc
-	wg     sync.WaitGroup
+	wg     sync.WaitGroup // stream, detection and thumbnail goroutines
+	saving sync.WaitGroup // clips being written or finalized
 
-	ring       *fmp4.RingBuffer
-	bitrateDet *motion.BitrateDetector
-	jpegMu     sync.Mutex
-	jpegDet    *motion.JPEGDetector
+	init   *fmp4.InitSegment // nil while disconnected
+	codecs string
+	ring   *fmp4.RingBuffer
+	subs   map[*LiveSub]struct{}
 
-	initSeg *fmp4.InitSegment
-	codecs  string
+	streamErr string
+	detectErr string
+	recordErr string
 
-	connected        bool
-	lastErr          string
-	recorder         *clipRecorder
-	manualHold       bool
-	lastMotionAt     time.Time
-	motionScore      float64
-	motionActive     bool
-	hybridVerifyBusy bool
-	lastHybridVerify time.Time
+	recorder    *clipRecorder
+	recordRetry time.Time
+	manualHold  bool
 
-	// Telemetry window
+	bitrate      *motion.BitrateDetector
+	motionScore  float64
+	motionActive bool
+	lastMotionAt time.Time
+	verifying    bool
+	lastVerify   time.Time
+	lastAnomaly  time.Time // last time the bitrate detector fired
+	lastPoll     time.Time
+	trustBitrate bool // the bitrate detector has caught motion on this camera
+
+	jpegMu sync.Mutex // never held together with network or disk I/O
+	jpeg   *motion.JPEGDetector
+
 	winStart  time.Time
-	winBytes  int64
+	winBytes  int
 	winFrames int
-	fps       float64
-	kbps      float64
-
-	subs map[*LiveSub]struct{}
+	fps, kbps float64
 }
 
-func NewCameraWorker(
-	cfg config.EffectiveCameraConfig,
-	streamClient, jpegClient *http.Client,
-	store *Store,
-	onEvent func(Event),
-) *CameraWorker {
+func NewCameraWorker(cfg config.EffectiveCamera, client *go2rtc.Client, store *Store, emit func(Event)) *CameraWorker {
+	if emit == nil {
+		emit = func(Event) {}
+	}
 	return &CameraWorker{
-		cfg:        cfg,
-		client:     streamClient,
-		jpegCli:    jpegClient,
-		store:      store,
-		onEvent:    onEvent,
-		ring:       fmp4.NewRingBuffer(time.Duration(cfg.PreBufferSeconds) * time.Second),
-		bitrateDet: motion.NewBitrateDetector(cfg.BitrateSensitivity, cfg.BitrateMinBytes, cfg.BitrateConsecutive),
-		jpegDet:    motion.NewJPEGDetector(cfg.JPEGThreshold, cfg.JPEGAreaPercent, cfg.Zones),
-		subs:       make(map[*LiveSub]struct{}),
-		winStart:   time.Now(),
+		client:  client,
+		store:   store,
+		emit:    emit,
+		cfg:     cfg,
+		ring:    fmp4.NewRingBuffer(seconds(cfg.PreBufferSeconds)),
+		subs:    make(map[*LiveSub]struct{}),
+		bitrate: motion.NewBitrateDetector(cfg.BitrateSensitivity, cfg.BitrateMinBytes, cfg.BitrateConsecutive),
+		jpeg:    motion.NewJPEGDetector(cfg.JPEGThreshold, cfg.JPEGAreaPercent, cfg.Zones),
 	}
 }
 
 func (w *CameraWorker) Start() {
 	w.mu.Lock()
-	if w.cancel != nil {
-		w.mu.Unlock()
+	defer w.mu.Unlock()
+	if w.ctx != nil || !w.cfg.Enabled || w.cfg.Server.URL == "" {
 		return
 	}
 	w.ctx, w.cancel = context.WithCancel(context.Background())
-	cfg := w.cfg
-	w.mu.Unlock()
-
-	if !cfg.Enabled || cfg.Server.URL == "" {
-		return
-	}
-
-	w.wg.Add(1)
-	go w.streamLoop(w.ctx)
-
-	if cfg.MotionMode == config.ModeJPEG || cfg.MotionMode == config.ModeHybrid {
-		w.wg.Add(1)
-		go w.jpegPollLoop(w.ctx)
+	w.goLocked(w.streamLoop)
+	if w.cfg.MotionMode == config.ModeJPEG || w.cfg.MotionMode == config.ModeHybrid {
+		w.goLocked(w.jpegPollLoop)
 	}
 }
 
+// goLocked runs fn in a goroutine that Stop cancels and waits for.
+func (w *CameraWorker) goLocked(fn func(context.Context)) {
+	if w.ctx == nil {
+		return
+	}
+	ctx := w.ctx
+	w.wg.Add(1)
+	go func() {
+		defer w.wg.Done()
+		fn(ctx)
+	}()
+}
+
+// Stop disconnects the camera and waits until its last clip is saved.
 func (w *CameraWorker) Stop() {
 	w.mu.Lock()
-	cancel := w.cancel
-	w.cancel = nil
-	w.ctx = nil
-	w.mu.Unlock()
-	if cancel != nil {
-		cancel()
+	if w.ctx != nil {
+		w.cancel()
+		w.ctx, w.cancel = nil, nil
 	}
+	w.mu.Unlock()
 	w.wg.Wait()
 
 	w.mu.Lock()
-	w.finishRecorderLocked()
-	w.connected = false
-	w.closeAllSubsLocked()
+	w.disconnectLocked("")
+	w.manualHold = false
 	w.mu.Unlock()
+	w.saving.Wait()
 }
 
-func (w *CameraWorker) UpdateConfig(cfg config.EffectiveCameraConfig, streamClient, jpegClient *http.Client) {
+func (w *CameraWorker) UpdateConfig(cfg config.EffectiveCamera) {
 	w.mu.Lock()
-	restartNeeded := w.cfg.Enabled != cfg.Enabled ||
-		w.cfg.Stream != cfg.Stream ||
-		w.cfg.DetectStream != cfg.DetectStream ||
-		w.cfg.MotionMode != cfg.MotionMode ||
-		w.cfg.Server.URL != cfg.Server.URL ||
-		w.cfg.Server.Username != cfg.Server.Username ||
-		w.cfg.Server.Password != cfg.Server.Password ||
-		w.cfg.Server.InsecureTLS != cfg.Server.InsecureTLS
+	old := w.cfg
+	restart := old.Enabled != cfg.Enabled ||
+		old.Stream != cfg.Stream ||
+		old.DetectStream != cfg.DetectStream ||
+		old.MotionMode != cfg.MotionMode ||
+		old.Server.URL != cfg.Server.URL ||
+		old.Server.Username != cfg.Server.Username ||
+		old.Server.Password != cfg.Server.Password ||
+		old.Server.InsecureTLS != cfg.Server.InsecureTLS
 
 	w.cfg = cfg
-	w.client = streamClient
-	w.jpegCli = jpegClient
-	w.ring.SetMaxDuration(time.Duration(cfg.PreBufferSeconds) * time.Second)
-	w.bitrateDet.UpdateParams(cfg.BitrateSensitivity, cfg.BitrateMinBytes, cfg.BitrateConsecutive)
-	w.jpegMu.Lock()
-	w.jpegDet.UpdateParams(cfg.JPEGThreshold, cfg.JPEGAreaPercent, cfg.Zones)
-	w.jpegMu.Unlock()
+	w.ring.SetMaxDuration(seconds(cfg.PreBufferSeconds))
+	w.bitrate.UpdateParams(cfg.BitrateSensitivity, cfg.BitrateMinBytes, cfg.BitrateConsecutive)
 	w.mu.Unlock()
 
-	if restartNeeded {
+	w.jpegMu.Lock()
+	if !slices.Equal(old.Zones, cfg.Zones) {
+		w.jpeg.Reset()
+	}
+	w.jpeg.UpdateParams(cfg.JPEGThreshold, cfg.JPEGAreaPercent, cfg.Zones)
+	w.jpegMu.Unlock()
+
+	if restart {
 		w.Stop()
 		w.Start()
 	}
+}
+
+// CutClip finishes the clip in progress, for example when storage moves.
+func (w *CameraWorker) CutClip() {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.finishClipLocked()
+}
+
+func (w *CameraWorker) config() config.EffectiveCamera {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.cfg
 }
 
 func (w *CameraWorker) Status() CameraStatus {
@@ -200,503 +217,256 @@ func (w *CameraWorker) statusLocked() CameraStatus {
 		Stream:             w.cfg.Stream,
 		DetectStream:       w.cfg.DetectStream,
 		Enabled:            w.cfg.Enabled,
+		Order:              w.cfg.Order,
 		MotionMode:         w.cfg.MotionMode,
 		PreBufferSeconds:   w.cfg.PreBufferSeconds,
 		PostRecordSeconds:  w.cfg.PostRecordSeconds,
 		BitrateSensitivity: w.cfg.BitrateSensitivity,
-		Connected:          w.connected,
-		LastError:          w.lastErr,
+		Connected:          w.init != nil,
 		Codecs:             w.codecs,
 		FPS:                w.fps,
 		BitrateKbps:        w.kbps,
-		LastPBytes:         w.bitrateDet.LastBytes(),
-		BaselinePBytes:     w.bitrateDet.BaselineBytes(),
-		ThresholdPBytes:    w.bitrateDet.ThresholdBytes(),
+		LastPBytes:         w.bitrate.AverageBytes(),
+		BaselinePBytes:     w.bitrate.BaselineBytes(),
+		ThresholdPBytes:    w.bitrate.ThresholdBytes(),
 		MotionScore:        w.motionScore,
 		MotionActive:       w.motionActive,
 		ManualHold:         w.manualHold,
 		LastMotionAt:       w.lastMotionAt,
 	}
+	for _, msg := range []string{w.streamErr, w.recordErr, w.detectErr} {
+		if msg != "" {
+			st.LastError = msg
+			break
+		}
+	}
 	if w.recorder != nil {
 		st.Recording = true
-		st.RecordingTrigger = w.recorder.trigger
-		st.RecordingSec = w.recorder.DurationSeconds()
+		st.RecordingTrigger = w.recorder.rec.Trigger
+		st.RecordingSec = w.recorder.Duration()
 	}
 	return st
 }
 
+func (w *CameraWorker) emitStatusLocked() {
+	st := w.statusLocked()
+	w.emit(Event{Type: EventCameraStatus, CameraID: st.ID, Camera: &st})
+}
+
+// --- Streaming ---
+
+func (w *CameraWorker) streamLoop(ctx context.Context) {
+	backoff := minBackoff
+	for {
+		started := time.Now()
+		err := w.consumeStream(ctx)
+		if ctx.Err() != nil {
+			return
+		}
+		if time.Since(started) > time.Minute {
+			backoff = minBackoff // it worked for a while, so retry quickly
+		}
+
+		w.mu.Lock()
+		w.disconnectLocked(err.Error())
+		w.emitStatusLocked()
+		id := w.cfg.ID
+		w.mu.Unlock()
+		log.Printf("[cam:%s] stream ended (%v), reconnecting in %s", id, err, backoff)
+
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(backoff):
+		}
+		backoff = min(backoff*2, maxBackoff)
+	}
+}
+
+func (w *CameraWorker) consumeStream(ctx context.Context) error {
+	cfg := w.config()
+	ms, err := w.client.OpenStream(ctx, cfg.Server, cfg.Stream)
+	if err != nil {
+		return err
+	}
+	defer ms.Close()
+
+	w.jpegMu.Lock()
+	w.jpeg.Reset()
+	w.jpegMu.Unlock()
+
+	w.mu.Lock()
+	w.init, w.codecs, w.streamErr = ms.Init, ms.Codecs, ""
+	w.winStart, w.winBytes, w.winFrames = time.Now(), 0, 0
+	w.bitrate.Reset()
+	w.emitStatusLocked()
+	w.mu.Unlock()
+	log.Printf("[cam:%s] connected to %s (%s)", cfg.ID, cfg.Server.Name, ms.Codecs)
+
+	for {
+		frag, err := ms.Next()
+		if err != nil {
+			return err
+		}
+		w.handleFragment(frag)
+	}
+}
+
+func (w *CameraWorker) disconnectLocked(reason string) {
+	w.finishClipLocked()
+	w.ring.Clear()
+	w.dropAllSubsLocked()
+	w.init, w.streamErr = nil, reason
+	w.motionActive, w.fps, w.kbps = false, 0, 0
+}
+
+func (w *CameraWorker) handleFragment(f *fmp4.Fragment) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.ring.Push(f)
+	w.measureLocked(f)
+	for sub := range w.subs {
+		sub.send(f)
+	}
+	w.recordLocked(f)
+	if f.IsVideo {
+		w.detectBitrateLocked(f)
+	}
+	w.endMotionClipLocked(f.WallTime)
+}
+
+func (w *CameraWorker) measureLocked(f *fmp4.Fragment) {
+	w.winBytes += len(f.Moof) + len(f.Mdat)
+	if f.IsVideo {
+		w.winFrames++
+	}
+	if elapsed := f.WallTime.Sub(w.winStart); elapsed >= telemetryWindow {
+		w.fps = float64(w.winFrames) / elapsed.Seconds()
+		w.kbps = float64(w.winBytes) * 8 / 1000 / elapsed.Seconds()
+		w.winStart, w.winBytes, w.winFrames = f.WallTime, 0, 0
+	}
+}
+
+// --- Recording ---
+
+func (w *CameraWorker) recordLocked(f *fmp4.Fragment) {
+	if r := w.recorder; r != nil {
+		if f.IsVideoKeyframe() && r.Duration() >= float64(w.cfg.MaxClipSeconds) {
+			// Rotate on a keyframe so the next clip continues without gap or overlap.
+			trigger, score := r.rec.Trigger, r.rec.MotionScore
+			w.finishClipLocked()
+			_ = w.startClipLocked(trigger, score, nil, []*fmp4.Fragment{f})
+			return
+		}
+		if err := r.Write(f); err != nil {
+			w.recordErr = err.Error()
+			w.recordRetry = f.WallTime.Add(recordRetryDelay)
+			w.finishClipLocked()
+			w.emitStatusLocked()
+		}
+		return
+	}
+	if !f.IsVideoKeyframe() || f.WallTime.Before(w.recordRetry) {
+		return
+	}
+	// Recordings without a motion trigger resume by themselves after a reconnect.
+	switch {
+	case w.manualHold:
+		_ = w.startClipLocked(triggerManual, 0, nil, w.ring.SnapshotFromFirstKeyframe())
+	case isContinuous(w.cfg.MotionMode):
+		_ = w.startClipLocked(config.ModeContinuous, 0, nil, w.ring.SnapshotFromFirstKeyframe())
+	}
+}
+
+func (w *CameraWorker) startClipLocked(trigger string, score float64, thumb []byte, frags []*fmp4.Fragment) error {
+	if w.init == nil {
+		return ErrStreamNotReady
+	}
+	if len(frags) == 0 {
+		return errors.New("waiting for keyframe")
+	}
+	id := w.cfg.ID
+	w.saving.Add(1)
+	cr, err := startClip(w.store, w.init, clipParams{
+		cameraID:   id,
+		cameraName: w.cfg.Name,
+		trigger:    trigger,
+		score:      score,
+		thumb:      thumb,
+	}, frags, w.clipDone)
+	if err != nil {
+		w.saving.Done()
+		w.recordErr = err.Error()
+		w.recordRetry = time.Now().Add(recordRetryDelay)
+		if !errors.Is(err, ErrDiskFull) { // logged once by the store
+			log.Printf("[cam:%s] cannot start recording: %v", id, err)
+		}
+		return err
+	}
+	w.recorder = cr
+	log.Printf("[cam:%s] recording started (%s)", id, trigger)
+	if thumb == nil {
+		w.goLocked(func(ctx context.Context) {
+			if data, err := w.fetchJPEG(ctx); err == nil {
+				cr.SetThumb(data)
+			}
+		})
+	}
+	w.emitStatusLocked()
+	return nil
+}
+
+func (w *CameraWorker) finishClipLocked() {
+	if w.recorder != nil {
+		w.recorder.Finish()
+		w.recorder = nil
+	}
+}
+
+// clipDone runs in the recorder goroutine after the clip hit the disk.
+func (w *CameraWorker) clipDone(rec Recording, err error) {
+	defer w.saving.Done()
+	w.mu.Lock()
+	id := w.cfg.ID
+	if err != nil {
+		w.recordErr = err.Error()
+	} else {
+		w.recordErr = ""
+	}
+	w.mu.Unlock()
+
+	if err != nil {
+		log.Printf("[cam:%s] recording error: %v", id, err)
+	}
+	if rec.ID != "" {
+		log.Printf("[cam:%s] recording saved: %s (%.1fs, %d KB)", id, rec.ID, rec.DurationSec, rec.SizeBytes/1024)
+		w.emit(Event{Type: EventRecordingSaved, CameraID: id, Recording: &rec})
+	}
+}
+
+// SetManualRecording starts or stops a recording requested by the user.
 func (w *CameraWorker) SetManualRecording(active bool) error {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	if !w.cfg.Enabled {
 		return fmt.Errorf("camera %s is disabled", w.cfg.Name)
 	}
+	if active && w.recorder == nil {
+		if err := w.startClipLocked(triggerManual, 0, nil, w.ring.SnapshotFromFirstKeyframe()); err != nil {
+			return err
+		}
+	}
 	w.manualHold = active
-	if active {
-		if w.recorder == nil {
-			if err := w.startRecorderLocked("manual", 0, nil); err != nil {
-				w.manualHold = false
-				return err
-			}
-			w.emitStatusLocked()
-			if w.ctx != nil {
-				go w.captureThumbAsync(w.ctx, w.recorder)
-			}
-		}
-	} else {
-		if w.recorder != nil && w.recorder.trigger == "manual" {
-			w.finishRecorderLocked()
-			w.emitStatusLocked()
-		}
+	if !active && w.recorder != nil && w.recorder.rec.Trigger == triggerManual {
+		w.finishClipLocked()
 	}
-	return nil
-}
-
-func (w *CameraWorker) SubscribeLive() (*LiveSub, error) {
-	w.mu.Lock()
-	defer w.mu.Unlock()
-	if w.initSeg == nil || w.codecs == "" {
-		return nil, fmt.Errorf("stream not ready")
-	}
-	sub := &LiveSub{
-		C:         make(chan []byte, 64),
-		Codecs:    w.codecs,
-		Init:      w.initSeg.Raw,
-		baseDT:    make(map[uint32]uint64),
-		hasBaseDT: make(map[uint32]bool),
-	}
-	for _, frag := range w.ring.SnapshotFromLatestKeyframe() {
-		w.sendFragToSub(sub, frag)
-	}
-	w.subs[sub] = struct{}{}
-	return sub, nil
-}
-
-func (w *CameraWorker) UnsubscribeLive(sub *LiveSub) {
-	w.mu.Lock()
-	defer w.mu.Unlock()
-	if _, ok := w.subs[sub]; ok {
-		delete(w.subs, sub)
-		close(sub.C)
-	}
-}
-
-func (w *CameraWorker) closeAllSubsLocked() {
-	for sub := range w.subs {
-		delete(w.subs, sub)
-		close(sub.C)
-	}
-}
-
-func (w *CameraWorker) sendFragToSub(sub *LiveSub, frag *fmp4.Fragment) {
-	if !sub.started {
-		if !frag.IsVideo || !frag.IsKeyframe {
-			return
-		}
-		sub.started = true
-	}
-	if !sub.hasBaseDT[frag.TrackID] {
-		sub.baseDT[frag.TrackID] = frag.DecodeTime
-		sub.hasBaseDT[frag.TrackID] = true
-	}
-	var rebasedDT uint64
-	if frag.DecodeTime >= sub.baseDT[frag.TrackID] {
-		rebasedDT = frag.DecodeTime - sub.baseDT[frag.TrackID]
-	}
-	sub.seqNum++
-	moof := fmp4.RewriteMoof(frag.Moof, sub.seqNum, rebasedDT)
-	pkt := make([]byte, len(moof)+len(frag.Mdat))
-	copy(pkt, moof)
-	copy(pkt[len(moof):], frag.Mdat)
-
-	select {
-	case sub.C <- pkt:
-	default:
-	}
-}
-
-func (w *CameraWorker) streamLoop(ctx context.Context) {
-	defer w.wg.Done()
-	backoff := 2 * time.Second
-
-	for {
-		if ctx.Err() != nil {
-			return
-		}
-		err := w.consumeStream(ctx)
-		if ctx.Err() != nil {
-			return
-		}
-
-		w.mu.Lock()
-		w.connected = false
-		if err != nil {
-			w.lastErr = err.Error()
-		}
-		w.finishRecorderLocked()
-		w.ring.Clear()
-		w.initSeg = nil
-		w.closeAllSubsLocked()
-		w.emitStatusLocked()
-		w.mu.Unlock()
-
-		w.jpegMu.Lock()
-		w.jpegDet.Reset()
-		w.jpegMu.Unlock()
-
-		log.Printf("[cam:%s] stream ended (%v), reconnecting in %s", w.cfg.ID, err, backoff)
-		select {
-		case <-ctx.Done():
-			return
-		case <-time.After(backoff):
-		}
-		if backoff < 20*time.Second {
-			backoff *= 2
-		}
-	}
-}
-
-func (w *CameraWorker) consumeStream(ctx context.Context) error {
-	w.mu.Lock()
-	srv := w.cfg.Server
-	streamName := w.cfg.Stream
-	cli := w.client
-	w.mu.Unlock()
-
-	streamURL := fmt.Sprintf("%s/api/stream.mp4?src=%s", srv.URL, url.QueryEscape(streamName))
-	req, err := config.NewServerRequest(http.MethodGet, streamURL, srv)
-	if err != nil {
-		return err
-	}
-	req = req.WithContext(ctx)
-
-	resp, err := cli.Do(req)
-	if err != nil {
-		return err
-	}
-	defer resp.Body.Close()
-
-	if resp.StatusCode != http.StatusOK {
-		body, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
-		return fmt.Errorf("go2rtc HTTP %d: %s", resp.StatusCode, strings.TrimSpace(string(body)))
-	}
-
-	ct := resp.Header.Get("Content-Type")
-	if ct == "" {
-		ct = `video/mp4; codecs="avc1.4D0028"`
-	}
-
-	br := bufio.NewReaderSize(resp.Body, 64*1024)
-	initSeg, err := fmp4.ReadInitSegment(br)
-	if err != nil {
-		return fmt.Errorf("read init segment: %w", err)
-	}
-
-	w.mu.Lock()
-	w.initSeg = initSeg
-	w.codecs = ct
-	w.connected = true
-	w.lastErr = ""
-	w.winStart = time.Now()
-	w.winBytes = 0
-	w.winFrames = 0
-	w.bitrateDet.Reset()
-	w.jpegDet.Reset()
 	w.emitStatusLocked()
-	w.mu.Unlock()
-
-	log.Printf("[cam:%s] connected to %s (%s)", w.cfg.ID, srv.Name, ct)
-
-	for {
-		if ctx.Err() != nil {
-			return ctx.Err()
-		}
-		name, moof, err := fmp4.ReadBox(br)
-		if err != nil {
-			return err
-		}
-		if name != "moof" {
-			continue
-		}
-		mname, mdat, err := fmp4.ReadBox(br)
-		if err != nil {
-			return err
-		}
-		if mname != "mdat" {
-			continue
-		}
-
-		now := time.Now()
-		frag, err := fmp4.ParseFragment(moof, mdat, initSeg, now)
-		if err != nil {
-			continue
-		}
-		w.handleFragment(frag)
-	}
-}
-
-func (w *CameraWorker) handleFragment(frag *fmp4.Fragment) {
-	w.ring.Push(frag)
-
-	w.mu.Lock()
-	w.winBytes += int64(len(frag.Moof) + len(frag.Mdat))
-	if frag.IsVideo {
-		w.winFrames++
-	}
-	if elapsed := time.Since(w.winStart).Seconds(); elapsed >= 1.5 {
-		w.fps = float64(w.winFrames) / elapsed
-		w.kbps = (float64(w.winBytes) * 8.0) / (elapsed * 1000.0)
-		w.winStart = frag.WallTime
-		w.winBytes = 0
-		w.winFrames = 0
-	}
-
-	for sub := range w.subs {
-		w.sendFragToSub(sub, frag)
-	}
-
-	mode := w.cfg.MotionMode
-	maxClip := time.Duration(w.cfg.MaxClipSeconds) * time.Second
-	postDur := time.Duration(w.cfg.PostRecordSeconds) * time.Second
-
-	if w.recorder != nil {
-		if err := w.recorder.WriteFragment(frag); err != nil {
-			log.Printf("[cam:%s] write fragment error: %v", w.cfg.ID, err)
-			w.finishRecorderLocked()
-		} else if frag.IsVideo && frag.IsKeyframe && w.recorder.DurationSeconds() >= maxClip.Seconds() {
-			trigger := w.recorder.trigger
-			score := w.recorder.motionScore
-			w.finishRecorderLocked()
-			if err := w.startRecorderLocked(trigger, score, nil); err == nil && w.ctx != nil {
-				go w.captureThumbAsync(w.ctx, w.recorder)
-			}
-		}
-	}
-
-	if mode == config.ModeContinuous && w.recorder == nil && frag.IsVideo && frag.IsKeyframe {
-		if err := w.startRecorderLocked("continuous", 0, nil); err == nil {
-			w.emitStatusLocked()
-			if w.ctx != nil {
-				go w.captureThumbAsync(w.ctx, w.recorder)
-			}
-		}
-	}
-
-	// Fast zero-CPU GOP-aware P-frame anomaly detection.
-	// Bitrate mode triggers directly; Hybrid mode triggers an instant JPEG pixel
-	// verification so encoder/VBR bitrate spikes without visual change never record.
-	if frag.IsVideo && (mode == config.ModeBitrate || mode == config.ModeHybrid) {
-		if frag.IsKeyframe {
-			w.bitrateDet.OnKeyframe()
-		} else {
-			triggered, score := w.bitrateDet.Observe(len(frag.Mdat))
-			w.motionScore = score
-			if triggered {
-				if mode == config.ModeBitrate {
-					w.triggerMotionLocked(score, nil)
-				} else {
-					w.scheduleHybridVerifyLocked(score)
-				}
-			} else if w.motionActive && time.Since(w.lastMotionAt) > 2*time.Second {
-				w.motionActive = false
-			}
-		}
-	}
-
-	if w.recorder != nil && !w.manualHold && mode != config.ModeContinuous {
-		if !w.lastMotionAt.IsZero() && frag.WallTime.Sub(w.lastMotionAt) >= postDur {
-			w.motionActive = false
-			w.finishRecorderLocked()
-			w.emitStatusLocked()
-		}
-	}
-	w.mu.Unlock()
-}
-
-func (w *CameraWorker) triggerMotionLocked(score float64, thumb []byte) {
-	w.lastMotionAt = time.Now()
-	w.motionActive = true
-	if score > w.motionScore {
-		w.motionScore = score
-	}
-	if w.recorder == nil {
-		if err := w.startRecorderLocked("motion", score, thumb); err == nil {
-			w.emitStatusLocked()
-			if len(thumb) == 0 && w.ctx != nil {
-				go w.captureThumbAsync(w.ctx, w.recorder)
-			}
-		}
-	} else if len(thumb) > 0 && !w.recorder.hasThumb {
-		w.recorder.SetThumb(thumb)
-	}
-}
-
-func (w *CameraWorker) startRecorderLocked(trigger string, score float64, thumb []byte) error {
-	if w.initSeg == nil {
-		return fmt.Errorf("stream not initialized")
-	}
-	pre := w.ring.SnapshotFromFirstKeyframe()
-	if len(pre) == 0 {
-		return fmt.Errorf("waiting for keyframe")
-	}
-	cr, err := startClipRecorder(w.store, w.initSeg, w.cfg.ID, w.cfg.Name, trigger, score, pre, thumb)
-	if err != nil {
-		return err
-	}
-	w.recorder = cr
-	log.Printf("[cam:%s] recording started (trigger=%s, pre=%d frags)", w.cfg.ID, trigger, len(pre))
 	return nil
-}
-
-func (w *CameraWorker) finishRecorderLocked() {
-	if w.recorder == nil {
-		return
-	}
-	cr := w.recorder
-	w.recorder = nil
-	rec, err := cr.Finish()
-	if err != nil {
-		log.Printf("[cam:%s] finish recording error: %v", w.cfg.ID, err)
-		return
-	}
-	log.Printf("[cam:%s] recording saved: %s (%.1fs, %d KB)", w.cfg.ID, rec.ID, rec.DurationSec, rec.SizeBytes/1024)
-	if w.onEvent != nil {
-		w.onEvent(Event{Type: "recording_saved", CameraID: w.cfg.ID, Recording: &rec})
-	}
 }
 
 func (w *CameraWorker) fetchJPEG(ctx context.Context) ([]byte, error) {
-	w.mu.Lock()
-	stream := w.cfg.DetectStream
-	srv := w.cfg.Server
-	cli := w.jpegCli
-	w.mu.Unlock()
-
-	u := fmt.Sprintf("%s/api/frame.jpeg?src=%s", srv.URL, url.QueryEscape(stream))
-	req, err := config.NewServerRequest(http.MethodGet, u, srv)
-	if err != nil {
-		return nil, err
-	}
-	req = req.WithContext(ctx)
-
-	resp, err := cli.Do(req)
-	if err != nil {
-		return nil, err
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("frame.jpeg HTTP %d", resp.StatusCode)
-	}
-	return io.ReadAll(io.LimitReader(resp.Body, 8*1024*1024))
+	cfg := w.config()
+	return w.client.Snapshot(ctx, cfg.Server, cfg.DetectStream)
 }
 
-func (w *CameraWorker) observeJPEG(data []byte) (bool, float64, error) {
-	w.jpegMu.Lock()
-	defer w.jpegMu.Unlock()
-	return w.jpegDet.Observe(data)
-}
-
-func (w *CameraWorker) scheduleHybridVerifyLocked(bitrateScore float64) {
-	if w.ctx == nil || w.ctx.Err() != nil || w.hybridVerifyBusy || time.Since(w.lastHybridVerify) < 600*time.Millisecond {
-		return
-	}
-	ctx := w.ctx
-	w.hybridVerifyBusy = true
-	w.lastHybridVerify = time.Now()
-	w.wg.Add(1)
-	go w.verifyHybridMotion(ctx, bitrateScore)
-}
-
-func (w *CameraWorker) verifyHybridMotion(ctx context.Context, bitrateScore float64) {
-	defer w.wg.Done()
-	defer func() {
-		w.mu.Lock()
-		w.hybridVerifyBusy = false
-		w.mu.Unlock()
-	}()
-
-	data, err := w.fetchJPEG(ctx)
-	if err != nil || len(data) == 0 || ctx.Err() != nil {
-		return
-	}
-	ok, _, derr := w.observeJPEG(data)
-	if derr != nil || ctx.Err() != nil || !ok {
-		return
-	}
-
-	w.mu.Lock()
-	defer w.mu.Unlock()
-	if ctx.Err() != nil || w.cfg.MotionMode != config.ModeHybrid {
-		return
-	}
-	w.triggerMotionLocked(bitrateScore, data)
-}
-
-func (w *CameraWorker) captureThumbAsync(ctx context.Context, target *clipRecorder) {
-	if ctx == nil || target == nil {
-		return
-	}
-	data, err := w.fetchJPEG(ctx)
-	if err != nil || len(data) == 0 {
-		return
-	}
-	w.mu.Lock()
-	if w.recorder == target {
-		target.SetThumb(data)
-	} else {
-		target.SetThumb(data)
-		w.store.MarkThumb(target.recID, target.relStem+".jpg")
-	}
-	w.mu.Unlock()
-}
-
-func (w *CameraWorker) jpegPollLoop(ctx context.Context) {
-	defer w.wg.Done()
-	for {
-		w.mu.Lock()
-		mode := w.cfg.MotionMode
-		interval := time.Duration(w.cfg.JPEGIntervalMS) * time.Millisecond
-		if mode == config.ModeHybrid && interval < 4000*time.Millisecond {
-			interval = 4000 * time.Millisecond
-		}
-		if interval < 500*time.Millisecond {
-			interval = 500 * time.Millisecond
-		}
-		w.mu.Unlock()
-
-		data, err := w.fetchJPEG(ctx)
-		if err == nil && len(data) > 0 {
-			ok, pct, derr := w.observeJPEG(data)
-			if derr == nil {
-				w.mu.Lock()
-				if mode == config.ModeJPEG {
-					w.motionScore = pct
-				}
-				if ok {
-					score := pct
-					if mode == config.ModeHybrid && w.motionScore > score {
-						score = w.motionScore
-					}
-					w.triggerMotionLocked(score, data)
-				} else if mode == config.ModeJPEG && w.motionActive && time.Since(w.lastMotionAt) > 2*time.Second {
-					w.motionActive = false
-				}
-				w.mu.Unlock()
-			}
-		}
-
-		select {
-		case <-ctx.Done():
-			return
-		case <-time.After(interval):
-		}
-	}
-}
-
-func (w *CameraWorker) emitStatusLocked() {
-	if w.onEvent == nil {
-		return
-	}
-	st := w.statusLocked()
-	w.onEvent(Event{Type: "camera_status", CameraID: w.cfg.ID, Camera: &st})
-}
+func seconds(n int) time.Duration { return time.Duration(n) * time.Second }

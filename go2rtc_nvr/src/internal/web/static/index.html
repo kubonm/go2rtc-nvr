@@ -1,661 +1,178 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="dark">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>go2rtc NVR</title>
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='5' fill='%2303a9f4'/%3E%3Cpath d='M16 10.5V8c0-.55-.45-1-1-1H6c-.55 0-1 .45-1 1v8c0 .55.45 1 1 1h9c.55 0 1-.45 1-1v-2.5l3 3v-9l-3 3z' fill='%23ffffff'/%3E%3Ccircle cx='13.5' cy='9.5' r='1.4' fill='%23db4437'/%3E%3C/svg%3E" />
-  <link rel="stylesheet" href="style.css" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='5' fill='%23009ac7'/%3E%3Cpath d='M16 10.5V8a1 1 0 0 0-1-1H6a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1h9a1 1 0 0 0 1-1v-2.5l3 3v-9z' fill='%23fff'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="js/main.js"></script>
 </head>
 <body>
-  <div class="nvr-shell">
-    <!-- HOME ASSISTANT INTEGRATED HEADER + TABS -->
-    <header class="ha-top-header">
-      <div class="md-topbar">
-        <div class="topbar-left">
-          <span class="status-dot" title="Online"></span>
-          <svg viewBox="0 0 24 24" class="md-icon" style="color:var(--md-primary)"><path d="M17 10.5V7c0-.55-.45-1-1-1H4c-.55 0-1 .45-1 1v10c0 .55.45 1 1 1h12c.55 0 1-.45 1-1v-3.5l4 4v-11l-4 4z"/></svg>
-          <button id="btn-rename-nvr" class="md-title-btn" data-i18n-title="rename_nvr_hint" title="Click to rename this NVR server">
-            <span id="topbar-nvr-name">go2rtc NVR</span>
-            <svg viewBox="0 0 24 24" class="md-icon-sm"><path d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04a1.003 1.003 0 0 0 0-1.42l-2.34-2.34a1.003 1.003 0 0 0-1.42 0l-1.83 1.83 3.75 3.75 1.84-1.82z"/></svg>
-          </button>
-          <span id="servers-badge" class="md-chip-tonal">1 server</span>
-        </div>
-
-        <div class="topbar-right">
-          <span id="stat-rec-pill" class="md-chip-outline">REC: 0</span>
-          <div class="lang-switch" id="theme-switch" role="group" aria-label="Theme">
-            <button class="theme-btn" data-theme="system" data-i18n-title="theme_system" title="Theme: System">
-              <svg viewBox="0 0 24 24" class="md-icon-sm"><path d="M10.85 12.65h2.3L12 9l-1.15 3.65zM20 8.69V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12 20 8.69zM14.3 16l-.7-2h-3.2l-.7 2H7.8L11 7h2l3.2 9h-1.9z"/></svg>
-            </button>
-            <button class="theme-btn" data-theme="light" data-i18n-title="theme_light" title="Light theme">
-              <svg viewBox="0 0 24 24" class="md-icon-sm"><path d="M6.76 4.84l-1.8-1.79-1.41 1.41 1.79 1.79 1.42-1.41zM4 10.5H1v2h3v-2zm9-9.95h-2V3.5h2V.55zm7.45 3.91l-1.41-1.41-1.79 1.79 1.41 1.41 1.79-1.79zm-3.21 13.7l1.79 1.8 1.41-1.41-1.8-1.79-1.4 1.4zM20 10.5v2h3v-2h-3zm-8-5c-3.31 0-6 2.69-6 6s2.69 6 6 6 6-2.69 6-6-2.69-6-6-6zm-1 16.95h2V19.5h-2v2.95zm-7.45-3.91l1.41 1.41 1.79-1.8-1.41-1.41-1.79 1.8z"/></svg>
-            </button>
-            <button class="theme-btn" data-theme="dark" data-i18n-title="theme_dark" title="Dark theme">
-              <svg viewBox="0 0 24 24" class="md-icon-sm"><path d="M12 3c-4.97 0-9 4.03-9 9s4.03 9 9 9 9-4.03 9-9c0-.46-.04-.92-.1-1.36-.98 1.37-2.58 2.26-4.4 2.26-2.98 0-5.4-2.42-5.4-5.4 0-1.81.89-3.42 2.26-4.4-.44-.06-.9-.1-1.36-.1z"/></svg>
-            </button>
-          </div>
-          <div class="lang-switch" role="group" aria-label="Language">
-            <button class="lang-btn active" data-lang="en">EN</button>
-            <button class="lang-btn" data-lang="sk">SK</button>
-          </div>
-          <button id="btn-help" class="md-icon-btn" data-i18n-title="help_title" title="Help &amp; Guide">
-            <svg viewBox="0 0 24 24" class="md-icon-sm"><path d="M11 18h2v-2h-2v2zm1-16C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8zm0-14c-2.21 0-4 1.79-4 4h2c0-1.1.9-2 2-2s2 .9 2 2c0 2-3 1.75-3 5h2c0-2.25 3-2.5 3-5 0-2.21-1.79-4-4-4z"/></svg>
-          </button>
-        </div>
-      </div>
-
-      <nav class="ha-tabs" role="tablist">
-        <button class="rail-item active" data-tab="live" role="tab">
-          <svg viewBox="0 0 24 24" class="md-icon-sm"><path d="M3 3h8v8H3V3zm10 0h8v8h-8V3zM3 13h8v8H3v-8zm10 0h8v8h-8v-8z"/></svg>
-          <span class="rail-label" data-i18n="nav_live">Live View</span>
-        </button>
-        <button class="rail-item" data-tab="recordings" role="tab">
-          <svg viewBox="0 0 24 24" class="md-icon-sm"><path d="M8 5v14l11-7z"/></svg>
-          <span class="rail-label" data-i18n="nav_playback">Playback</span>
-        </button>
-        <button class="rail-item" data-tab="events" role="tab">
-          <svg viewBox="0 0 24 24" class="md-icon-sm"><path d="M13 3c-4.97 0-9 4.03-9 9H1l3.89 3.89.07.14L9 12H6c0-3.87 3.13-7 7-7s7 3.13 7 7-3.13 7-7 7c-1.93 0-3.68-.79-4.94-2.06l-1.42 1.42A8.954 8.954 0 0 0 13 21c4.97 0 9-4.03 9-9s-4.03-9-9-9zm-1 5v5l4.28 2.54.72-1.21-3.5-2.08V8H12z"/></svg>
-          <span class="rail-label" data-i18n="nav_events">Events</span>
-          <span id="nav-events-badge" class="md-badge hidden">0</span>
-        </button>
-        <button class="rail-item" data-tab="settings" role="tab">
-          <svg viewBox="0 0 24 24" class="md-icon-sm"><path d="M19.14 12.94c.04-.31.06-.63.06-.94s-.02-.63-.06-.94l2.03-1.58a.49.49 0 0 0 .12-.61l-1.92-3.32a.49.49 0 0 0-.59-.22l-2.39.96a7.03 7.03 0 0 0-1.62-.94l-.36-2.54a.484.484 0 0 0-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96c-.22-.08-.47 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.04.31-.06.63-.06.94s.02.63.06.94l-2.03 1.58a.49.49 0 0 0-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6A3.6 3.6 0 1 1 12 8.4a3.6 3.6 0 0 1 0 7.2z"/></svg>
-          <span class="rail-label" data-i18n="nav_settings">Servers &amp; System</span>
-        </button>
-      </nav>
-    </header>
-
-    <div class="main-col">
-
-      <main class="workspace">
-        <!-- LIVE MATRIX VIEW -->
-        <section id="tab-live" class="tab-panel active">
-          <div class="md-toolbar">
-            <div class="toolbar-group">
-              <div id="live-server-pills" class="chip-group"></div>
-              <div class="md-search-wrap">
-                <svg viewBox="0 0 24 24" class="md-icon-sm"><path d="M15.5 14h-.79l-.28-.27A6.471 6.471 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"/></svg>
-                <input type="search" id="live-search" class="md-input-bare" data-i18n-ph="search_cameras" placeholder="Search camera..." />
-              </div>
-              <label class="md-switch-wrap">
-                <input type="checkbox" id="show-disabled-cams" class="md-switch-input" />
-                <span class="md-switch-track"><span class="md-switch-thumb"></span></span>
-                <span data-i18n="show_disabled">Show disabled</span>
-              </label>
-              <label class="md-switch-wrap">
-                <input type="checkbox" id="show-motion-diag" class="md-switch-input" />
-                <span class="md-switch-track"><span class="md-switch-thumb"></span></span>
-                <span data-i18n="show_diag">Diagnostics</span>
-              </label>
-            </div>
-
-            <div class="toolbar-group">
-              <div class="md-segmented">
-                <button class="seg-btn active" data-cols="auto">Auto</button>
-                <button class="seg-btn" data-cols="1">1×1</button>
-                <button class="seg-btn" data-cols="2">2×2</button>
-                <button class="seg-btn" data-cols="3">3×3</button>
-                <button class="seg-btn" data-cols="4">4×4</button>
-              </div>
-              <button id="btn-wall-fs" class="md-btn-tonal">
-                <svg viewBox="0 0 24 24" class="md-icon-sm"><path d="M7 14H5v5h5v-2H7v-3zm-2-4h2V7h3V5H5v5zm12 7h-3v2h5v-5h-2v3zM14 5v2h3v3h2V5h-5z"/></svg>
-                <span data-i18n="wall_fs">Wall</span>
-              </button>
-              <button id="btn-discover-live" class="md-btn-filled">
-                <svg viewBox="0 0 24 24" class="md-icon-sm"><path d="M17.65 6.35A7.958 7.958 0 0 0 12 4c-4.42 0-7.99 3.58-7.99 8s3.57 8 7.99 8c3.73 0 6.84-2.55 7.73-6h-2.08A5.99 5.99 0 0 1 12 18c-3.31 0-6-2.69-6-6s2.69-6 6-6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z"/></svg>
-                <span data-i18n="discover_cams">Discover cameras</span>
-              </button>
-            </div>
-          </div>
-
-          <div id="live-grid" class="camera-grid"></div>
-          <div id="live-empty" class="md-empty hidden" data-i18n="live_empty">
-            No cameras to display. Enable cameras or add a go2rtc server in Servers &amp; System.
-          </div>
-
-          <div class="md-card recent-strip">
-            <div class="recent-strip-head">
-              <strong style="display:flex;align-items:center;gap:6px">
-                <svg viewBox="0 0 24 24" class="md-icon-sm"><path d="M13 3a9 9 0 0 0-9 9H1l3.89 3.89.07.14L9 12H6a7 7 0 0 1 7-7 7 7 0 0 1 7 7 7 7 0 0 1-7 7c-1.93 0-3.68-.79-4.94-2.06l-1.42 1.42A8.954 8.954 0 0 0 13 21a9 9 0 0 0 0-18zm-1 5v5l4.28 2.54.72-1.21-3.5-2.08V8H12z"/></svg>
-                <span data-i18n="recent_recordings">Recent recordings</span>
-              </strong>
-              <button id="btn-goto-events" class="md-btn-text" data-i18n="view_all">View all →</button>
-            </div>
-            <div id="live-recent-list" class="recent-strip-items"></div>
-          </div>
-        </section>
-
-        <!-- PLAYBACK VIEW -->
-        <section id="tab-recordings" class="tab-panel">
-          <div class="md-toolbar">
-            <div class="toolbar-group">
-              <select id="rec-filter-cam" class="md-select"></select>
-              <select id="rec-filter-date" class="md-select"></select>
-              <select id="rec-filter-trigger" class="md-select">
-                <option value="" data-i18n="all_events">All events</option>
-                <option value="motion" data-i18n="trig_motion">Motion</option>
-                <option value="manual" data-i18n="trig_manual">Manual</option>
-                <option value="continuous" data-i18n="trig_continuous">Continuous</option>
-              </select>
-            </div>
-            <div class="toolbar-group">
-              <label class="md-switch-wrap">
-                <input type="checkbox" id="rec-autoplay-next" class="md-switch-input" checked />
-                <span class="md-switch-track"><span class="md-switch-thumb"></span></span>
-                <span data-i18n="autoplay_next">Auto-play next</span>
-              </label>
-              <button id="btn-refresh-rec" class="md-btn-tonal">
-                <svg viewBox="0 0 24 24" class="md-icon-sm"><path d="M17.65 6.35A7.958 7.958 0 0 0 12 4c-4.42 0-7.99 3.58-7.99 8s3.57 8 7.99 8c3.73 0 6.84-2.55 7.73-6h-2.08A5.99 5.99 0 0 1 12 18c-3.31 0-6-2.69-6-6s2.69-6 6-6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z"/></svg>
-                <span data-i18n="refresh">Refresh</span>
-              </button>
-            </div>
-          </div>
-
-          <div class="player-layout">
-            <div class="player-box">
-              <div class="video-wrap" id="playback-video-wrap">
-                <video id="rec-video" controls playsinline preload="metadata"></video>
-                <div id="rec-osd" class="playback-osd hidden">
-                  <span id="osd-cam-name">—</span>
-                  <span id="osd-time">—</span>
-                </div>
-                <div id="rec-placeholder" class="video-placeholder" data-i18n="select_recording">
-                  Select a recording from the list or timeline
-                </div>
-              </div>
-
-              <div class="md-card player-controls">
-                <div class="player-info">
-                  <strong id="player-title">—</strong>
-                  <span id="player-meta" class="muted" data-i18n="shortcuts_hint">Shortcuts: Space (Play/Pause), J/L (-10s/+10s), ←/→ (clip)</span>
-                </div>
-                <div class="player-actions">
-                  <button id="btn-prev-rec" class="md-btn-tonal" data-i18n-title="prev_clip">
-                    <svg viewBox="0 0 24 24" class="md-icon-sm"><path d="M6 6h2v12H6zm3.5 6l8.5 6V6z"/></svg>
-                    <span data-i18n="prev_clip">Prev</span>
-                  </button>
-                  <button id="btn-skip-back" class="md-btn-tonal" title="-10s">
-                    <svg viewBox="0 0 24 24" class="md-icon-sm"><path d="M11.99 5V1l-5 5 5 5V7c3.31 0 6 2.69 6 6s-2.69 6-6 6-6-2.69-6-6h-2c0 4.42 3.58 8 8 8s8-3.58 8-8-3.58-8-8-8z"/></svg>
-                    <span>10s</span>
-                  </button>
-                  <button id="btn-play-pause" class="md-btn-filled md-btn-sm">
-                    <svg viewBox="0 0 24 24" class="md-icon-sm"><path d="M8 5v14l11-7z"/></svg>
-                  </button>
-                  <button id="btn-skip-fwd" class="md-btn-tonal" title="+10s">
-                    <span>10s</span>
-                    <svg viewBox="0 0 24 24" class="md-icon-sm"><path d="M12 5V1l5 5-5 5V7c-3.31 0-6 2.69-6 6s2.69 6 6 6 6-2.69 6-6h2c0 4.42-3.58 8-8 8s-8-3.58-8-8 3.58-8 8-8z"/></svg>
-                  </button>
-                  <button id="btn-next-rec" class="md-btn-tonal" data-i18n-title="next_clip">
-                    <span data-i18n="next_clip">Next</span>
-                    <svg viewBox="0 0 24 24" class="md-icon-sm"><path d="M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z"/></svg>
-                  </button>
-                  <div class="md-segmented">
-                    <button class="seg-btn btn-speed" data-rate="0.5">0.5x</button>
-                    <button class="seg-btn btn-speed active" data-rate="1">1x</button>
-                    <button class="seg-btn btn-speed" data-rate="2">2x</button>
-                    <button class="seg-btn btn-speed" data-rate="4">4x</button>
-                    <button class="seg-btn btn-speed" data-rate="8">8x</button>
-                  </div>
-                  <button id="btn-rec-fs" class="md-icon-btn" title="Fullscreen">
-                    <svg viewBox="0 0 24 24" class="md-icon-sm"><path d="M7 14H5v5h5v-2H7v-3zm-2-4h2V7h3V5H5v5zm12 7h-3v2h5v-5h-2v3zM14 5v2h3v3h2V5h-5z"/></svg>
-                  </button>
-                  <a id="btn-download-rec" class="md-btn-tonal hidden" download>
-                    <svg viewBox="0 0 24 24" class="md-icon-sm"><path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"/></svg>
-                    <span>MP4</span>
-                  </a>
-                  <button id="btn-delete-rec" class="md-btn-danger hidden">
-                    <svg viewBox="0 0 24 24" class="md-icon-sm"><path d="M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z"/></svg>
-                    <span data-i18n="delete">Delete</span>
-                  </button>
-                </div>
-              </div>
-
-              <div class="md-card timeline-card">
-                <div class="timeline-head">
-                  <div style="display:flex;align-items:center;gap:10px">
-                    <strong data-i18n="timeline_title">NVR Timeline</strong>
-                    <span id="timeline-date-label" class="md-chip-outline">—</span>
-                  </div>
-                  <div class="timeline-legend">
-                    <span><i class="leg-dot trig-motion"></i><span data-i18n="trig_motion">Motion</span></span>
-                    <span><i class="leg-dot trig-manual"></i><span data-i18n="trig_manual">Manual</span></span>
-                    <span><i class="leg-dot trig-continuous"></i><span data-i18n="trig_continuous">Continuous</span></span>
-                  </div>
-                </div>
-                <div id="timeline-bar" class="timeline-bar">
-                  <div id="timeline-playhead" class="timeline-playhead hidden"></div>
-                  <div id="timeline-hover" class="timeline-hover hidden"></div>
-                </div>
-                <div class="timeline-hours">
-                  <span>00:00</span><span>03:00</span><span>06:00</span><span>09:00</span>
-                  <span>12:00</span><span>15:00</span><span>18:00</span><span>21:00</span><span>24:00</span>
-                </div>
-              </div>
-            </div>
-
-            <aside class="md-card rec-list-wrap">
-              <div class="rec-list-head">
-                <div style="display:flex;align-items:center;gap:8px;min-width:0">
-                  <input type="checkbox" id="rec-select-all" class="rec-check" title="Select all" />
-                  <span><span data-i18n="clips_list">Clips</span> (<span id="rec-count">0</span>)</span>
-                </div>
-                <button id="btn-bulk-delete-rec" class="md-btn-danger md-btn-sm hidden">
-                  <svg viewBox="0 0 24 24" class="md-icon-sm"><path d="M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z"/></svg>
-                  <span id="bulk-delete-label" data-i18n="delete_selected">Delete (0)</span>
-                </button>
-              </div>
-              <div id="rec-list" class="rec-list"></div>
-            </aside>
-          </div>
-        </section>
-
-        <!-- EVENTS GALLERY VIEW -->
-        <section id="tab-events" class="tab-panel">
-          <div class="md-toolbar">
-            <div class="toolbar-group">
-              <select id="ev-filter-cam" class="md-select"></select>
-              <select id="ev-filter-date" class="md-select"></select>
-              <select id="ev-filter-trigger" class="md-select">
-                <option value="" data-i18n="all_events">All events</option>
-                <option value="motion" data-i18n="trig_motion">Motion</option>
-                <option value="manual" data-i18n="trig_manual">Manual</option>
-                <option value="continuous" data-i18n="trig_continuous">Continuous</option>
-              </select>
-            </div>
-            <div class="toolbar-group">
-              <button id="btn-refresh-events" class="md-btn-tonal">
-                <svg viewBox="0 0 24 24" class="md-icon-sm"><path d="M17.65 6.35A7.958 7.958 0 0 0 12 4c-4.42 0-7.99 3.58-7.99 8s3.57 8 7.99 8c3.73 0 6.84-2.55 7.73-6h-2.08A5.99 5.99 0 0 1 12 18c-3.31 0-6-2.69-6-6s2.69-6 6-6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z"/></svg>
-                <span data-i18n="refresh">Refresh</span>
-              </button>
-            </div>
-          </div>
-          <div id="events-grid" class="events-grid"></div>
-        </section>
-
-        <!-- SETTINGS & SERVERS VIEW -->
-        <section id="tab-settings" class="tab-panel">
-          <div class="settings-stack">
-            <div class="md-card">
-              <div class="card-header">
-                <div class="card-title-icon">
-                  <svg viewBox="0 0 24 24" class="md-icon"><path d="M20 4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zM9 17H5v-2h4v2zm10-4H5v-2h14v2zm0-4H5V7h14v2z"/></svg>
-                  <div>
-                    <h3 data-i18n="nvr_identity_title">NVR Server Identity</h3>
-                    <span class="muted" style="font-size:12px" data-i18n="nvr_identity_sub">Displayed in the top bar and browser tab title</span>
-                  </div>
-                </div>
-                <div class="toolbar-group">
-                  <span id="live-clock" class="md-chip-mono">--:--:--</span>
-                  <span id="stat-mem" class="md-chip-outline">RAM -- MB</span>
-                  <span id="stat-storage" class="md-chip-outline">0 clips</span>
-                </div>
-              </div>
-              <div class="ha-entities-row" style="margin-bottom:14px">
-                <div class="ha-stat-tile"><span data-i18n="stat_servers">Servers</span><strong id="side-servers">0</strong></div>
-                <div class="ha-stat-tile"><span data-i18n="stat_cameras">Active cameras</span><strong id="side-cams">0 / 0</strong></div>
-                <div class="ha-stat-tile"><span data-i18n="stat_recording">Recording now</span><strong id="side-rec" class="text-error">0</strong></div>
-                <div class="ha-stat-tile"><span>RAM</span><strong id="side-mem">-- MB</strong></div>
-                <div class="ha-stat-tile"><span data-i18n="stat_storage">Storage</span><strong id="side-disk">0 B</strong></div>
-                <div class="ha-stat-tile"><span data-i18n="stat_free">Free space</span><strong id="side-free">--</strong></div>
-              </div>
-              <form id="nvr-identity-form" class="identity-row">
-                <label class="md-field" style="flex:1;max-width:420px">
-                  <span data-i18n="nvr_server_name">NVR Server Name</span>
-                  <input type="text" id="cfg-server-name" class="md-input" required />
-                </label>
-                <button type="submit" class="md-btn-filled">
-                  <svg viewBox="0 0 24 24" class="md-icon-sm"><path d="M17 3H5c-1.11 0-2 .9-2 2v14c0 1.1.89 2 2 2h14c1.1 0 2-.9 2-2V7l-4-4zm-5 16c-1.66 0-3-1.34-3-3s1.34-3 3-3 3 1.34 3 3-1.34 3-3 3zm3-10H5V5h10v4z"/></svg>
-                  <span data-i18n="rename_nvr_btn">Rename NVR server</span>
-                </button>
-              </form>
-            </div>
-
-            <!-- STORAGE LOCATION & NETWORK STORAGE -->
-            <div class="md-card">
-              <div class="card-header">
-                <div class="card-title-icon">
-                  <svg viewBox="0 0 24 24" class="md-icon"><path d="M2 20h20v-4H2v4zm2-3h2v2H4v-2zM2 4v4h20V4H2zm4 3H4V5h2v2zm-4 7h20v-4H2v4zm2-3h2v2H4v-2z"/></svg>
-                  <div>
-                    <h3 data-i18n="storage_title">Recordings Storage (Local &amp; Network)</h3>
-                    <span class="muted" style="font-size:12px" data-i18n="storage_sub">Pick a local folder, Home Assistant mounted NAS (/media/...), or UNC network share (\\server\share)</span>
-                  </div>
-                </div>
-                <span id="storage-free-pill" class="md-chip-tonal">--</span>
-              </div>
-
-              <div id="storage-locations-chips" class="chip-group" style="margin-bottom:12px"></div>
-
-              <div class="quota-box">
-                <div class="quota-head">
-                  <span data-i18n="quota_usage">Recordings quota usage (FIFO rotation)</span>
-                  <strong id="quota-usage-label">0 B / 50 GB</strong>
-                </div>
-                <div class="quota-bar"><div id="quota-bar-fill" class="quota-bar-fill"></div></div>
-              </div>
-
-              <form id="storage-form" class="identity-row">
-                <label class="md-field" style="flex:2;min-width:220px">
-                  <span data-i18n="storage_path_label">Recordings folder path</span>
-                  <input type="text" id="cfg-data-dir" class="md-input" placeholder="nvr_data | /media/go2rtc-nvr | \\192.168.1.50\nvr" required />
-                </label>
-                <label class="md-field" style="width:130px">
-                  <span data-i18n="quota_gb_label">Quota (GB, 0 = ∞)</span>
-                  <input type="number" id="cfg-storage-quota-gb" class="md-input" min="0" step="0.1" />
-                </label>
-                <label class="md-field" style="width:120px">
-                  <span data-i18n="retention_days">Retention (days, 0 = ∞)</span>
-                  <input type="number" id="cfg-storage-ret-days" class="md-input" min="0" max="3650" />
-                </label>
-                <button type="button" id="btn-test-storage" class="md-btn-tonal">
-                  <svg viewBox="0 0 24 24" class="md-icon-sm"><path d="M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z"/></svg>
-                  <span data-i18n="test_write">Test write</span>
-                </button>
-                <button type="button" id="btn-rotate-now" class="md-btn-tonal">
-                  <svg viewBox="0 0 24 24" class="md-icon-sm"><path d="M12 6v3l4-4-4-4v3c-4.42 0-8 3.58-8 8 0 1.57.46 3.03 1.24 4.26L6.7 14.8c-.45-.83-.7-1.79-.7-2.8 0-3.31 2.69-6 6-6zm6.76 1.74L17.3 9.2c.44.84.7 1.79.7 2.8 0 3.31-2.69 6-6 6v-3l-4 4 4 4v-3c4.42 0 8-3.58 8-8 0-1.57-.46-3.03-1.24-4.26z"/></svg>
-                  <span data-i18n="rotate_now">Rotate now</span>
-                </button>
-                <button type="submit" class="md-btn-filled">
-                  <svg viewBox="0 0 24 24" class="md-icon-sm"><path d="M17 3H5c-1.11 0-2 .9-2 2v14c0 1.1.89 2 2 2h14c1.1 0 2-.9 2-2V7l-4-4zm-5 16c-1.66 0-3-1.34-3-3s1.34-3 3-3 3 1.34 3 3-1.34 3-3 3zm3-10H5V5h10v4z"/></svg>
-                  <span data-i18n="save_storage">Save storage</span>
-                </button>
-              </form>
-              <p class="muted" style="font-size:11.5px;margin:10px 0 0" data-i18n="storage_ha_tip">
-                Home Assistant tip: Network storage (SMB/NFS) added in Settings → System → Storage appears under /media/... or /share/...
-              </p>
-            </div>
-
-            <div class="md-card">
-              <div class="card-header">
-                <div class="card-title-icon">
-                  <svg viewBox="0 0 24 24" class="md-icon"><path d="M4 1h16c1.1 0 2 .9 2 2v4c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V3c0-1.1.9-2 2-2zm0 8h16c1.1 0 2 .9 2 2v4c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2v-4c0-1.1.9-2 2-2zm0 8h16c1.1 0 2 .9 2 2v2c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2v-2c0-1.1.9-2 2-2zM5 4v2h2V4H5zm0 8v2h2v-2H5z"/></svg>
-                  <div>
-                    <h3 data-i18n="go2rtc_servers_title">go2rtc Servers</h3>
-                    <span class="muted" style="font-size:12px" data-i18n="go2rtc_servers_sub">Connect any number of go2rtc servers, customize their names, and discover cameras</span>
-                  </div>
-                </div>
-                <div class="toolbar-group">
-                  <button id="btn-discover-all" class="md-btn-tonal">
-                    <svg viewBox="0 0 24 24" class="md-icon-sm"><path d="M17.65 6.35A7.958 7.958 0 0 0 12 4c-4.42 0-7.99 3.58-7.99 8s3.57 8 7.99 8c3.73 0 6.84-2.55 7.73-6h-2.08A5.99 5.99 0 0 1 12 18c-3.31 0-6-2.69-6-6s2.69-6 6-6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z"/></svg>
-                    <span data-i18n="discover_all">Discover all</span>
-                  </button>
-                  <button id="btn-add-srv-toggle" class="md-btn-filled">
-                    <svg viewBox="0 0 24 24" class="md-icon-sm"><path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z"/></svg>
-                    <span data-i18n="add_server_btn">Add go2rtc server</span>
-                  </button>
-                </div>
-              </div>
-
-              <form id="add-srv-form" class="form-grid inline-box hidden">
-                <label class="md-field">
-                  <span data-i18n="server_name">Server name</span>
-                  <input type="text" id="add-srv-name" class="md-input" required />
-                </label>
-                <label class="md-field">
-                  <span data-i18n="server_url">Server URL</span>
-                  <input type="text" id="add-srv-url" class="md-input" placeholder="https://go2rtc-2.example.com" required />
-                </label>
-                <label class="md-field">
-                  <span data-i18n="username_opt">Username (optional)</span>
-                  <input type="text" id="add-srv-user" class="md-input" />
-                </label>
-                <label class="md-field">
-                  <span data-i18n="password_opt">Password (optional)</span>
-                  <input type="password" id="add-srv-pass" class="md-input" />
-                </label>
-                <label class="md-switch-wrap">
-                  <input type="checkbox" id="add-srv-tls" class="md-switch-input" />
-                  <span class="md-switch-track"><span class="md-switch-thumb"></span></span>
-                  <span data-i18n="insecure_tls">Ignore untrusted TLS certificate</span>
-                </label>
-                <label class="md-switch-wrap">
-                  <input type="checkbox" id="add-srv-discover" class="md-switch-input" checked />
-                  <span class="md-switch-track"><span class="md-switch-thumb"></span></span>
-                  <span data-i18n="discover_after_add">Discover cameras immediately</span>
-                </label>
-                <div class="full-row toolbar-group">
-                  <button type="submit" class="md-btn-filled" data-i18n="add_server_submit">Add server</button>
-                  <button type="button" id="btn-add-srv-cancel" class="md-btn-tonal" data-i18n="cancel">Cancel</button>
-                </div>
-              </form>
-
-              <div id="servers-list" class="servers-grid"></div>
-            </div>
-
-            <div class="settings-grid">
-              <div class="md-card">
-                <div class="card-header">
-                  <div class="card-title-icon">
-                    <svg viewBox="0 0 24 24" class="md-icon"><path d="M3 17v2h6v-2H3zM3 5v2h10V5H3zm10 16v-2h8v-2h-8v-2h-2v6h2zM7 9v2H3v2h4v2h2V9H7zm14 4v-2H11v2h10zm-6-4h2V7h4V5h-4V3h-2v6z"/></svg>
-                    <h3 data-i18n="defaults_title">Default Recording &amp; Motion Settings</h3>
-                  </div>
-                </div>
-                <form id="global-config-form" class="form-grid">
-                  <label class="md-field full-row">
-                    <span data-i18n="motion_mode">Motion detection mode</span>
-                    <select id="cfg-motion-mode" class="md-select">
-                      <option value="bitrate" data-i18n="mode_bitrate">Bitrate (full-GOP P-frame, 0% CPU)</option>
-                      <option value="hybrid" data-i18n="mode_hybrid">Hybrid (bitrate + JPEG verify, recommended)</option>
-                      <option value="jpeg" data-i18n="mode_jpeg">JPEG diff (periodic snapshots)</option>
-                      <option value="continuous" data-i18n="mode_continuous">Continuous recording</option>
-                      <option value="off" data-i18n="mode_off">Detection off (manual only)</option>
-                    </select>
-                  </label>
-                  <label class="md-field">
-                    <span data-i18n="pre_buffer">Pre-buffer (s)</span>
-                    <input type="number" id="cfg-pre-buffer" class="md-input" min="1" max="60" />
-                  </label>
-                  <label class="md-field">
-                    <span data-i18n="post_record">Post-record (s)</span>
-                    <input type="number" id="cfg-post-record" class="md-input" min="2" max="120" />
-                  </label>
-                  <label class="md-field">
-                    <span data-i18n="max_clip">Max clip length (s)</span>
-                    <input type="number" id="cfg-max-clip" class="md-input" min="30" max="3600" />
-                  </label>
-                  <label class="md-field">
-                    <span data-i18n="retention_days">Retention (days, 0 = ∞)</span>
-                    <input type="number" id="cfg-retention-days" class="md-input" min="0" max="3650" />
-                  </label>
-                  <label class="md-field">
-                    <span data-i18n="max_gb">Max storage (GB, 0 = ∞)</span>
-                    <input type="number" id="cfg-max-gb" class="md-input" min="0" step="0.1" />
-                  </label>
-                  <label class="md-field">
-                    <span data-i18n="bitrate_sens">Bitrate sensitivity (×)</span>
-                    <input type="number" id="cfg-bitrate-sens" class="md-input" min="1.10" max="10" step="0.05" />
-                  </label>
-                  <label class="md-field">
-                    <span data-i18n="bitrate_min">Min P-frame bytes</span>
-                    <input type="number" id="cfg-bitrate-min" class="md-input" min="100" max="50000" step="50" />
-                  </label>
-                  <label class="md-field">
-                    <span data-i18n="bitrate_consec">Frames over threshold</span>
-                    <input type="number" id="cfg-bitrate-consec" class="md-input" min="1" max="15" />
-                  </label>
-                  <label class="md-field">
-                    <span data-i18n="jpeg_interval">JPEG interval (ms)</span>
-                    <input type="number" id="cfg-jpeg-interval" class="md-input" min="500" max="30000" step="250" />
-                  </label>
-                  <label class="md-field">
-                    <span data-i18n="jpeg_area">JPEG changed area (%)</span>
-                    <input type="number" id="cfg-jpeg-area" class="md-input" min="0.1" max="50" step="0.1" />
-                  </label>
-                  <div class="full-row">
-                    <button type="submit" class="md-btn-filled">
-                      <svg viewBox="0 0 24 24" class="md-icon-sm"><path d="M17 3H5c-1.11 0-2 .9-2 2v14c0 1.1.89 2 2 2h14c1.1 0 2-.9 2-2V7l-4-4zm-5 16c-1.66 0-3-1.34-3-3s1.34-3 3-3 3 1.34 3 3-1.34 3-3 3zm3-10H5V5h10v4z"/></svg>
-                      <span data-i18n="save_defaults">Save defaults</span>
-                    </button>
-                  </div>
-                </form>
-              </div>
-
-              <div class="md-card">
-                <div class="card-header">
-                  <div class="card-title-icon">
-                    <svg viewBox="0 0 24 24" class="md-icon"><path d="M17 10.5V7c0-.55-.45-1-1-1H4c-.55 0-1 .45-1 1v10c0 .55.45 1 1 1h12c.55 0 1-.45 1-1v-3.5l4 4v-11l-4 4z"/></svg>
-                    <h3><span data-i18n="cameras_title">Cameras</span> (<span id="cfg-cam-count">0</span>)</h3>
-                  </div>
-                  <button id="btn-add-cam-toggle" class="md-btn-tonal">
-                    <svg viewBox="0 0 24 24" class="md-icon-sm"><path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z"/></svg>
-                    <span data-i18n="add_cam_btn">Add camera</span>
-                  </button>
-                </div>
-                <form id="add-cam-form" class="form-grid inline-box hidden">
-                  <label class="md-field">
-                    <span data-i18n="go2rtc_server">go2rtc Server</span>
-                    <select id="add-cam-server" class="md-select"></select>
-                  </label>
-                  <label class="md-field">
-                    <span data-i18n="cam_name">Camera name</span>
-                    <input type="text" id="add-cam-name" class="md-input" />
-                  </label>
-                  <label class="md-field">
-                    <span data-i18n="main_stream">Main stream</span>
-                    <input type="text" id="add-cam-stream" class="md-input" list="add-cam-streams-list" required />
-                    <datalist id="add-cam-streams-list"></datalist>
-                  </label>
-                  <label class="md-field">
-                    <span data-i18n="detect_stream">Detection stream (SD)</span>
-                    <input type="text" id="add-cam-detect" class="md-input" list="add-cam-streams-list" />
-                  </label>
-                  <div class="full-row">
-                    <button type="submit" class="md-btn-filled" data-i18n="add_cam_submit">Add camera</button>
-                  </div>
-                </form>
-                <div id="cameras-table-wrap" class="cameras-list"></div>
-              </div>
-            </div>
-          </div>
-        </section>
-      </main>
-
-      <footer class="md-footer">
-        <span>made by <a href="https://kjubounmedia.com/" target="_blank" rel="noopener">kjubounmedia</a> &amp; AI</span>
-      </footer>
+  <header class="top">
+    <div class="top-start">
+      <button id="btn-menu" class="icon-btn" data-i18n-title="ha_menu"><svg class="icon"><use href="#i-menu"/></svg></button>
+      <h1 id="app-name">go2rtc NVR</h1>
     </div>
-  </div>
+    <nav class="tabs" role="tablist">
+      <button role="tab" data-tab="live"><span class="tab-icon"><svg class="icon"><use href="#i-live"/></svg></span><span data-i18n="nav_live"></span><b class="tab-badge" hidden></b></button>
+      <button role="tab" data-tab="playback"><span class="tab-icon"><svg class="icon"><use href="#i-playback"/></svg></span><span data-i18n="nav_playback"></span><b class="tab-badge" hidden></b></button>
+      <button role="tab" data-tab="events"><span class="tab-icon"><svg class="icon"><use href="#i-history"/></svg></span><span data-i18n="nav_events"></span><b class="tab-badge" hidden></b></button>
+      <button role="tab" data-tab="settings"><span class="tab-icon"><svg class="icon"><use href="#i-cog"/></svg></span><span data-i18n="nav_settings"></span><b class="tab-badge" hidden></b></button>
+    </nav>
+    <div class="top-end"><span id="actions"></span><button id="btn-more" class="icon-btn" data-i18n-title="more"><svg class="icon"><use href="#i-dots"/></svg></button></div>
+  </header>
 
-  <!-- MATERIAL 3 CAMERA DIALOG -->
-  <div id="cam-modal" class="md-dialog-backdrop hidden">
-    <div class="md-dialog">
-      <div class="dialog-head">
-        <h3 id="cam-modal-title">Camera Settings</h3>
-        <button id="cam-modal-close" class="md-icon-btn">
-          <svg viewBox="0 0 24 24" class="md-icon-sm"><path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
-        </button>
+  <main>
+    <section id="tab-live" class="tab" hidden>
+      <div id="live-tools" class="toolbar" hidden>
+        <label class="search"><svg class="icon"><use href="#i-search"/></svg><input id="live-search" type="search" data-i18n-ph="search_cameras"></label>
+        <div id="live-servers" class="chips"></div>
       </div>
-      <form id="cam-modal-form" class="form-grid">
-        <input type="hidden" id="edit-cam-id" />
-        <label class="md-field">
-          <span data-i18n="cam_name">Camera name</span>
-          <input type="text" id="edit-cam-name" class="md-input" required />
-        </label>
-        <label class="md-field">
-          <span data-i18n="go2rtc_server">go2rtc Server</span>
-          <select id="edit-cam-server" class="md-select"></select>
-        </label>
-        <label class="md-field">
-          <span data-i18n="main_stream">Main stream</span>
-          <input type="text" id="edit-cam-stream" class="md-input" required />
-        </label>
-        <label class="md-field">
-          <span data-i18n="detect_stream">Detection stream (SD / JPEG)</span>
-          <input type="text" id="edit-cam-detect" class="md-input" />
-        </label>
-        <label class="md-field">
-          <span data-i18n="motion_mode">Motion detection mode</span>
-          <select id="edit-cam-mode" class="md-select">
-            <option value="" data-i18n="mode_default">Global default</option>
-            <option value="bitrate" data-i18n="mode_bitrate">Bitrate (full-GOP P-frame, 0% CPU)</option>
-            <option value="hybrid" data-i18n="mode_hybrid">Hybrid (bitrate + JPEG verify, recommended)</option>
-            <option value="jpeg" data-i18n="mode_jpeg">JPEG diff</option>
-            <option value="continuous" data-i18n="mode_continuous">Continuous</option>
-            <option value="off" data-i18n="mode_off">Off</option>
-          </select>
-        </label>
-        <label class="md-field">
-          <span data-i18n="cam_sens_hint">Bitrate sensitivity (0 = default, e.g. 1.85)</span>
-          <input type="number" id="edit-cam-sens" class="md-input" min="0" max="10" step="0.05" />
-        </label>
-        <label class="md-field">
-          <span data-i18n="cam_pre_hint">Pre-buffer (s, 0 = default)</span>
-          <input type="number" id="edit-cam-pre" class="md-input" min="0" max="60" />
-        </label>
-        <label class="md-field">
-          <span data-i18n="cam_post_hint">Post-record (s, 0 = default)</span>
-          <input type="number" id="edit-cam-post" class="md-input" min="0" max="120" />
-        </label>
-        <label class="md-switch-wrap full-row">
-          <input type="checkbox" id="edit-cam-enabled" class="md-switch-input" />
-          <span class="md-switch-track"><span class="md-switch-thumb"></span></span>
-          <span data-i18n="cam_active_toggle">Active camera (NVR monitoring &amp; recording)</span>
-        </label>
-        <div class="full-row dialog-actions">
-          <button type="button" id="cam-modal-cancel" class="md-btn-text" data-i18n="cancel">Cancel</button>
-          <button type="submit" class="md-btn-filled" data-i18n="save">Save changes</button>
+      <div id="live-grid" class="live-grid"></div>
+      <div id="live-empty" class="empty" hidden>
+        <svg class="icon"><use href="#i-video-off"/></svg>
+        <p data-i18n="live_empty"></p>
+        <button id="live-discover" class="btn"><svg class="icon"><use href="#i-refresh"/></svg><span data-i18n="discover_cams"></span></button>
+      </div>
+      <section class="recent" hidden>
+        <button id="recent-all" class="heading"><span data-i18n="recent"></span><svg class="icon"><use href="#i-right"/></svg></button>
+        <div id="recent-list" class="recent-list"></div>
+      </section>
+    </section>
+
+    <section id="tab-playback" class="tab playback" hidden>
+      <div class="toolbar pb-toolbar">
+        <div class="day-nav">
+          <button id="pb-day-prev" class="icon-btn" data-i18n-title="day_prev"><svg class="icon"><use href="#i-left"/></svg></button>
+          <button id="pb-day" class="day-btn" data-i18n-title="day"><svg class="icon"><use href="#i-calendar"/></svg><span></span></button>
+          <button id="pb-day-next" class="icon-btn" data-i18n-title="day_next"><svg class="icon"><use href="#i-right"/></svg></button>
+          <button id="pb-latest" class="btn tonal small" data-i18n="latest"></button>
         </div>
-      </form>
-    </div>
-  </div>
-
-  <!-- MATERIAL 3 SERVER DIALOG -->
-  <div id="srv-modal" class="md-dialog-backdrop hidden">
-    <div class="md-dialog">
-      <div class="dialog-head">
-        <h3 id="srv-modal-title">Edit go2rtc Server</h3>
-        <button id="srv-modal-close" class="md-icon-btn">
-          <svg viewBox="0 0 24 24" class="md-icon-sm"><path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
-        </button>
-      </div>
-      <form id="srv-modal-form" class="form-grid">
-        <input type="hidden" id="edit-srv-id" />
-        <label class="md-field">
-          <span data-i18n="server_name">Server name</span>
-          <input type="text" id="edit-srv-name" class="md-input" required />
-        </label>
-        <label class="md-field">
-          <span data-i18n="server_url">Server URL</span>
-          <input type="text" id="edit-srv-url" class="md-input" required />
-        </label>
-        <label class="md-field">
-          <span data-i18n="username_opt">Username (optional)</span>
-          <input type="text" id="edit-srv-user" class="md-input" />
-        </label>
-        <label class="md-field">
-          <span data-i18n="new_password_opt">New password (blank = keep)</span>
-          <input type="password" id="edit-srv-pass" class="md-input" placeholder="••••••" />
-        </label>
-        <label class="md-switch-wrap full-row">
-          <input type="checkbox" id="edit-srv-tls" class="md-switch-input" />
-          <span class="md-switch-track"><span class="md-switch-thumb"></span></span>
-          <span data-i18n="insecure_tls">Ignore untrusted TLS certificate</span>
-        </label>
-        <div class="full-row dialog-actions">
-          <button type="button" id="srv-modal-cancel" class="md-btn-text" data-i18n="cancel">Cancel</button>
-          <button type="submit" class="md-btn-filled" data-i18n="save_server">Save server</button>
+        <div id="pb-mode" class="segmented" role="group">
+          <button data-mode="single" data-i18n="mode_single"></button>
+          <button data-mode="together" data-i18n="mode_together"></button>
         </div>
-      </form>
-    </div>
-  </div>
-
-  <!-- HELP & GUIDE DIALOG -->
-  <div id="help-modal" class="md-dialog-backdrop hidden">
-    <div class="md-dialog" style="max-width:640px">
-      <div class="dialog-head">
-        <h3 data-i18n="help_title">Help &amp; Quick Guide</h3>
-        <button id="help-modal-close" class="md-icon-btn">
-          <svg viewBox="0 0 24 24" class="md-icon-sm"><path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
-        </button>
+        <div id="pb-cams" class="chips scroll"></div>
       </div>
-      <div id="help-modal-body" class="help-body"></div>
-      <div class="dialog-actions">
-        <button type="button" id="help-modal-ok" class="md-btn-filled" data-i18n="close">Close</button>
+      <div class="pb-stage-wrap">
+        <div id="pb-stage" class="stage"></div>
+        <div id="pb-none" class="empty" hidden><svg class="icon"><use href="#i-video-off"/></svg><p data-i18n="no_recordings"></p></div>
       </div>
-    </div>
-  </div>
+      <div class="transport">
+        <strong id="pb-time" class="clock">--:--:--</strong>
+        <div class="transport-main">
+          <button id="pb-prev" class="icon-btn" data-i18n-title="prev_clip"><svg class="icon"><use href="#i-skip-prev"/></svg></button>
+          <button id="pb-back" class="icon-btn" data-i18n-title="back_10"><svg class="icon"><use href="#i-rewind10"/></svg></button>
+          <button id="pb-play" class="play-btn" data-i18n-title="play_pause"><svg class="icon"><use href="#i-play"/></svg></button>
+          <button id="pb-fwd" class="icon-btn" data-i18n-title="fwd_10"><svg class="icon"><use href="#i-forward10"/></svg></button>
+          <button id="pb-next" class="icon-btn" data-i18n-title="next_clip"><svg class="icon"><use href="#i-skip-next"/></svg></button>
+        </div>
+        <div class="transport-side">
+          <button id="pb-rate" class="btn plain small" data-i18n-title="speed">1×</button>
+          <button id="pb-mute" class="icon-btn" data-i18n-title="sound"><svg class="icon"><use href="#i-volume-off"/></svg></button>
+          <button id="pb-lock" class="icon-btn" data-i18n-title="lock"><svg class="icon"><use href="#i-lock-open"/></svg></button>
+          <button id="pb-full" class="icon-btn" data-i18n-title="fullscreen"><svg class="icon"><use href="#i-fullscreen"/></svg></button>
+          <button id="pb-more" class="icon-btn" data-i18n-title="more"><svg class="icon"><use href="#i-dots"/></svg></button>
+        </div>
+      </div>
+      <div class="timeline-card">
+        <div class="timeline-tools">
+          <div id="pb-triggers" class="chips scroll"></div>
+          <div id="pb-spans" class="segmented small" role="group" data-i18n-title="zoom"></div>
+          <button id="pb-zoom-out" class="icon-btn" data-i18n-title="zoom_out"><svg class="icon"><use href="#i-minus"/></svg></button>
+          <button id="pb-zoom-in" class="icon-btn" data-i18n-title="zoom_in"><svg class="icon"><use href="#i-plus"/></svg></button>
+          <button id="pb-export" class="icon-btn" aria-pressed="false" data-i18n-title="export"><svg class="icon"><use href="#i-cut"/></svg></button>
+        </div>
+        <div id="pb-range" class="range-bar" hidden>
+          <button id="range-from" class="btn plain small" data-i18n="range_from"></button>
+          <strong id="range-text"></strong>
+          <button id="range-to" class="btn plain small" data-i18n="range_to"></button>
+          <span class="spacer"></span>
+          <button id="range-save" class="btn small" data-i18n="download"></button>
+          <button id="range-close" class="icon-btn" data-i18n-title="close"><svg class="icon"><use href="#i-close"/></svg></button>
+        </div>
+        <div id="pb-timeline" class="timeline" tabindex="0" role="slider" data-i18n-title="timeline"></div>
+      </div>
+      <aside class="clips">
+        <div class="clips-head">
+          <strong id="clips-title"></strong>
+          <span class="spacer"></span>
+          <button id="clips-delete" class="btn danger small" hidden></button>
+          <button id="clips-all" class="btn plain small" data-i18n="select_all" hidden></button>
+          <button id="clips-select" class="icon-btn" aria-pressed="false" data-i18n-title="select_clips"><svg class="icon"><use href="#i-checklist"/></svg></button>
+        </div>
+        <div id="clips-list" class="clips-list"></div>
+      </aside>
+    </section>
 
-  <div id="toast" class="md-snackbar hidden"></div>
-  <script src="app.js"></script>
+    <section id="tab-events" class="tab" hidden>
+      <div class="toolbar">
+        <select id="ev-cam" class="field-box" data-i18n-title="camera"></select>
+        <button id="ev-date" class="field-box" data-i18n-title="day"><svg class="icon"><use href="#i-calendar"/></svg><span></span></button>
+        <div id="ev-triggers" class="chips scroll"></div>
+      </div>
+      <div id="ev-list"></div>
+      <div class="more"><button id="ev-more" class="btn tonal" data-i18n="load_more" hidden></button></div>
+    </section>
+
+    <section id="tab-settings" class="tab settings" hidden></section>
+  </main>
+
+  <div id="toast" class="toast" role="status" hidden></div>
+
+  <!-- Material Design Icons, Apache License 2.0, https://pictogrammers.com -->
+  <svg hidden>
+    <symbol id="i-menu" viewBox="0 0 24 24"><path d="M3,6H21V8H3V6M3,11H21V13H3V11M3,16H21V18H3V16Z"/></symbol>
+    <symbol id="i-live" viewBox="0 0 24 24"><path d="M6.03 12.03L8.03 15.5L5.5 18.68L2 12.62L6.03 12.03M17 18V15.29C17.88 14.9 18.5 14.03 18.5 13C18.5 12.43 18.3 11.9 17.97 11.5L19.94 10.35C20.95 9.76 21.3 8.47 20.71 7.46L19.33 5.06C18.74 4.05 17.45 3.7 16.44 4.28L8.31 9C7.36 9.53 7.03 10.75 7.58 11.71L9.08 14.31C9.63 15.26 10.86 15.59 11.81 15.04L13.69 13.96C13.94 14.55 14.41 15.03 15 15.29V18C15 19.1 15.9 20 17 20H22V18H17Z"/></symbol>
+    <symbol id="i-playback" viewBox="0 0 24 24"><path d="M4,6H2V20A2,2 0 0,0 4,22H18V20H4V6M20,2H8A2,2 0 0,0 6,4V16A2,2 0 0,0 8,18H20A2,2 0 0,0 22,16V4A2,2 0 0,0 20,2M12,14.5V5.5L18,10L12,14.5Z"/></symbol>
+    <symbol id="i-history" viewBox="0 0 24 24"><path d="M13.5,8H12V13L16.28,15.54L17,14.33L13.5,12.25V8M13,3A9,9 0 0,0 4,12H1L4.96,16.03L9,12H6A7,7 0 0,1 13,5A7,7 0 0,1 20,12A7,7 0 0,1 13,19C11.07,19 9.32,18.21 8.06,16.94L6.64,18.36C8.27,20 10.5,21 13,21A9,9 0 0,0 22,12A9,9 0 0,0 13,3"/></symbol>
+    <symbol id="i-cog" viewBox="0 0 24 24"><path d="M12,15.5A3.5,3.5 0 0,1 8.5,12A3.5,3.5 0 0,1 12,8.5A3.5,3.5 0 0,1 15.5,12A3.5,3.5 0 0,1 12,15.5M19.43,12.97C19.47,12.65 19.5,12.33 19.5,12C19.5,11.67 19.47,11.34 19.43,11L21.54,9.37C21.73,9.22 21.78,8.95 21.66,8.73L19.66,5.27C19.54,5.05 19.27,4.96 19.05,5.05L16.56,6.05C16.04,5.66 15.5,5.32 14.87,5.07L14.5,2.42C14.46,2.18 14.25,2 14,2H10C9.75,2 9.54,2.18 9.5,2.42L9.13,5.07C8.5,5.32 7.96,5.66 7.44,6.05L4.95,5.05C4.73,4.96 4.46,5.05 4.34,5.27L2.34,8.73C2.21,8.95 2.27,9.22 2.46,9.37L4.57,11C4.53,11.34 4.5,11.67 4.5,12C4.5,12.33 4.53,12.65 4.57,12.97L2.46,14.63C2.27,14.78 2.21,15.05 2.34,15.27L4.34,18.73C4.46,18.95 4.73,19.03 4.95,18.95L7.44,17.94C7.96,18.34 8.5,18.68 9.13,18.93L9.5,21.58C9.54,21.82 9.75,22 10,22H14C14.25,22 14.46,21.82 14.5,21.58L14.87,18.93C15.5,18.67 16.04,18.34 16.56,17.94L19.05,18.95C19.27,19.03 19.54,18.95 19.66,18.73L21.66,15.27C21.78,15.05 21.73,14.78 21.54,14.63L19.43,12.97Z"/></symbol>
+    <symbol id="i-help" viewBox="0 0 24 24"><path d="M11,18H13V16H11V18M12,2A10,10 0 0,0 2,12A10,10 0 0,0 12,22A10,10 0 0,0 22,12A10,10 0 0,0 12,2M12,20C7.59,20 4,16.41 4,12C4,7.59 7.59,4 12,4C16.41,4 20,7.59 20,12C20,16.41 16.41,20 12,20M12,6A4,4 0 0,0 8,10H10A2,2 0 0,1 12,8A2,2 0 0,1 14,10C14,12 11,11.75 11,15H13C13,12.75 16,12.5 16,10A4,4 0 0,0 12,6Z"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><path d="M9.5,3A6.5,6.5 0 0,1 16,9.5C16,11.11 15.41,12.59 14.44,13.73L14.71,14H15.5L20.5,19L19,20.5L14,15.5V14.71L13.73,14.44C12.59,15.41 11.11,16 9.5,16A6.5,6.5 0 0,1 3,9.5A6.5,6.5 0 0,1 9.5,3M9.5,5C7,5 5,7 5,9.5C5,12 7,14 9.5,14C12,14 14,12 14,9.5C14,7 12,5 9.5,5Z"/></symbol>
+    <symbol id="i-pulse" viewBox="0 0 24 24"><path d="M3,13H5.79L10.1,4.79L11.28,13.75L14.5,9.66L17.83,13H21V15H17L14.67,12.67L9.92,18.73L8.94,11.31L7,15H3V13Z"/></symbol>
+    <symbol id="i-fullscreen" viewBox="0 0 24 24"><path d="M5,5H10V7H7V10H5V5M14,5H19V10H17V7H14V5M17,14H19V19H14V17H17V14M10,17V19H5V14H7V17H10Z"/></symbol>
+    <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M17.65,6.35C16.2,4.9 14.21,4 12,4A8,8 0 0,0 4,12A8,8 0 0,0 12,20C15.73,20 18.84,17.45 19.73,14H17.65C16.83,16.33 14.61,18 12,18A6,6 0 0,1 6,12A6,6 0 0,1 12,6C13.66,6 15.14,6.69 16.22,7.78L13,11H20V4L17.65,6.35Z"/></symbol>
+    <symbol id="i-left" viewBox="0 0 24 24"><path d="M15.41,16.58L10.83,12L15.41,7.41L14,6L8,12L14,18L15.41,16.58Z"/></symbol>
+    <symbol id="i-right" viewBox="0 0 24 24"><path d="M8.59,16.58L13.17,12L8.59,7.41L10,6L16,12L10,18L8.59,16.58Z"/></symbol>
+    <symbol id="i-play" viewBox="0 0 24 24"><path d="M8,5.14V19.14L19,12.14L8,5.14Z"/></symbol>
+    <symbol id="i-pause" viewBox="0 0 24 24"><path d="M14,19H18V5H14M6,19H10V5H6V19Z"/></symbol>
+    <symbol id="i-jump" viewBox="0 0 24 24"><path d="M12,14A2,2 0 0,1 14,16A2,2 0 0,1 12,18A2,2 0 0,1 10,16A2,2 0 0,1 12,14M23.46,8.86L21.87,15.75L15,14.16L18.8,11.78C17.39,9.5 14.87,8 12,8C8.05,8 4.77,10.86 4.12,14.63L2.15,14.28C2.96,9.58 7.06,6 12,6C15.58,6 18.73,7.89 20.5,10.72L23.46,8.86Z"/></symbol>
+    <symbol id="i-download" viewBox="0 0 24 24"><path d="M5,20H19V18H5M19,9H15V3H9V9H5L12,16L19,9Z"/></symbol>
+    <symbol id="i-delete" viewBox="0 0 24 24"><path d="M19,4H15.5L14.5,3H9.5L8.5,4H5V6H19M6,19A2,2 0 0,0 8,21H16A2,2 0 0,0 18,19V7H6V19Z"/></symbol>
+    <symbol id="i-minus" viewBox="0 0 24 24"><path d="M19,13H5V11H19V13Z"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M19,13H13V19H11V13H5V11H11V5H13V11H19V13Z"/></symbol>
+    <symbol id="i-checklist" viewBox="0 0 24 24"><path d="M14 10H3V12H14V10M14 6H3V8H14V6M3 16H10V14H3V16M21.5 11.5L23 13L16 20L11.5 15.5L13 14L16 17L21.5 11.5Z"/></symbol>
+    <symbol id="i-video" viewBox="0 0 24 24"><path d="M17,10.5V7A1,1 0 0,0 16,6H4A1,1 0 0,0 3,7V17A1,1 0 0,0 4,18H16A1,1 0 0,0 17,17V13.5L21,17.5V6.5L17,10.5Z"/></symbol>
+    <symbol id="i-camera" viewBox="0 0 24 24"><path d="M4,4H7L9,2H15L17,4H20A2,2 0 0,1 22,6V18A2,2 0 0,1 20,20H4A2,2 0 0,1 2,18V6A2,2 0 0,1 4,4M12,7A5,5 0 0,0 7,12A5,5 0 0,0 12,17A5,5 0 0,0 17,12A5,5 0 0,0 12,7M12,9A3,3 0 0,1 15,12A3,3 0 0,1 12,15A3,3 0 0,1 9,12A3,3 0 0,1 12,9Z"/></symbol>
+    <symbol id="i-record" viewBox="0 0 24 24"><path d="M12,2A10,10 0 0,0 2,12A10,10 0 0,0 12,22A10,10 0 0,0 22,12A10,10 0 0,0 12,2M12,4A8,8 0 0,1 20,12A8,8 0 0,1 12,20A8,8 0 0,1 4,12A8,8 0 0,1 12,4M12,9A3,3 0 0,0 9,12A3,3 0 0,0 12,15A3,3 0 0,0 15,12A3,3 0 0,0 12,9Z"/></symbol>
+    <symbol id="i-stop" viewBox="0 0 24 24"><path d="M12,2A10,10 0 0,0 2,12A10,10 0 0,0 12,22A10,10 0 0,0 22,12A10,10 0 0,0 12,2M9,9H15V15H9"/></symbol>
+    <symbol id="i-close" viewBox="0 0 24 24"><path d="M19,6.41L17.59,5L12,10.59L6.41,5L5,6.41L10.59,12L5,17.59L6.41,19L12,13.41L17.59,19L19,17.59L13.41,12L19,6.41Z"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="M21,7L9,19L3.5,13.5L4.91,12.09L9,16.17L19.59,5.59L21,7Z"/></symbol>
+    <symbol id="i-expand" viewBox="0 0 24 24"><path d="M10,21V19H6.41L10.91,14.5L9.5,13.09L5,17.59V14H3V21H10M14.5,10.91L19,6.41V10H21V3H14V5H17.59L13.09,9.5L14.5,10.91Z"/></symbol>
+    <symbol id="i-collapse" viewBox="0 0 24 24"><path d="M19.5,3.09L15,7.59V4H13V11H20V9H16.41L20.91,4.5L19.5,3.09M4,13V15H7.59L3.09,19.5L4.5,20.91L9,16.41V20H11V13H4Z"/></symbol>
+    <symbol id="i-harddisk" viewBox="0 0 24 24"><path d="M6,2H18A2,2 0 0,1 20,4V20A2,2 0 0,1 18,22H6A2,2 0 0,1 4,20V4A2,2 0 0,1 6,2M12,4A6,6 0 0,0 6,10C6,13.31 8.69,16 12.1,16L11.22,13.77C10.95,13.29 11.11,12.68 11.59,12.4L12.45,11.9C12.93,11.63 13.54,11.79 13.82,12.27L15.74,14.69C17.12,13.59 18,11.9 18,10A6,6 0 0,0 12,4M12,9A1,1 0 0,1 13,10A1,1 0 0,1 12,11A1,1 0 0,1 11,10A1,1 0 0,1 12,9M7,18A1,1 0 0,0 6,19A1,1 0 0,0 7,20A1,1 0 0,0 8,19A1,1 0 0,0 7,18M12.09,13.27L14.58,19.58L17.17,18.08L12.95,12.77L12.09,13.27Z"/></symbol>
+    <symbol id="i-server" viewBox="0 0 24 24"><path d="M4,1H20A1,1 0 0,1 21,2V6A1,1 0 0,1 20,7H4A1,1 0 0,1 3,6V2A1,1 0 0,1 4,1M4,9H20A1,1 0 0,1 21,10V14A1,1 0 0,1 20,15H4A1,1 0 0,1 3,14V10A1,1 0 0,1 4,9M4,17H20A1,1 0 0,1 21,18V22A1,1 0 0,1 20,23H4A1,1 0 0,1 3,22V18A1,1 0 0,1 4,17M9,5H10V3H9V5M9,13H10V11H9V13M9,21H10V19H9V21M5,3V5H7V3H5M5,11V13H7V11H5M5,19V21H7V19H5Z"/></symbol>
+    <symbol id="i-pencil" viewBox="0 0 24 24"><path d="M20.71,7.04C21.1,6.65 21.1,6 20.71,5.63L18.37,3.29C18,2.9 17.35,2.9 16.96,3.29L15.12,5.12L18.87,8.87M3,17.25V21H6.75L17.81,9.93L14.06,6.18L3,17.25Z"/></symbol>
+    <symbol id="i-alert" viewBox="0 0 24 24"><path d="M12,2L1,21H23M12,6L19.53,19H4.47M11,10V14H13V10M11,16V18H13V16"/></symbol>
+    <symbol id="i-lock" viewBox="0 0 24 24"><path d="M12,17A2,2 0 0,0 14,15C14,13.89 13.1,13 12,13A2,2 0 0,0 10,15A2,2 0 0,0 12,17M18,8A2,2 0 0,1 20,10V20A2,2 0 0,1 18,22H6A2,2 0 0,1 4,20V10C4,8.89 4.9,8 6,8H7V6A5,5 0 0,1 12,1A5,5 0 0,1 17,6V8H18M12,3A3,3 0 0,0 9,6V8H15V6A3,3 0 0,0 12,3Z"/></symbol>
+    <symbol id="i-cut" viewBox="0 0 24 24"><path d="M19,3L13,9L15,11L22,4V3M12,12.5A0.5,0.5 0 0,1 11.5,12A0.5,0.5 0 0,1 12,11.5A0.5,0.5 0 0,1 12.5,12A0.5,0.5 0 0,1 12,12.5M6,20A2,2 0 0,1 4,18C4,16.89 4.9,16 6,16A2,2 0 0,1 8,18C8,19.11 7.1,20 6,20M6,8A2,2 0 0,1 4,6C4,4.89 4.9,4 6,4A2,2 0 0,1 8,6C8,7.11 7.1,8 6,8M9.64,7.64C9.87,7.14 10,6.59 10,6A4,4 0 0,0 6,2A4,4 0 0,0 2,6A4,4 0 0,0 6,10C6.59,10 7.14,9.87 7.64,9.64L10,12L7.64,14.36C7.14,14.13 6.59,14 6,14A4,4 0 0,0 2,18A4,4 0 0,0 6,22A4,4 0 0,0 10,18C10,17.41 9.87,16.86 9.64,16.36L12,14L19,21H22V20L9.64,7.64Z"/></symbol>
+    <symbol id="i-dots" viewBox="0 0 24 24"><path d="M12,16A2,2 0 0,1 14,18A2,2 0 0,1 12,20A2,2 0 0,1 10,18A2,2 0 0,1 12,16M12,10A2,2 0 0,1 14,12A2,2 0 0,1 12,14A2,2 0 0,1 10,12A2,2 0 0,1 12,10M12,4A2,2 0 0,1 14,6A2,2 0 0,1 12,8A2,2 0 0,1 10,6A2,2 0 0,1 12,4Z"/></symbol>
+    <symbol id="i-calendar" viewBox="0 0 24 24"><path d="M7,10H12V15H7M19,19H5V8H19M19,3H18V1H16V3H8V1H6V3H5C3.89,3 3,3.9 3,5V19A2,2 0 0,0 5,21H19A2,2 0 0,0 21,19V5A2,2 0 0,0 19,3Z"/></symbol>
+    <symbol id="i-pip" viewBox="0 0 24 24"><path d="M19,11H11V17H19V11M23,19V5C23,3.88 22.1,3 21,3H3A2,2 0 0,0 1,5V19A2,2 0 0,0 3,21H21A2,2 0 0,0 23,19M21,19H3V4.97H21V19Z"/></symbol>
+    <symbol id="i-link" viewBox="0 0 24 24"><path d="M10.59,13.41C11,13.8 11,14.44 10.59,14.83C10.2,15.22 9.56,15.22 9.17,14.83C7.22,12.88 7.22,9.71 9.17,7.76V7.76L12.71,4.22C14.66,2.27 17.83,2.27 19.78,4.22C21.73,6.17 21.73,9.34 19.78,11.29L18.29,12.78C18.3,11.96 18.17,11.14 17.89,10.36L18.36,9.88C19.54,8.71 19.54,6.81 18.36,5.64C17.19,4.46 15.29,4.46 14.12,5.64L10.59,9.17C9.41,10.34 9.41,12.24 10.59,13.41M13.41,9.17C13.8,8.78 14.44,8.78 14.83,9.17C16.78,11.12 16.78,14.29 14.83,16.24V16.24L11.29,19.78C9.34,21.73 6.17,21.73 4.22,19.78C2.27,17.83 2.27,14.66 4.22,12.71L5.71,11.22C5.7,12.04 5.83,12.86 6.11,13.65L5.64,14.12C4.46,15.29 4.46,17.19 5.64,18.36C6.81,19.54 8.71,19.54 9.88,18.36L13.41,14.83C14.59,13.66 14.59,11.76 13.41,10.59C13,10.2 13,9.56 13.41,9.17Z"/></symbol>
+    <symbol id="i-grid" viewBox="0 0 24 24"><path d="M3,11H11V3H3M3,21H11V13H3M13,21H21V13H13M13,3V11H21V3"/></symbol>
+    <symbol id="i-info" viewBox="0 0 24 24"><path d="M11,9H13V7H11M12,20C7.59,20 4,16.41 4,12C4,7.59 7.59,4 12,4C16.41,4 20,7.59 20,12C20,16.41 16.41,20 12,20M12,2A10,10 0 0,0 2,12A10,10 0 0,0 12,22A10,10 0 0,0 22,12A10,10 0 0,0 12,2M11,17H13V11H11V17Z"/></symbol>
+    <symbol id="i-hd" viewBox="0 0 24 24"><path d="M19,3H5C3.89,3 3,3.9 3,5V19A2,2 0 0,0 5,21H19A2,2 0 0,0 21,19V5A2,2 0 0,0 19,3M11,15H9.5V13H7.5V15H6V9H7.5V11.5H9.5V9H11V15M13,9H17A1,1 0 0,1 18,10V14A1,1 0 0,1 17,15H13V9M14.5,13.5H16.5V10.5H14.5V13.5Z"/></symbol>
+    <symbol id="i-image" viewBox="0 0 24 24"><path d="M19,19H5V5H19M19,3H5A2,2 0 0,0 3,5V19A2,2 0 0,0 5,21H19A2,2 0 0,0 21,19V5A2,2 0 0,0 19,3M13.96,12.29L11.21,15.83L9.25,13.47L6.5,17H17.5L13.96,12.29Z"/></symbol>
+    <symbol id="i-video-off" viewBox="0 0 24 24"><path d="M3.27,2L2,3.27L4.73,6H4A1,1 0 0,0 3,7V17A1,1 0 0,0 4,18H16C16.2,18 16.39,17.92 16.54,17.82L19.73,21L21,19.73M21,6.5L17,10.5V7A1,1 0 0,0 16,6H9.82L21,17.18V6.5Z"/></symbol>
+    <symbol id="i-skip-prev" viewBox="0 0 24 24"><path d="M6,18V6H8V18H6M9.5,12L18,6V18L9.5,12Z"/></symbol>
+    <symbol id="i-skip-next" viewBox="0 0 24 24"><path d="M16,18H18V6H16M6,18L14.5,12L6,6V18Z"/></symbol>
+    <symbol id="i-volume-off" viewBox="0 0 24 24"><path d="M12,4L9.91,6.09L12,8.18M4.27,3L3,4.27L7.73,9H3V15H7L12,20V13.27L16.25,17.53C15.58,18.04 14.83,18.46 14,18.7V20.77C15.38,20.45 16.63,19.82 17.68,18.96L19.73,21L21,19.73L12,10.73M19,12C19,12.94 18.8,13.82 18.46,14.64L19.97,16.15C20.62,14.91 21,13.5 21,12C21,7.72 18,4.14 14,3.23V5.29C16.89,6.15 19,8.83 19,12M16.5,12C16.5,10.23 15.5,8.71 14,7.97V10.18L16.45,12.63C16.5,12.43 16.5,12.21 16.5,12Z"/></symbol>
+    <symbol id="i-volume-on" viewBox="0 0 24 24"><path d="M14,3.23V5.29C16.89,6.15 19,8.83 19,12C19,15.17 16.89,17.84 14,18.7V20.77C18,19.86 21,16.28 21,12C21,7.72 18,4.14 14,3.23M16.5,12C16.5,10.23 15.5,8.71 14,7.97V16C15.5,15.29 16.5,13.76 16.5,12M3,9V15H7L12,20V4L7,9H3Z"/></symbol>
+    <symbol id="i-lock-open" viewBox="0 0 24 24"><path d="M10 13C11.1 13 12 13.89 12 15C12 16.11 11.11 17 10 17S8 16.11 8 15 8.9 13 10 13M18 1C15.24 1 13 3.24 13 6V8H4C2.9 8 2 8.9 2 10V20C2 21.1 2.9 22 4 22H16C17.1 22 18 21.1 18 20V10C18 8.9 17.1 8 16 8H15V6C15 4.34 16.34 3 18 3S21 4.34 21 6V8H23V6C23 3.24 20.76 1 18 1M16 10V20H4V10H16Z"/></symbol>
+    <symbol id="i-rewind10" viewBox="0 0 24 24"><path d="M12.5,3C17.15,3 21.08,6.03 22.47,10.22L20.1,11C19.05,7.81 16.04,5.5 12.5,5.5C10.54,5.5 8.77,6.22 7.38,7.38L10,10H3V3L5.6,5.6C7.45,4 9.85,3 12.5,3M10,12V22H8V14H6V12H10M18,14V20C18,21.11 17.11,22 16,22H14A2,2 0 0,1 12,20V14A2,2 0 0,1 14,12H16C17.11,12 18,12.9 18,14M14,14V20H16V14H14Z"/></symbol>
+    <symbol id="i-forward10" viewBox="0 0 24 24"><path d="M10,12V22H8V14H6V12H10M18,14V20C18,21.11 17.11,22 16,22H14A2,2 0 0,1 12,20V14A2,2 0 0,1 14,12H16C17.11,12 18,12.9 18,14M14,14V20H16V14H14M11.5,3C14.15,3 16.55,4 18.4,5.6L21,3V10H14L16.62,7.38C15.23,6.22 13.46,5.5 11.5,5.5C7.96,5.5 4.95,7.81 3.9,11L1.53,10.22C2.92,6.03 6.85,3 11.5,3Z"/></symbol>
+  </svg>
 </body>
 </html>

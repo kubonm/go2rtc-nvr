@@ -1,6 +1,7 @@
 package fmp4
 
 import (
+	"slices"
 	"sync"
 	"time"
 )
@@ -55,7 +56,7 @@ func (rb *RingBuffer) trimLocked() {
 	bestStart := -1
 	firstKeyframe := -1
 	for i, f := range rb.frags {
-		if f.IsVideo && f.IsKeyframe {
+		if f.IsVideoKeyframe() {
 			if firstKeyframe == -1 {
 				firstKeyframe = i
 			}
@@ -76,11 +77,7 @@ func (rb *RingBuffer) trimLocked() {
 	}
 
 	if dropTo > 0 {
-		copy(rb.frags, rb.frags[dropTo:])
-		for i := len(rb.frags) - dropTo; i < len(rb.frags); i++ {
-			rb.frags[i] = nil
-		}
-		rb.frags = rb.frags[:len(rb.frags)-dropTo]
+		rb.frags = slices.Delete(rb.frags, 0, dropTo)
 	}
 }
 
@@ -89,37 +86,25 @@ func (rb *RingBuffer) trimLocked() {
 func (rb *RingBuffer) SnapshotFromFirstKeyframe() []*Fragment {
 	rb.mu.Lock()
 	defer rb.mu.Unlock()
-	start := -1
-	for i, f := range rb.frags {
-		if f.IsVideo && f.IsKeyframe {
-			start = i
-			break
-		}
-	}
-	if start == -1 {
-		return nil
-	}
-	out := make([]*Fragment, len(rb.frags)-start)
-	copy(out, rb.frags[start:])
-	return out
+	return rb.fromLocked(slices.IndexFunc(rb.frags, (*Fragment).IsVideoKeyframe))
 }
 
-// SnapshotFromLatestKeyframe returns buffered fragments starting from the most
-// recent video keyframe (ideal for instant live WebSocket MSE startup).
+// SnapshotFromLatestKeyframe returns buffered fragments starting at the most
+// recent video keyframe, for an instant start of live playback.
 func (rb *RingBuffer) SnapshotFromLatestKeyframe() []*Fragment {
 	rb.mu.Lock()
 	defer rb.mu.Unlock()
-	start := -1
 	for i := len(rb.frags) - 1; i >= 0; i-- {
-		if rb.frags[i].IsVideo && rb.frags[i].IsKeyframe {
-			start = i
-			break
+		if rb.frags[i].IsVideoKeyframe() {
+			return rb.fromLocked(i)
 		}
 	}
-	if start == -1 {
+	return nil
+}
+
+func (rb *RingBuffer) fromLocked(start int) []*Fragment {
+	if start < 0 {
 		return nil
 	}
-	out := make([]*Fragment, len(rb.frags)-start)
-	copy(out, rb.frags[start:])
-	return out
+	return slices.Clone(rb.frags[start:])
 }

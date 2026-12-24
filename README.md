@@ -1,154 +1,186 @@
-# go2rtc NVR
-
 <p align="center">
-  <img src="go2rtc_nvr/logo.png" alt="go2rtc NVR" width="380" />
+  <img src="go2rtc_nvr/logo.png" alt="go2rtc NVR" width="360" />
 </p>
 
 <p align="center">
-  <strong>Ultra-lightweight pure-Go NVR with zero-transcoding fMP4 recording, smart hybrid motion detection, and a native Home Assistant UI — built on top of <a href="https://github.com/AlexxIT/go2rtc">go2rtc</a>.</strong>
+  <strong>A network video recorder for <a href="https://github.com/AlexxIT/go2rtc">go2rtc</a> that costs almost no CPU<br />and feels like a part of Home Assistant.</strong>
 </p>
 
 <p align="center">
-  <a href="https://github.com/AlexxIT/go2rtc"><img src="https://img.shields.io/badge/Powered%20by-go2rtc-03a9f4?style=flat-square" alt="Powered by go2rtc" /></a>
-  <img src="https://img.shields.io/badge/Go-CGO__ENABLED%3D0-00ADD8?style=flat-square&logo=go" alt="Pure Go" />
-  <img src="https://img.shields.io/badge/No%20ffmpeg-Zero%20Transcoding-43a047?style=flat-square" alt="Zero Transcoding" />
-  <img src="https://img.shields.io/badge/Home%20Assistant-Add--on%20%26%20Ingress-18BCF2?style=flat-square&logo=homeassistant" alt="Home Assistant Add-on" />
-  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-grey?style=flat-square" alt="MIT License" /></a>
+  <a href="https://github.com/AlexxIT/go2rtc"><img src="https://img.shields.io/badge/Powered%20by-go2rtc-009ac7?style=flat-square" alt="Powered by go2rtc" /></a>
+  <img src="https://img.shields.io/badge/Home%20Assistant-Add--on-18BCF2?style=flat-square&logo=homeassistant&logoColor=white" alt="Home Assistant add-on" />
+  <img src="https://img.shields.io/badge/Pure%20Go-single%20binary-00ADD8?style=flat-square&logo=go&logoColor=white" alt="Pure Go" />
+  <img src="https://img.shields.io/badge/Transcoding-none-43a047?style=flat-square" alt="No transcoding" />
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-grey?style=flat-square" alt="MIT license" /></a>
 </p>
 
----
+<p align="center">
+  <a href="https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2Fkubonm%2Fgo2rtc-nvr"><img src="https://my.home-assistant.io/badges/supervisor_add_addon_repository.svg" alt="Add the repository to my Home Assistant" /></a>
+</p>
 
-**go2rtc NVR** turns one or more existing [`go2rtc`](https://github.com/AlexxIT/go2rtc) instances into a complete Network Video Recorder designed for **minimal CPU and RAM usage** (~10–25 MB RAM, zero `ffmpeg` subprocesses). It integrates seamlessly inside **Home Assistant** (Add-on Store + Ingress UI) or runs as a standalone single binary on Linux, Windows, and macOS.
+![Playback of all cameras at the same moment](docs/screenshots/playback-light.png)
+
+- **Next to no load.** Streams are copied to the disk as they come. Six cameras with motion detection take about 3 % of one desktop CPU core and 40 MB of RAM.
+- **All cameras at the same moment.** Play them together against one clock, or one by one, on a timeline with a lane for each camera.
+- **At home in Home Assistant.** Its header, menus, font, language and your theme, on a computer and on a phone.
+
+**Contents:** [Screenshots](#screenshots) · [Features](#features) · [Install in Home Assistant](#install-in-home-assistant) · [Run standalone](#run-standalone) · [Motion detection](#motion-detection) · [Shortcuts](#shortcuts) · [Security](#security) · [Development](#development)
 
 ## Screenshots
 
-| Live View (Home Assistant Dark UI — `2×2` Auto SD Grid) |
-| :---: |
-| ![Live View Dark](docs/screenshots/live-dark.png) |
-
-| Playback & Interactive 24h Timeline (Home Assistant Light UI) | Servers, Storage & Quota Settings |
+| Live view | Camera details |
 | :---: | :---: |
-| ![Playback Light](docs/screenshots/playback-light.png) | ![Settings Dark](docs/screenshots/settings-dark.png) |
+| ![Live view](docs/screenshots/live-dark.png) | ![Camera details](docs/screenshots/camera-dark.png) |
+| **Events** | **Settings** |
+| ![Events](docs/screenshots/events-light.png) | ![Settings](docs/screenshots/settings-dark.png) |
 
----
+<p align="center">
+  <img src="docs/screenshots/phone-live.png" alt="Live view on a phone" width="260" />
+  &nbsp;&nbsp;
+  <img src="docs/screenshots/phone-playback.png" alt="Playback on a phone" width="260" />
+</p>
 
-## Key Features
+<p align="center"><sub>The pictures show drawn sample cameras.</sub></p>
 
-### Zero-Transcoding Recording & Low HW Footprint
-- **Direct fMP4 Stream Recording**: Captures fragmented MP4 (`ftyp`/`moov`/`moof`/`mdat`) straight from `go2rtc`'s `/api/stream.mp4` without decoding or re-encoding video.
-- **Instant Browser Seeking**: Rewrites `moov` durations (`mvhd`, `mehd`, `tkhd`, `mdhd`) upon clip finalization for fast HTML5 playback.
-- **In-Memory Live Fan-Out**: Shares a single `go2rtc` stream across multiple concurrent browser WebSocket MSE viewers.
-- **Smart SD / HD Live Switching**: Uses the lighter SD `detect_stream` in multi-camera Live grids (`Auto`, `2×2`, `3×3`, `4×4`) and automatically upgrades to full HD when entering **Fullscreen**, **`1×1` view**, or clicking the `SD`/`HD` badge.
-- **Keyframe-Aligned Pre-Buffer**: Keeps a rolling GOP-aligned ring buffer in RAM (default `6 s`) so recordings start cleanly before motion occurs.
+## How it works
 
-### 5 Motion Detection Modes
-- **`hybrid` *(default)***: Combines a ~0% CPU full-GOP P-frame bitrate detector with **instant on-demand JPEG pixel-diff verification** (eliminating VBR/IR noise false positives) plus a slow periodic JPEG backup check for strict CBR cameras.
-- **`bitrate`**: Pure fMP4 P-frame rolling full-GOP window vs. adaptive quiet EMA (~0% CPU, zero decoding).
-- **`jpeg`**: Pure-Go `image/jpeg` 64×36 luma grid comparison on `/api/frame.jpeg` (supports detection zones in backend).
-- **`continuous`**: Segmented 24/7 recording (`max_clip_seconds` rotation).
-- **`off`**: Live View and one-click manual recording only.
+```mermaid
+flowchart LR
+  C[Cameras] --> G[go2rtc]
+  G -- "one stream per camera, copied" --> N[go2rtc NVR]
+  G -. "snapshot, only when needed" .-> N
+  N --> D[(MP4 clips on a disk or NAS)]
+  N --> H[Home Assistant panel or browser]
+```
 
-### Playback, Timeline & Events
-- **Interactive 24h Timeline Scrubbing**: Click or drag anywhere along the 24h bar to seek straight to exact timestamps inside clips, with camera + timestamp hover tooltips.
-- **Multi-Select & Bulk Delete**: Checkboxes, Select All, and one-click bulk deletion (`POST /api/recordings/bulk-delete`).
-- **Events Gallery & Speed Controls**: Filter by camera, day, or trigger (`Motion`, `Manual`, `Continuous`), quick MP4 download & delete actions on event cards, `0.5×–8×` playback speed, auto-play next clip, auto-pause when switching tabs, and keyboard shortcuts.
+The NVR keeps one connection per camera and shares it between recording, motion detection and everybody who is watching. It never decodes video: motion shows in the size of the compressed frames.
 
-### Multi-Server, Storage & HA Integration
-- **Multiple `go2rtc` Servers**: Manage any number of `go2rtc` instances with custom display names, optional Basic Auth (including inline `http://user:pass@host:1984` URLs), self-signed TLS bypass, connection test, and per-server camera discovery.
-- **Flexible Storage & Instant FIFO Quota Rotation**: Choose local directories, Home Assistant `/media/...` & `/share/...` network mounts, Windows UNC shares (`\\NAS\share`), or add-on SMB/CIFS mounts. Automatically rotates out oldest clips immediately after each save when exceeding `max_storage_gb` or `retention_days`.
-- **Authentic Home Assistant UI**: Clean HA Light & Dark themes (`System` auto-detect, `Light`, `Dark`), **EN / SK** language switcher, horizontal underlined `ha-tabs`, `ha-textfield` inputs, and built-in Help modal.
+## Features
 
----
+**Playback**
+- Several cameras in sync, 0.5× to 16×. Enlarge one of them without losing the moment.
+- Timeline from days to minutes, with scrubbing, thumbnails and filters. Time without recordings is skipped.
+- Export a section as one MP4 per camera, joined from many clips without loss of quality.
+- Save a picture, or copy a link to a moment and send it to somebody else in your home.
 
-## Home Assistant Add-on Installation
+**Recording**
+- A few seconds before the event are always saved with it.
+- The oldest clips make room for new ones by size, by age, and when something else fills the disk.
+- Locked clips are never deleted. An accidental delete can be undone.
+- Clips interrupted by a power cut are repaired on the next start. Stalled streams reconnect by themselves.
 
-> Requires a running **`go2rtc`** server (such as Home Assistant's built-in `go2rtc`, the official [`AlexxIT/go2rtc`](https://github.com/AlexxIT/go2rtc) add-on, or an external `go2rtc` instance).
+**Live view and events**
+- Light SD streams in the grid, HD in the camera details. Nothing is streamed into a hidden page.
+- Manual recording, sound, snapshots, picture in picture, a camera wall and your own order of cameras.
+- Gallery of events with a calendar. New ones since your last visit are counted and marked.
 
-### Option A: Add-on Store Repository (Recommended)
-1. In Home Assistant, open **Settings → Add-ons → Add-on Store → `⋮` (top right) → Repositories**.
-2. Add this repository URL:
+**Servers and storage**
+- Any number of go2rtc servers, with a login or a self-signed certificate. Cameras are found automatically.
+- Local folders, the network storage of Home Assistant, or an SMB share.
+- English and Slovak.
+
+## Install in Home Assistant
+
+You need a running go2rtc, for example its [add-on](https://github.com/AlexxIT/go2rtc), and an `amd64` or `aarch64` machine with Home Assistant OS or Supervised.
+
+1. Click the button at the top of this page, or open the add-on store and add this address under **⋮ → Repositories**:
    ```text
    https://github.com/kubonm/go2rtc-nvr
    ```
-3. Locate **go2rtc NVR** in the store and click **Install**.
-4. Configure **`go2rtc_url`** (default `http://127.0.0.1:1984` works directly with `host_network: true`), **`storage_path`** (e.g. `/media/go2rtc-nvr`), and optional credentials.
-5. Enable **Show in sidebar** (Ingress) and click **Start**.
+2. Install **go2rtc NVR**. Home Assistant builds it on your machine, which takes a few minutes.
+3. On the **Configuration** page check `go2rtc_url` (`http://127.0.0.1:1984` is go2rtc on the same machine) and `storage_path`.
+4. Start it, turn on **Show in sidebar** and enable your cameras in the live view or in the settings.
 
-### Option B: Local Add-on Folder
-1. Copy [`go2rtc_nvr/`](go2rtc_nvr/) into `/addons/go2rtc_nvr` on your Home Assistant host.
-2. In **Settings → Add-ons → Add-on Store → `⋮` → Check for updates**, install **go2rtc NVR** under *Local add-ons*.
+All options, tuning and advice for a NAS are in the [documentation of the add-on](go2rtc_nvr/DOCS.md). What is new is in the [changelog](CHANGELOG.md).
 
-See [`go2rtc_nvr/DOCS.md`](go2rtc_nvr/DOCS.md) for all add-on options (`amd64`, `aarch64`, `armv7`).
+## Run standalone
 
----
-
-## Standalone Quick Start (Linux / Windows / macOS)
-
-No `ffmpeg` or CGo toolchain is required—only Go 1.25+ to build from source:
+It is a single binary for Linux, Windows and macOS. Building it takes only Go 1.24 or newer:
 
 ```bash
 git clone https://github.com/kubonm/go2rtc-nvr.git
 cd go2rtc-nvr
-CGO_ENABLED=0 go build -ldflags="-s -w" -o go2rtc-nvr .
-
-# Start and auto-discover cameras from go2rtc
-./go2rtc-nvr -go2rtc http://127.0.0.1:1984 -addr :8090 -discover
+CGO_ENABLED=0 go build -C go2rtc_nvr/src -ldflags="-s -w" -o ../../go2rtc-nvr .
+./go2rtc-nvr -go2rtc http://127.0.0.1:1984 -discover
 ```
 
-On Windows PowerShell:
+<details>
+<summary>Windows PowerShell</summary>
 
 ```powershell
 $env:CGO_ENABLED="0"
-go build -ldflags="-s -w" -o go2rtc-nvr.exe .
-.\go2rtc-nvr.exe -go2rtc http://127.0.0.1:1984 -addr :8090 -discover
+go build -C go2rtc_nvr/src -ldflags="-s -w" -o ../../go2rtc-nvr.exe .
+.\go2rtc-nvr.exe -go2rtc http://127.0.0.1:1984 -discover
 ```
 
-Open **http://localhost:8090** in your browser.
+</details>
 
-### CLI Flags
+Then open **http://localhost:8090**.
 
-| Flag | Default | Description |
+<details>
+<summary>Command line options</summary>
+
+| Option | Default | Description |
 | --- | --- | --- |
-| `-config` | `config.json` | Path to NVR configuration JSON |
-| `-name` | `go2rtc NVR` | Display name of this NVR instance |
-| `-addr` | `:8090` | HTTP listen address |
-| `-go2rtc` | — | Set/add a `go2rtc` server URL on startup |
-| `-data` | `nvr_data` | Base directory for recordings and thumbnails |
-| `-discover` | `false` | Discover streams from configured `go2rtc` servers on startup |
-| `-enable-active` | `false` | Automatically enable streams with active producers during initial discovery |
-| `-ha-options` | — | Path to Home Assistant Supervisor `/data/options.json` |
+| `-config` | `config.json` | Configuration file |
+| `-data` | `nvr_data` | Folder for recordings (together with `-ha-options` for this run only) |
+| `-addr` | `:8090` | Address to listen on |
+| `-name` | `go2rtc NVR` | Name shown in the header |
+| `-go2rtc` | — | Adds a go2rtc server |
+| `-discover` | `false` | Looks for cameras on the go2rtc servers at the start |
+| `-enable-active` | `false` | Enables cameras that are in use when they are first found |
+| `-ingress-only` | `false` | Accepts only requests from Home Assistant ingress and from this machine |
+| `-ha-options` | — | Options of the Home Assistant add-on (`/data/options.json`) |
 
-### Playback Shortcuts
+</details>
 
-| Key | Action |
+## Motion detection
+
+| Mode | How it works | Extra load |
+| --- | --- | --- |
+| `hybrid` *(default)* | A jump in the size of the compressed frames is confirmed by comparing two snapshots. Supports zones. | a snapshot when needed |
+| `bitrate` | Frame sizes only. The detector learns the usual size and noise of each camera. | none |
+| `jpeg` | Compares snapshots at regular intervals, for cameras with a strictly constant bitrate. Supports zones. | a snapshot every few seconds |
+| `continuous` | Records everything in segments. | none |
+| `off` | Manual recording only. | none |
+
+go2rtc starts `ffmpeg` for every snapshot of an H.264 or H.265 stream, and that is the most expensive part of the whole setup. `hybrid` therefore asks for as few as it can. Choose `bitrate` for the lowest possible load.
+
+If a camera records too much or too little, turn on **⋮ → Motion diagnostics** in the live view and see [Tuning motion detection](go2rtc_nvr/DOCS.md#tuning-motion-detection).
+
+## Shortcuts
+
+| Key | In Playback |
 | --- | --- |
-| `Space` | Play / Pause |
-| `J` / `L` | Seek `-10s` / `+10s` |
-| `F` | Toggle Fullscreen |
-| `M` | Toggle Mute |
-| `←` / `→` | Previous / Next clip |
-| Double-click video | Toggle Fullscreen (upgrades Live card from SD → HD) |
+| `Space` | Play or pause |
+| `J` / `L` | 10 seconds back / forward |
+| `←` / `→` | Previous / next clip |
+| `,` / `.` | One frame back / forward |
+| `1`–`9` / `0` | Choose a camera / all of them |
+| `I` / `O` | Start / end of the section to export |
+| `S` | Save the picture |
+| `F` / `M` | Fullscreen / sound |
+| `+` / `-` | Zoom the timeline |
 
----
+Double-click a camera to enlarge it. On a phone, double-tap the side of the picture to skip 10 seconds.
 
-## Credits & Acknowledgements
+## Security
 
-- Massive credit to **[AlexxIT/go2rtc](https://github.com/AlexxIT/go2rtc)** — the ultimate camera streaming swiss-army knife that powers all camera ingestion, RTSP/ONVIF/WebRTC/HomeKit connectivity, fMP4 muxing, and JPEG snapshots behind this NVR.
+Port `8090` has no login. The add-on therefore answers only to Home Assistant, where you are already signed in, unless you turn off `ingress_only`. **Never expose the port of a standalone installation to the internet**; anybody who can reach it can watch and delete the recordings.
 
-## Development Note
+## Development
 
-Whenever modifying Go or frontend files, sync the self-contained Home Assistant add-on build directory before committing:
+All code is in [`go2rtc_nvr/src`](go2rtc_nvr/src). The web UI consists of plain ES modules without a build step.
 
-```powershell
-.\sync-addon.ps1
+```bash
+go test -C go2rtc_nvr/src ./...
+docker build --target test go2rtc_nvr   # all checks including the race detector
 ```
 
-## License
+Home Assistant builds the add-on from this repository. To release a version, raise `version` in [`config.yaml`](go2rtc_nvr/config.yaml), describe it in both changelogs and push to `main`.
 
-Licensed under the [MIT License](LICENSE).
+## Credits
 
----
+Everything here stands on **[go2rtc](https://github.com/AlexxIT/go2rtc)** by AlexxIT, which connects to the cameras and serves their streams and snapshots.
 
-<p align="center">
-  made by <a href="https://kjubounmedia.com/">kjubounmedia</a> &amp; AI
-</p>
+Released under the [MIT license](LICENSE). Made by [kjubounmedia](https://kjubounmedia.com/) &amp; AI.

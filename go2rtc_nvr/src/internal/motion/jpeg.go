@@ -3,6 +3,7 @@ package motion
 import (
 	"bytes"
 	"image"
+	"image/color"
 	"image/jpeg"
 	"math"
 
@@ -14,27 +15,19 @@ const (
 	gridH = 36
 )
 
-// JPEGDetector performs pure-Go pixel-grid luma diffing on downsampled 64x36 frames.
+// JPEGDetector compares the brightness of consecutive snapshots on a 64x36 grid.
 type JPEGDetector struct {
 	threshold   int
 	areaPercent float64
 	zones       []config.Zone
 
-	prevGrid []uint8
+	prev []uint8
 }
 
 func NewJPEGDetector(threshold int, areaPercent float64, zones []config.Zone) *JPEGDetector {
-	if threshold <= 0 {
-		threshold = 25
-	}
-	if areaPercent <= 0 {
-		areaPercent = 1.5
-	}
-	return &JPEGDetector{
-		threshold:   threshold,
-		areaPercent: areaPercent,
-		zones:       zones,
-	}
+	d := &JPEGDetector{threshold: 20, areaPercent: 1}
+	d.UpdateParams(threshold, areaPercent, zones)
+	return d
 }
 
 func (d *JPEGDetector) UpdateParams(threshold int, areaPercent float64, zones []config.Zone) {
@@ -47,54 +40,72 @@ func (d *JPEGDetector) UpdateParams(threshold int, areaPercent float64, zones []
 	d.zones = zones
 }
 
-func (d *JPEGDetector) Reset() {
-	d.prevGrid = nil
-}
+func (d *JPEGDetector) Reset() { d.prev = nil }
 
-// Observe decodes raw JPEG bytes and compares the 64x36 luma grid to the previous frame.
-// Returns (triggered, changedPercent, err).
-func (d *JPEGDetector) Observe(jpegData []byte) (bool, float64, error) {
+// Observe returns whether the snapshot differs from the previous one and the
+// changed part of the watched area in percent.
+func (d *JPEGDetector) Observe(jpegData []byte) (moved bool, percent float64, err error) {
 	img, err := jpeg.Decode(bytes.NewReader(jpegData))
 	if err != nil {
 		return false, 0, err
 	}
-
-	grid := downsampleLuma(img)
-	if d.prevGrid == nil {
-		d.prevGrid = grid
+	grid, prev := lumaGrid(img), d.prev
+	d.prev = grid
+	if prev == nil {
 		return false, 0, nil
 	}
 
-	totalCells := 0
-	changedCells := 0
+	// Clouds and automatic exposure change the brightness of the whole picture.
+	shift := medianShift(grid, prev)
+	var changed [gridW * gridH]bool
+	for i := range changed {
+		diff := int(grid[i]) - int(prev[i]) - shift
+		changed[i] = max(diff, -diff) >= d.threshold
+	}
 
-	for gy := 0; gy < gridH; gy++ {
-		ny := (float64(gy) + 0.5) / float64(gridH)
-		for gx := 0; gx < gridW; gx++ {
-			nx := (float64(gx) + 0.5) / float64(gridW)
-			if !inZones(nx, ny, d.zones) {
+	watched, moving := 0, 0
+	for y := range gridH {
+		for x := range gridW {
+			if !inZones((float64(x)+0.5)/gridW, (float64(y)+0.5)/gridH, d.zones) {
 				continue
 			}
-			totalCells++
-			idx := gy*gridW + gx
-			diff := int(grid[idx]) - int(d.prevGrid[idx])
-			if diff < 0 {
-				diff = -diff
-			}
-			if diff >= d.threshold {
-				changedCells++
+			watched++
+			// Raindrops, insects and noise change single cells, objects several.
+			if changed[y*gridW+x] && hasNeighbour(&changed, x, y) {
+				moving++
 			}
 		}
 	}
-
-	d.prevGrid = grid
-	if totalCells == 0 {
+	if watched == 0 {
 		return false, 0, nil
 	}
+	percent = math.Round(float64(moving)/float64(watched)*1e4) / 100
+	return percent >= d.areaPercent, percent, nil
+}
 
-	pct := (float64(changedCells) / float64(totalCells)) * 100.0
-	pct = math.Round(pct*100) / 100
-	return pct >= d.areaPercent, pct, nil
+func medianShift(a, b []uint8) int {
+	var histogram [511]int
+	for i := range a {
+		histogram[int(a[i])-int(b[i])+255]++
+	}
+	seen := 0
+	for i, n := range histogram {
+		if seen += n; seen > len(a)/2 {
+			return i - 255
+		}
+	}
+	return 0
+}
+
+func hasNeighbour(changed *[gridW * gridH]bool, x, y int) bool {
+	for ny := max(y-1, 0); ny <= min(y+1, gridH-1); ny++ {
+		for nx := max(x-1, 0); nx <= min(x+1, gridW-1); nx++ {
+			if (nx != x || ny != y) && changed[ny*gridW+nx] {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func inZones(nx, ny float64, zones []config.Zone) bool {
@@ -109,52 +120,36 @@ func inZones(nx, ny float64, zones []config.Zone) bool {
 	return false
 }
 
-func downsampleLuma(img image.Image) []uint8 {
+// lumaGrid averages the brightness of each cell. Up to 8x8 evenly spread pixels
+// per cell are enough to suppress sensor noise.
+func lumaGrid(img image.Image) []uint8 {
+	luma := func(x, y int) int { return int(color.GrayModel.Convert(img.At(x, y)).(color.Gray).Y) }
+	switch m := img.(type) { // the types produced by image/jpeg
+	case *image.YCbCr:
+		luma = func(x, y int) int { return int(m.Y[m.YOffset(x, y)]) }
+	case *image.Gray:
+		luma = func(x, y int) int { return int(m.Pix[m.PixOffset(x, y)]) }
+	}
 	b := img.Bounds()
-	w := b.Dx()
-	h := b.Dy()
 	grid := make([]uint8, gridW*gridH)
-	if w <= 0 || h <= 0 {
+	if b.Empty() {
 		return grid
 	}
-
-	// Fast path for YCbCr (standard output of image/jpeg).
-	if ycbcr, ok := img.(*image.YCbCr); ok {
-		for gy := 0; gy < gridH; gy++ {
-			y0 := b.Min.Y + (gy*h)/gridH
-			y1 := b.Min.Y + ((gy+1)*h)/gridH
-			if y1 <= y0 {
-				y1 = y0 + 1
-			}
-			for gx := 0; gx < gridW; gx++ {
-				x0 := b.Min.X + (gx*w)/gridW
-				x1 := b.Min.X + ((gx+1)*w)/gridW
-				if x1 <= x0 {
-					x1 = x0 + 1
+	stepX, stepY := max(1, b.Dx()/gridW/8), max(1, b.Dy()/gridH/8)
+	for gy := range gridH {
+		y0 := b.Min.Y + gy*b.Dy()/gridH
+		y1 := max(b.Min.Y+(gy+1)*b.Dy()/gridH, y0+1)
+		for gx := range gridW {
+			x0 := b.Min.X + gx*b.Dx()/gridW
+			x1 := max(b.Min.X+(gx+1)*b.Dx()/gridW, x0+1)
+			sum, n := 0, 0
+			for y := y0; y < y1; y += stepY {
+				for x := x0; x < x1; x += stepX {
+					sum += luma(x, y)
+					n++
 				}
-				// Sample 2x2 points inside the cell for speed while smoothing noise.
-				sx0 := x0 + (x1-x0)/4
-				sx1 := x0 + ((x1-x0)*3)/4
-				sy0 := y0 + (y1-y0)/4
-				sy1 := y0 + ((y1-y0)*3)/4
-				sum := int(ycbcr.Y[ycbcr.YOffset(sx0, sy0)]) +
-					int(ycbcr.Y[ycbcr.YOffset(sx1, sy0)]) +
-					int(ycbcr.Y[ycbcr.YOffset(sx0, sy1)]) +
-					int(ycbcr.Y[ycbcr.YOffset(sx1, sy1)])
-				grid[gy*gridW+gx] = uint8(sum >> 2)
 			}
-		}
-		return grid
-	}
-
-	// Generic image fallback.
-	for gy := 0; gy < gridH; gy++ {
-		sy := b.Min.Y + ((gy*2+1)*h)/(gridH*2)
-		for gx := 0; gx < gridW; gx++ {
-			sx := b.Min.X + ((gx*2+1)*w)/(gridW*2)
-			r, g, bl, _ := img.At(sx, sy).RGBA()
-			luma := (19595*r + 38470*g + 7471*bl) >> 24
-			grid[gy*gridW+gx] = uint8(luma)
+			grid[gy*gridW+gx] = uint8(sum / n)
 		}
 	}
 	return grid

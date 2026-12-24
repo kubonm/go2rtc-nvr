@@ -1,0 +1,131 @@
+// Client-side index of recordings: loads whole days on demand and answers
+// "which clip covers this moment" without asking the server again.
+import { addDays, api, dayKey, dayStart, toClip } from './util.js';
+
+const byStart = (a, b) => a.start - b.start;
+
+/** Index of the last clip starting at or before ms, or -1. */
+function lastBefore(list, ms) {
+  let lo = 0, hi = list.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (list[mid].start <= ms) lo = mid + 1; else hi = mid;
+  }
+  return lo - 1;
+}
+
+export class ClipIndex extends EventTarget {
+  #days = new Map(); // day key -> promise of its request
+  #cams = new Map(); // camera id -> clips sorted by start
+  #ids = new Map();
+  generation = 0;
+  hidden = new Set(); // ids being deleted, while it can still be undone
+
+  /** Loads all days touching [from, to]. */
+  async ensure(from, to) {
+    to = Math.min(to, Date.now());
+    const waits = [];
+    let missing = null; // first day of a run that has to be fetched
+    for (let day = dayStart(from); ; day = addDays(day, 1)) {
+      const known = day > to || this.#days.has(dayKey(day));
+      if (!known) missing ??= day;
+      if (known && missing !== null) {
+        waits.push(this.#load(missing, day));
+        missing = null;
+      }
+      if (day > to) break;
+      if (this.#days.has(dayKey(day))) waits.push(this.#days.get(dayKey(day)));
+    }
+    await Promise.all(waits);
+  }
+
+  #load(from, to) {
+    const keys = [];
+    for (let day = from; day < to; day = addDays(day, 1)) keys.push(dayKey(day));
+    const generation = this.generation;
+    const query = new URLSearchParams({ from: new Date(from).toISOString(), to: new Date(to).toISOString(), limit: 0 });
+    const request = api.get('api/recordings?' + query).then(data => {
+      if (generation !== this.generation) return; // cleared meanwhile
+      for (const rec of data.recordings) this.#insert(toClip(rec));
+      this.#changed();
+    });
+    for (const key of keys) this.#days.set(key, request);
+    request.catch(() => keys.forEach(key => this.#days.delete(key))); // retry later
+    return request;
+  }
+
+  #insert(clip) {
+    if (this.#ids.has(clip.id) || this.hidden.has(clip.id)) return;
+    this.#ids.set(clip.id, clip);
+    if (!this.#cams.has(clip.camera_id)) this.#cams.set(clip.camera_id, []);
+    const list = this.#cams.get(clip.camera_id);
+    list.splice(lastBefore(list, clip.start) + 1, 0, clip);
+  }
+
+  #changed() { this.dispatchEvent(new Event('change')); }
+
+  add(clip) { this.#insert(clip); this.#changed(); }
+
+  /** Takes over a changed property, such as a lock. */
+  update(rec) {
+    const clip = this.#ids.get(rec.id);
+    if (!clip) return;
+    clip.locked = rec.locked;
+    this.#changed();
+  }
+
+  /** Hides clips at once and returns a function that brings them back. */
+  hide(ids) {
+    const taken = ids.map(id => this.#ids.get(id)).filter(Boolean);
+    ids.forEach(id => this.hidden.add(id));
+    this.remove(ids);
+    return () => {
+      ids.forEach(id => this.hidden.delete(id));
+      taken.forEach(clip => this.#insert(clip));
+      this.#changed();
+    };
+  }
+
+  get(id) { return this.#ids.get(id); }
+
+  remove(ids) {
+    for (const id of ids) {
+      const clip = this.#ids.get(id);
+      if (!clip) continue;
+      this.#ids.delete(id);
+      const list = this.#cams.get(clip.camera_id);
+      list.splice(list.indexOf(clip), 1);
+    }
+    this.#changed();
+  }
+
+  clear() {
+    this.generation++;
+    this.#days.clear(); this.#cams.clear(); this.#ids.clear();
+  }
+
+  of(cameraId) { return this.#cams.get(cameraId) || []; }
+
+  /** The clip covering ms. When a pre-buffer makes two overlap, the later wins. */
+  at(cameraId, ms) {
+    const list = this.of(cameraId);
+    for (let i = lastBefore(list, ms), n = 0; i >= 0 && n < 4; i--, n++) {
+      if (ms < list[i].end) return list[i];
+    }
+    return null;
+  }
+
+  next(cameraId, ms) { return this.of(cameraId)[lastBefore(this.of(cameraId), ms) + 1] || null; }
+
+  /** Clips of several cameras overlapping [from, to), oldest first. */
+  range(cameraIds, from, to) {
+    const out = [];
+    for (const id of cameraIds) {
+      for (const clip of this.of(id)) {
+        if (clip.start >= to) break;
+        if (clip.end > from) out.push(clip);
+      }
+    }
+    return out.sort(byStart);
+  }
+}

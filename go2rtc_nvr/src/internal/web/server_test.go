@@ -3,67 +3,295 @@ package web
 import (
 	"bytes"
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
-	"os"
-	"path/filepath"
+	"net/url"
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/gorilla/websocket"
+
 	"go2rtc-nvr/internal/config"
+	"go2rtc-nvr/internal/fmp4"
+	"go2rtc-nvr/internal/go2rtc"
 	"go2rtc-nvr/internal/nvr"
+	"go2rtc-nvr/internal/testmedia"
 )
 
-func TestHandleBulkDeleteRecordings(t *testing.T) {
-	dir := t.TempDir()
-	store, err := nvr.NewStore(dir)
+type rig struct {
+	t    *testing.T
+	url  string
+	cfg  *config.Config
+	fake *testmedia.Go2RTC
+}
+
+func newRig(t *testing.T) rig {
+	fake := testmedia.NewGo2RTC(t)
+	cfg := config.New()
+	_ = cfg.Update(func(d *config.Data) error {
+		d.DataDir = t.TempDir()
+		d.Servers[0].URL = fake.URL
+		d.Defaults.MotionMode = config.ModeOff
+		return nil
+	})
+	store, err := nvr.NewStore(cfg.Snapshot().DataDir)
 	if err != nil {
-		t.Fatalf("NewStore: %v", err)
-	}
-
-	for _, id := range []string{"c1", "c2", "c3"} {
-		relDir := filepath.Join("cam1", "2026-12-20")
-		absDir := filepath.Join(store.BaseDir(), relDir)
-		if err := os.MkdirAll(absDir, 0o755); err != nil {
-			t.Fatal(err)
-		}
-		relVideo := filepath.Join(relDir, id+".mp4")
-		if err := os.WriteFile(filepath.Join(store.BaseDir(), relVideo), []byte("mp4"), 0o644); err != nil {
-			t.Fatal(err)
-		}
-		store.Add(nvr.Recording{
-			ID:        id,
-			CameraID:  "cam1",
-			Trigger:   "motion",
-			StartTime: time.Now(),
-			SizeBytes: 3,
-			RelVideo:  relVideo,
-		})
-	}
-
-	cfg := config.DefaultConfig()
-	mgr := nvr.NewManager(cfg, store)
-	srv := NewServer(cfg, store, mgr)
-
-	body, _ := json.Marshal(map[string]any{"ids": []string{"c1", "c3", "missing"}})
-	req := httptest.NewRequest(http.MethodPost, "/api/recordings/bulk-delete", bytes.NewReader(body))
-	rec := httptest.NewRecorder()
-	srv.Handler().ServeHTTP(rec, req)
-
-	if rec.Code != http.StatusOK {
-		t.Fatalf("expected status 200, got %d: %s", rec.Code, rec.Body.String())
-	}
-	var resp struct {
-		Deleted int `json:"deleted"`
-	}
-	if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
 		t.Fatal(err)
 	}
-	if resp.Deleted != 2 {
-		t.Fatalf("expected deleted=2, got %d", resp.Deleted)
+	client := go2rtc.NewClient()
+	mgr := nvr.NewManager(cfg, store, client)
+	mgr.Start()
+	srv := httptest.NewServer(NewServer(cfg, store, mgr, client, "test").Handler())
+	t.Cleanup(func() { mgr.Stop(); srv.CloseClientConnections(); srv.Close() })
+	return rig{t, srv.URL, cfg, fake}
+}
+
+// call sends a JSON request and decodes the reply.
+func (r rig) call(method, path string, body any, want int) map[string]any {
+	r.t.Helper()
+	raw, _ := json.Marshal(body)
+	req, _ := http.NewRequest(method, r.url+path, bytes.NewReader(raw))
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		r.t.Fatal(err)
 	}
-	rem := store.List(nvr.RecordingFilter{})
-	if len(rem) != 1 || rem[0].ID != "c2" {
-		t.Fatalf("expected only c2 remaining, got %+v", rem)
+	defer resp.Body.Close()
+	var out map[string]any
+	_ = json.NewDecoder(resp.Body).Decode(&out)
+	if resp.StatusCode != want {
+		r.t.Fatalf("%s %s = %d %v, want %d", method, path, resp.StatusCode, out, want)
+	}
+	return out
+}
+
+func waitFor(t *testing.T, what string, cond func() bool) {
+	t.Helper()
+	for range 500 {
+		if cond() {
+			return
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	t.Fatalf("timed out waiting for %s", what)
+}
+
+func TestDiscoverRecordAndDelete(t *testing.T) {
+	t.Parallel()
+	r := newRig(t)
+	if out := r.call("POST", "/api/go2rtc/discover", nil, 200); out["added"] != 1.0 {
+		t.Fatalf("discover = %v", out)
+	}
+	r.call("POST", "/api/cameras/yard_hd/enable", map[string]any{"enabled": true}, 200)
+	waitFor(t, "manual recording", func() bool {
+		resp, err := http.Post(r.url+"/api/cameras/yard_hd/record", "application/json", strings.NewReader(`{"recording":true}`))
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+		return resp.StatusCode == 200
+	})
+	time.Sleep(200 * time.Millisecond)
+	r.call("POST", "/api/cameras/yard_hd/record", map[string]any{"recording": false}, 200)
+
+	var clips []any
+	waitFor(t, "the clip", func() bool {
+		clips = r.call("GET", "/api/recordings?camera=yard_hd&camera=x", nil, 200)["recordings"].([]any)
+		return len(clips) == 1
+	})
+	id := clips[0].(map[string]any)["id"].(string)
+
+	req, _ := http.NewRequest("GET", r.url+"/api/recordings/"+id+"/video.mp4", nil)
+	req.Header.Set("Range", "bytes=4-7")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	var got bytes.Buffer
+	_, _ = got.ReadFrom(resp.Body)
+	if resp.StatusCode != http.StatusPartialContent || got.String() != "ftyp" {
+		t.Errorf("range request = %d %q", resp.StatusCode, got.String())
+	}
+
+	// The export of a wide range contains the whole clip.
+	start, _ := time.Parse(time.RFC3339, clips[0].(map[string]any)["start_time"].(string))
+	query := "?camera=yard_hd&from=" + url.QueryEscape(start.Add(-time.Minute).Format(time.RFC3339)) +
+		"&to=" + url.QueryEscape(start.Add(time.Minute).Format(time.RFC3339))
+	file := r.call("GET", "/api/export"+query, nil, 200)["files"].([]any)[0].(map[string]any)
+	resp, err = http.Get(r.url + "/api/export/video.mp4" + query)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	exported, _ := io.ReadAll(resp.Body)
+	duration, err := fmp4.IndexedDuration(bytes.NewReader(exported))
+	if err != nil || float64(len(exported)) != file["size_bytes"] || duration < 0.1 {
+		t.Errorf("export: %d bytes, %v s, %v; announced %v", len(exported), duration, err, file)
+	}
+	r.call("GET", "/api/export"+strings.Replace(query, "yard_hd", "nobody", 1), nil, 404)
+	r.call("GET", "/api/export?camera=yard_hd", nil, 400)
+
+	r.call("PUT", "/api/recordings/"+id, map[string]any{"locked": true}, 200)
+	r.call("DELETE", "/api/recordings/"+id, nil, 409)
+	r.call("PUT", "/api/recordings/"+id, map[string]any{"locked": false}, 200)
+
+	if out := r.call("POST", "/api/recordings/bulk-delete", map[string]any{"ids": []string{id, "missing"}}, 200); out["deleted"] != 1.0 {
+		t.Errorf("bulk delete = %v", out)
+	}
+	r.call("DELETE", "/api/recordings/"+id, nil, 404)
+}
+
+func TestChunkRange(t *testing.T) {
+	t.Parallel()
+	for in, want := range map[string]string{
+		"bytes=0-":       "bytes=0-1048575",
+		"bytes=1048576-": "bytes=1048576-2097151",
+		"bytes=0-1":      "bytes=0-1",
+		"bytes=-500":     "bytes=-500",
+		"bytes=0-,5-":    "bytes=0-,5-",
+		"junk":           "junk",
+	} {
+		if got := chunkRange(in); got != want {
+			t.Errorf("chunkRange(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+func TestPartialUpdates(t *testing.T) {
+	t.Parallel()
+	r := newRig(t)
+	r.call("POST", "/api/cameras", map[string]any{"stream": "a", "bitrate_min_bytes": 1500}, 201)
+	r.call("PUT", "/api/cameras/a", map[string]any{"name": "Front"}, 200)
+	r.call("PUT", "/api/config", map[string]any{"defaults": map[string]any{"retention_days": 3}}, 200)
+	d := r.cfg.Snapshot()
+	if c := d.Cameras[0]; c.Name != "Front" || c.BitrateMinBytes != 1500 {
+		t.Errorf("camera = %+v", c)
+	}
+	if d.Defaults.RetentionDays != 3 || d.Defaults.MaxClipSeconds != 300 {
+		t.Errorf("defaults = %+v", d.Defaults)
+	}
+	r.call("PUT", "/api/config", map[string]any{"defaults": map[string]any{"motion_mode": "nope"}}, 400)
+	r.call("PUT", "/api/cameras/missing", map[string]any{}, 404)
+	r.call("POST", "/api/cameras", map[string]any{"stream": "a"}, 409)
+	r.call("POST", "/api/servers", map[string]any{"url": "ftp://x"}, 400)
+}
+
+func TestSecretsStayInBackend(t *testing.T) {
+	t.Parallel()
+	r := newRig(t)
+	created := r.call("POST", "/api/servers", map[string]any{"name": "n", "url": "http://joe:hunter2@127.0.0.1:1"}, 201)
+	streams := r.call("GET", "/api/servers/default/streams", nil, 200)
+	cfg := r.call("GET", "/api/config", nil, 200)
+	raw, _ := json.Marshal([]any{created, streams, cfg})
+	for _, secret := range []string{"hunter2", "user:secret"} {
+		if strings.Contains(string(raw), secret) {
+			t.Errorf("response leaks %q", secret)
+		}
+	}
+}
+
+func TestCrossSiteRequestsAreRejected(t *testing.T) {
+	t.Parallel()
+	r := newRig(t)
+	for name, tc := range map[string]struct {
+		header map[string]string
+		want   int
+	}{
+		"other origin":     {map[string]string{"Origin": "http://evil.example"}, 403},
+		"fetch metadata":   {map[string]string{"Sec-Fetch-Site": "cross-site"}, 403},
+		"same origin":      {map[string]string{"Origin": r.url}, 200},
+		"no browser":       {nil, 200},
+		"ingress":          {map[string]string{"Origin": "http://ha.local:8123", "X-Ingress-Path": "/api/x"}, 200},
+		"ingress 2026.12+": {map[string]string{"Origin": "http://ha.local:8123", "X-Forwarded-Prefix": "/api/x"}, 200},
+	} {
+		req, _ := http.NewRequest("POST", r.url+"/api/storage/rotate", nil)
+		for k, v := range tc.header {
+			req.Header.Set(k, v)
+		}
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+		if resp.StatusCode != tc.want {
+			t.Errorf("%s: %d, want %d", name, resp.StatusCode, tc.want)
+		}
+	}
+}
+
+func TestLiveStreamAndRelease(t *testing.T) {
+	t.Parallel()
+	r := newRig(t)
+	r.call("POST", "/api/cameras", map[string]any{"stream": "yard_hd", "detect_stream": "yard_sd"}, 201)
+	conn, _, err := websocket.DefaultDialer.Dial("ws"+strings.TrimPrefix(r.url, "http")+"/api/cameras/yard_hd/ws?quality=sd", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var msg struct{ Type, Value string }
+	if err := conn.ReadJSON(&msg); err != nil || msg.Type != "mime" || !strings.Contains(msg.Value, "avc1") {
+		t.Fatalf("first message = %+v, %v", msg, err)
+	}
+	for i, want := range []string{"ftyp", "moof"} {
+		if _, pkt, err := conn.ReadMessage(); err != nil || string(pkt[4:8]) != want {
+			t.Fatalf("packet %d is not %s (%v)", i, want, err)
+		}
+	}
+	conn.Close()
+	waitFor(t, "the camera stream to be released", func() bool { return r.fake.Viewers.Load() == 0 })
+}
+
+func TestStaticFilesAreRevalidated(t *testing.T) {
+	t.Parallel()
+	r := newRig(t)
+	resp, err := http.Get(r.url + "/")
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	req, _ := http.NewRequest("GET", r.url+"/", nil)
+	req.Header.Set("If-None-Match", resp.Header.Get("ETag"))
+	if resp, err = http.DefaultClient.Do(req); err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusNotModified {
+		t.Errorf("status = %d", resp.StatusCode)
+	}
+	if resp, err = http.Get(r.url + "/missing.js"); err == nil && resp.StatusCode != 404 {
+		t.Errorf("missing file = %d", resp.StatusCode)
+	}
+}
+
+func TestCameraOrder(t *testing.T) {
+	t.Parallel()
+	r := newRig(t)
+	for _, id := range []string{"a", "b", "c"} {
+		r.call("POST", "/api/cameras", map[string]any{"name": id, "stream": "s_" + id}, 201)
+	}
+	order := func(out map[string]any) (ids []string) {
+		for _, c := range out["cameras"].([]any) {
+			ids = append(ids, c.(map[string]any)["name"].(string))
+		}
+		return ids
+	}
+	all := r.call("GET", "/api/cameras", nil, 200)
+	byName := map[string]string{}
+	for _, c := range all["cameras"].([]any) {
+		byName[c.(map[string]any)["name"].(string)] = c.(map[string]any)["id"].(string)
+	}
+	if got := strings.Join(order(all), ""); got != "abc" {
+		t.Errorf("default order = %s", got)
+	}
+	// A camera that was not placed follows the others.
+	out := r.call("POST", "/api/cameras/order", map[string]any{"ids": []string{byName["c"], byName["a"]}}, 200)
+	if got := strings.Join(order(out), ""); got != "cab" {
+		t.Errorf("order = %s", got)
+	}
+	// Editing a camera must not move it.
+	r.call("PUT", "/api/cameras/"+byName["c"], map[string]any{"motion_mode": "off"}, 200)
+	if got := strings.Join(order(r.call("GET", "/api/cameras", nil, 200)), ""); got != "cab" {
+		t.Errorf("order after an edit = %s", got)
 	}
 }

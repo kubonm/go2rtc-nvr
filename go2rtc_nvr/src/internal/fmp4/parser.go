@@ -5,23 +5,24 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"slices"
 	"time"
 )
 
 const maxBoxSize = 32 * 1024 * 1024
 
-var (
-	ErrInvalidBox = errors.New("invalid mp4 box")
-)
+var ErrInvalidBox = errors.New("invalid mp4 box")
 
 type TrackInfo struct {
 	ID          uint32
 	HandlerType string // "vide", "soun", etc.
 	Timescale   uint32
+
+	defaults sampleDefaults // from trex
 }
 
 type InitSegment struct {
-	Raw          []byte // ftyp + moov (with mehd injected into mvex if missing)
+	Raw          []byte // ftyp + moov
 	Ftyp         []byte
 	Moov         []byte
 	VideoTrackID uint32
@@ -30,6 +31,8 @@ type InitSegment struct {
 	MvhdScale    uint32
 }
 
+// Fragment is one moof+mdat pair. Its byte slices are shared between the ring
+// buffer, recorders and live viewers and must not be modified.
 type Fragment struct {
 	TrackID    uint32
 	IsVideo    bool
@@ -39,6 +42,9 @@ type Fragment struct {
 	Moof       []byte
 	Mdat       []byte
 }
+
+// IsVideoKeyframe reports whether decoding can start at this fragment.
+func (f *Fragment) IsVideoKeyframe() bool { return f.IsVideo && f.IsKeyframe }
 
 // ReadBox reads one complete top-level MP4 box (including its header) from r.
 func ReadBox(r io.Reader) (name string, raw []byte, err error) {
@@ -97,19 +103,15 @@ func ReadInitSegment(r io.Reader) (*InitSegment, error) {
 	return nil, fmt.Errorf("%w: missing ftyp or moov", ErrInvalidBox)
 }
 
-// ParseInitSegment parses ftyp+moov and ensures mvex contains an mehd box
-// so finalized recordings carry an accurate total duration.
+// ParseInitSegment extracts track information from ftyp+moov.
 func ParseInitSegment(ftyp, moov []byte) (*InitSegment, error) {
-	moovWithMehd := ensureMehdInMoov(moov)
 	init := &InitSegment{
-		Ftyp:   append([]byte(nil), ftyp...),
-		Moov:   moovWithMehd,
+		Raw:    slices.Concat(ftyp, moov),
 		Tracks: make(map[uint32]TrackInfo),
 	}
-	init.Raw = make([]byte, len(init.Ftyp)+len(init.Moov))
-	copy(init.Raw, init.Ftyp)
-	copy(init.Raw[len(init.Ftyp):], init.Moov)
+	init.Ftyp, init.Moov = init.Raw[:len(ftyp)], init.Raw[len(ftyp):]
 
+	defaults := make(map[uint32]sampleDefaults)
 	if err := walkBoxes(init.Moov[8:], func(name string, box []byte) error {
 		switch name {
 		case "mvhd":
@@ -131,10 +133,25 @@ func ParseInitSegment(ftyp, moov []byte) (*InitSegment, error) {
 					init.AudioTrackID = t.ID
 				}
 			}
+		case "mvex":
+			return walkBoxes(box[8:], func(name string, box []byte) error {
+				if name == "trex" && len(box) >= 32 {
+					defaults[binary.BigEndian.Uint32(box[12:])] = sampleDefaults{
+						duration: binary.BigEndian.Uint32(box[20:]),
+						size:     binary.BigEndian.Uint32(box[24:]),
+						flags:    binary.BigEndian.Uint32(box[28:]),
+					}
+				}
+				return nil
+			})
 		}
 		return nil
 	}); err != nil {
 		return nil, err
+	}
+	for id, t := range init.Tracks {
+		t.defaults = defaults[id]
+		init.Tracks[id] = t
 	}
 
 	if init.MvhdScale == 0 {
@@ -196,79 +213,22 @@ func ParseFragment(moof, mdat []byte, init *InitSegment, now time.Time) (*Fragme
 		Mdat:     mdat,
 	}
 
-	var hasSampleFlags bool
-	var sampleFlags uint32
-
+	var first *sample
 	err := walkBoxes(moof[8:], func(name string, box []byte) error {
 		if name != "traf" {
 			return nil
 		}
-		return walkBoxes(box[8:], func(tname string, tbox []byte) error {
-			switch tname {
-			case "tfhd":
-				if len(tbox) < 16 {
-					return ErrInvalidBox
-				}
-				flags := binary.BigEndian.Uint32(tbox[8:12]) & 0x00FFFFFF
-				frag.TrackID = binary.BigEndian.Uint32(tbox[12:16])
-				off := 16
-				if flags&0x01 != 0 {
-					off += 8 // base-data-offset
-				}
-				if flags&0x02 != 0 {
-					off += 4 // sample-description-index
-				}
-				if flags&0x08 != 0 {
-					off += 4 // default-sample-duration
-				}
-				if flags&0x10 != 0 {
-					off += 4 // default-sample-size
-				}
-				if flags&0x20 != 0 && off+4 <= len(tbox) {
-					sampleFlags = binary.BigEndian.Uint32(tbox[off : off+4])
-					hasSampleFlags = true
-				}
-			case "tfdt":
-				if len(tbox) < 16 {
-					return ErrInvalidBox
-				}
-				ver := tbox[8]
-				if ver == 0 {
-					frag.DecodeTime = uint64(binary.BigEndian.Uint32(tbox[12:16]))
-				} else if ver == 1 && len(tbox) >= 20 {
-					frag.DecodeTime = binary.BigEndian.Uint64(tbox[12:20])
-				}
-			case "trun":
-				if len(tbox) < 16 {
-					return ErrInvalidBox
-				}
-				flags := binary.BigEndian.Uint32(tbox[8:12]) & 0x00FFFFFF
-				cnt := binary.BigEndian.Uint32(tbox[12:16])
-				off := 16
-				if flags&0x01 != 0 {
-					off += 4 // data-offset
-				}
-				if flags&0x04 != 0 && off+4 <= len(tbox) {
-					sampleFlags = binary.BigEndian.Uint32(tbox[off : off+4])
-					hasSampleFlags = true
-				} else if cnt > 0 && flags&0x400 != 0 {
-					if flags&0x04 != 0 {
-						off += 4
-					}
-					if flags&0x100 != 0 {
-						off += 4
-					}
-					if flags&0x200 != 0 {
-						off += 4
-					}
-					if off+4 <= len(tbox) {
-						sampleFlags = binary.BigEndian.Uint32(tbox[off : off+4])
-						hasSampleFlags = true
-					}
-				}
-			}
-			return nil
-		})
+		tf, err := parseTraf(box, init)
+		if err != nil {
+			return err
+		}
+		frag.TrackID, frag.DecodeTime = tf.trackID, tf.decodeTime
+		if len(tf.samples) > 0 {
+			first = &tf.samples[0]
+		} else {
+			first = nil
+		}
+		return nil
 	})
 	if err != nil {
 		return nil, err
@@ -285,9 +245,8 @@ func ParseFragment(moof, mdat []byte, init *InitSegment, now time.Time) (*Fragme
 	}
 
 	if frag.IsVideo {
-		if hasSampleFlags {
-			// Bit 16 (0x00010000) is sample_is_non_sync_sample.
-			frag.IsKeyframe = (sampleFlags & 0x00010000) == 0
+		if first != nil && first.hasFlags {
+			frag.IsKeyframe = first.keyframe()
 		} else {
 			frag.IsKeyframe = isH264KeyframeMdat(mdat[8:])
 		}
@@ -312,6 +271,8 @@ func isH264KeyframeMdat(payload []byte) bool {
 	return false
 }
 
+// walkBoxes calls fn for every box in data. The box slices alias data, so fn may
+// patch them in place.
 func walkBoxes(data []byte, fn func(name string, box []byte) error) error {
 	pos := 0
 	for pos+8 <= len(data) {

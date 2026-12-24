@@ -2,16 +2,34 @@ package nvr
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io/fs"
+	"log"
 	"os"
+	"path"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
+
+	"go2rtc-nvr/internal/config"
 )
 
+const (
+	dateLayout = "2006-01-02"
+
+	extVideo = ".mp4"
+	extTemp  = ".mp4.tmp"
+	extMeta  = ".json"
+	extThumb = ".jpg"
+)
+
+// Recording is one finished clip. Its files share the stem
+// <camera>/<date>/<time>_<trigger> below the recordings directory.
 type Recording struct {
 	ID          string    `json:"id"`
 	CameraID    string    `json:"camera_id"`
@@ -23,213 +41,285 @@ type Recording struct {
 	SizeBytes   int64     `json:"size_bytes"`
 	MotionScore float64   `json:"motion_score"`
 	HasThumb    bool      `json:"has_thumb"`
-	RelVideo    string    `json:"-"`
-	RelThumb    string    `json:"-"`
-	RelMeta     string    `json:"-"`
+	Locked      bool      `json:"locked,omitempty"` // kept until it is unlocked
+
+	Stem string `json:"-"` // slash separated, without extension
+}
+
+func (r *Recording) end() time.Time {
+	return r.StartTime.Add(time.Duration(r.DurationSec * float64(time.Second)))
 }
 
 type StorageStats struct {
 	TotalRecordings int   `json:"total_recordings"`
 	TotalBytes      int64 `json:"total_bytes"`
+	LockedBytes     int64 `json:"locked_bytes"` // not limited by the quota
 }
 
-type StorageLocation struct {
-	Label      string `json:"label"`
-	Path       string `json:"path"`
-	FreeBytes  uint64 `json:"free_bytes"`
-	TotalBytes uint64 `json:"total_bytes"`
-}
-
+// RecordingFilter selects recordings; zero fields match everything.
 type RecordingFilter struct {
-	CameraID string
-	Date     string // YYYY-MM-DD in local time
-	Trigger  string
-	Limit    int
+	CameraIDs []string
+	Date      string // YYYY-MM-DD in local time, by clip start
+	From, To  time.Time
+	Trigger   string
+	Locked    bool // only locked clips
+	Limit     int
 }
 
+var (
+	// ErrLocked is returned for clips that are protected from deleting.
+	ErrLocked = errors.New("the recording is locked")
+	// ErrDiskFull is returned instead of starting a clip that would fill the disk.
+	ErrDiskFull = errors.New("the disk is full, recording is paused")
+)
+
+// Store indexes the recordings directory in memory.
 type Store struct {
-	mu      sync.RWMutex
-	baseDir string // <data_dir>/recordings
-	items   []Recording
-	byID    map[string]int
+	mu    sync.RWMutex
+	base  string       // <data_dir>/recordings
+	items []*Recording // newest first
+	byID  map[string]*Recording
+	bytes int64
+
+	interrupted []string   // stems of clips cut off by a crash, found on start
+	indexing    sync.Mutex // serializes adding seek indexes to old clips
+	full        atomic.Bool
 }
 
 func NewStore(dataDir string) (*Store, error) {
-	baseDir := filepath.Join(dataDir, "recordings")
-	if err := os.MkdirAll(baseDir, 0o755); err != nil {
+	s := &Store{}
+	interrupted, err := s.open(dataDir)
+	if err != nil {
 		return nil, err
 	}
-	s := &Store{
-		baseDir: baseDir,
-		byID:    make(map[string]int),
-	}
-	if err := s.Reload(); err != nil {
-		return nil, err
-	}
+	s.interrupted = interrupted
 	return s, nil
 }
+
+// SetDataDir switches to another directory. Clips still being written finish in
+// the old one.
+func (s *Store) SetDataDir(dataDir string) error {
+	_, err := s.open(dataDir)
+	return err
+}
+
+func (s *Store) open(dataDir string) (interrupted []string, err error) {
+	base := filepath.Join(dataDir, "recordings")
+	if err := os.MkdirAll(base, 0o755); err != nil {
+		return nil, err
+	}
+	items, interrupted, err := scan(base)
+	if err != nil {
+		return nil, err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.base, s.items = base, items
+	s.byID = make(map[string]*Recording, len(items))
+	s.bytes = 0
+	for _, r := range items {
+		s.byID[r.ID] = r
+		s.bytes += r.SizeBytes
+	}
+	return interrupted, nil
+}
+
+// scan reads the metadata of all clips. It relies on directory listings instead
+// of one stat per file, which matters on network shares.
+func scan(base string) (items []*Recording, interrupted []string, err error) {
+	var walk func(rel string) error
+	walk = func(rel string) error {
+		entries, err := os.ReadDir(filepath.Join(base, filepath.FromSlash(rel)))
+		if err != nil {
+			if rel == "" {
+				return err
+			}
+			log.Printf("[store] skipping %s: %v", rel, err)
+			return nil
+		}
+		files := make(map[string]fs.DirEntry, len(entries))
+		for _, e := range entries {
+			if e.IsDir() {
+				_ = walk(path.Join(rel, e.Name()))
+			} else {
+				files[e.Name()] = e
+			}
+		}
+		for name, e := range files {
+			if stem, ok := strings.CutSuffix(name, extTemp); ok {
+				interrupted = append(interrupted, path.Join(rel, stem))
+				continue
+			}
+			stem, ok := strings.CutSuffix(name, extVideo)
+			if !ok {
+				continue
+			}
+			full := path.Join(rel, stem)
+			if files[stem+extMeta] == nil {
+				interrupted = append(interrupted, full)
+				continue
+			}
+			rec, err := readMeta(base, full)
+			if err != nil {
+				log.Printf("[store] skipping %s: %v", full, err)
+				continue
+			}
+			if info, err := e.Info(); err == nil {
+				rec.SizeBytes = info.Size()
+			}
+			rec.HasThumb = files[stem+extThumb] != nil
+			items = append(items, rec)
+		}
+		return nil
+	}
+	if err := walk(""); err != nil {
+		return nil, nil, err
+	}
+	sort.Slice(items, func(i, j int) bool { return items[i].StartTime.After(items[j].StartTime) })
+	return items, interrupted, nil
+}
+
+func readMeta(base, stem string) (*Recording, error) {
+	raw, err := os.ReadFile(stemPath(base, stem, extMeta))
+	if err != nil {
+		return nil, err
+	}
+	rec := &Recording{}
+	if err := json.Unmarshal(raw, rec); err != nil {
+		return nil, err
+	}
+	rec.Stem, rec.ID = stem, encodeID(stem)
+	return rec, nil
+}
+
+func writeMeta(base string, rec *Recording) error {
+	raw, err := json.MarshalIndent(rec, "", "  ")
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(stemPath(base, rec.Stem, extMeta), raw, 0o644)
+}
+
+func stemPath(base, stem, ext string) string {
+	return filepath.Join(base, filepath.FromSlash(stem)+ext)
+}
+
+func encodeID(stem string) string { return strings.ReplaceAll(stem, "/", "__") }
 
 func (s *Store) BaseDir() string {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	return s.baseDir
+	return s.base
 }
 
-func (s *Store) SetDataDir(dataDir string) error {
-	baseDir := filepath.Join(dataDir, "recordings")
-	if err := os.MkdirAll(baseDir, 0o755); err != nil {
-		return err
-	}
-	s.mu.Lock()
-	s.baseDir = baseDir
-	s.mu.Unlock()
-	return s.Reload()
-}
+// Add indexes a finished clip.
+func (s *Store) Add(rec Recording) { s.addFrom(s.BaseDir(), rec) }
 
-func (s *Store) Reload() error {
-	s.mu.RLock()
-	baseDir := s.baseDir
-	s.mu.RUnlock()
-
-	var loaded []Recording
-	err := filepath.WalkDir(baseDir, func(path string, d fs.DirEntry, walkErr error) error {
-		if walkErr != nil {
-			return nil
-		}
-		if d.IsDir() || !strings.HasSuffix(d.Name(), ".json") {
-			return nil
-		}
-		data, err := os.ReadFile(path)
-		if err != nil {
-			return nil
-		}
-		var rec Recording
-		if err := json.Unmarshal(data, &rec); err != nil {
-			return nil
-		}
-		relMeta, err := filepath.Rel(baseDir, path)
-		if err != nil {
-			return nil
-		}
-		stem := strings.TrimSuffix(relMeta, ".json")
-		videoPath := filepath.Join(baseDir, stem+".mp4")
-		info, err := os.Stat(videoPath)
-		if err != nil {
-			return nil
-		}
-		rec.RelMeta = relMeta
-		rec.RelVideo = stem + ".mp4"
-		rec.SizeBytes = info.Size()
-		if _, err := os.Stat(filepath.Join(baseDir, stem+".jpg")); err == nil {
-			rec.HasThumb = true
-			rec.RelThumb = stem + ".jpg"
-		}
-		if rec.ID == "" {
-			rec.ID = encodeID(stem)
-		}
-		loaded = append(loaded, rec)
-		return nil
-	})
-	if err != nil {
-		return err
-	}
-
-	sort.Slice(loaded, func(i, j int) bool {
-		return loaded[i].StartTime.After(loaded[j].StartTime)
-	})
-
-	s.mu.Lock()
-	s.items = loaded
-	s.rebuildIndexLocked()
-	s.mu.Unlock()
-	return nil
-}
-
-func (s *Store) rebuildIndexLocked() {
-	s.byID = make(map[string]int, len(s.items))
-	for i, r := range s.items {
-		s.byID[r.ID] = i
-	}
-}
-
-func encodeID(relStem string) string {
-	slash := filepath.ToSlash(relStem)
-	return strings.ReplaceAll(slash, "/", "__")
-}
-
-func (s *Store) Add(rec Recording) {
+// addFrom ignores clips written to a directory that is no longer in use.
+func (s *Store) addFrom(base string, rec Recording) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if idx, ok := s.byID[rec.ID]; ok {
-		s.items[idx] = rec
+	if base != s.base {
 		return
 	}
-	s.items = append([]Recording{rec}, s.items...)
-	sort.Slice(s.items, func(i, j int) bool {
-		return s.items[i].StartTime.After(s.items[j].StartTime)
-	})
-	s.rebuildIndexLocked()
+	if rec.ID == "" {
+		rec.ID = encodeID(rec.Stem)
+	}
+	if old, ok := s.byID[rec.ID]; ok {
+		s.bytes += rec.SizeBytes - old.SizeBytes
+		*old = rec
+		return
+	}
+	at := sort.Search(len(s.items), func(i int) bool { return !s.items[i].StartTime.After(rec.StartTime) })
+	s.items = slices.Insert(s.items, at, &rec)
+	s.byID[rec.ID] = &rec
+	s.bytes += rec.SizeBytes
 }
 
-func (s *Store) MarkThumb(id, relThumb string) {
+// SetLocked protects a clip from being deleted, or releases it again.
+func (s *Store) SetLocked(id string, locked bool) (Recording, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	idx, ok := s.byID[id]
+	rec, ok := s.byID[id]
 	if !ok {
+		return Recording{}, fmt.Errorf("recording %q: %w", id, config.ErrNotFound)
+	}
+	changed := *rec
+	changed.Locked = locked
+	if err := writeMeta(s.base, &changed); err != nil {
+		return *rec, err
+	}
+	*rec = changed
+	return changed, nil
+}
+
+func (s *Store) setSize(id string, size int64) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if rec, ok := s.byID[id]; ok {
+		s.bytes += size - rec.SizeBytes
+		rec.SizeBytes = size
+	}
+}
+
+// AttachThumb stores a thumbnail that arrived after the clip was finished.
+func (s *Store) AttachThumb(id string, jpeg []byte) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	rec, ok := s.byID[id]
+	if !ok || rec.HasThumb {
 		return
 	}
-	s.items[idx].HasThumb = true
-	s.items[idx].RelThumb = relThumb
-	rec := s.items[idx]
-	if rec.RelMeta != "" {
-		if data, err := json.MarshalIndent(rec, "", "  "); err == nil {
-			_ = os.WriteFile(filepath.Join(s.baseDir, rec.RelMeta), data, 0o644)
-		}
+	if err := os.WriteFile(stemPath(s.base, rec.Stem, extThumb), jpeg, 0o644); err != nil {
+		return
 	}
+	rec.HasThumb = true
+	_ = writeMeta(s.base, rec)
 }
 
-func (s *Store) Get(id string) (Recording, bool) {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-	idx, ok := s.byID[id]
-	if !ok {
-		return Recording{}, false
-	}
-	return s.items[idx], true
-}
-
+// VideoPath returns the file of a clip.
 func (s *Store) VideoPath(id string) (string, Recording, bool) {
-	rec, ok := s.Get(id)
-	if !ok || rec.RelVideo == "" {
-		return "", Recording{}, false
-	}
-	return filepath.Join(s.baseDir, rec.RelVideo), rec, true
+	return s.file(id, extVideo)
 }
 
 func (s *Store) ThumbPath(id string) (string, bool) {
-	rec, ok := s.Get(id)
-	if !ok || !rec.HasThumb || rec.RelThumb == "" {
-		return "", false
-	}
-	return filepath.Join(s.baseDir, rec.RelThumb), true
+	p, rec, ok := s.file(id, extThumb)
+	return p, ok && rec.HasThumb
 }
 
-func (s *Store) List(f RecordingFilter) []Recording {
+func (s *Store) file(id, ext string) (string, Recording, bool) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
+	rec, ok := s.byID[id]
+	if !ok {
+		return "", Recording{}, false
+	}
+	return stemPath(s.base, rec.Stem, ext), *rec, true
+}
 
-	out := make([]Recording, 0, min(len(s.items), 200))
+// List returns matching clips, newest first.
+func (s *Store) List(f RecordingFilter) []Recording {
+	if day, err := time.ParseInLocation(dateLayout, f.Date, time.Local); err == nil {
+		next := day.AddDate(0, 0, 1)
+		return s.list(f, func(r *Recording) bool { return !r.StartTime.Before(day) && r.StartTime.Before(next) })
+	}
+	return s.list(f, func(*Recording) bool { return true })
+}
+
+func (s *Store) list(f RecordingFilter, match func(*Recording) bool) []Recording {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	out := []Recording{}
 	for _, r := range s.items {
-		if f.CameraID != "" && r.CameraID != f.CameraID {
+		if !match(r) ||
+			(len(f.CameraIDs) > 0 && !slices.Contains(f.CameraIDs, r.CameraID)) ||
+			(f.Trigger != "" && r.Trigger != f.Trigger) ||
+			(f.Locked && !r.Locked) ||
+			(!f.To.IsZero() && !r.StartTime.Before(f.To)) ||
+			(!f.From.IsZero() && !r.end().After(f.From)) {
 			continue
 		}
-		if f.Trigger != "" && r.Trigger != f.Trigger {
-			continue
-		}
-		if f.Date != "" && r.StartTime.Local().Format("2006-01-02") != f.Date {
-			continue
-		}
-		out = append(out, r)
+		out = append(out, *r)
 		if f.Limit > 0 && len(out) >= f.Limit {
 			break
 		}
@@ -237,92 +327,208 @@ func (s *Store) List(f RecordingFilter) []Recording {
 	return out
 }
 
-func (s *Store) Dates(cameraID string) []string {
+// Dates lists local days that have clips, newest first.
+func (s *Store) Dates(cameraIDs ...string) []string {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	seen := make(map[string]bool)
-	var dates []string
+	dates := []string{}
 	for _, r := range s.items {
-		if cameraID != "" && r.CameraID != cameraID {
+		if len(cameraIDs) > 0 && !slices.Contains(cameraIDs, r.CameraID) {
 			continue
 		}
-		d := r.StartTime.Local().Format("2006-01-02")
-		if !seen[d] {
-			seen[d] = true
+		// Items are sorted by time, so equal days are adjacent.
+		if d := r.StartTime.Local().Format(dateLayout); len(dates) == 0 || dates[len(dates)-1] != d {
 			dates = append(dates, d)
 		}
 	}
-	sort.Sort(sort.Reverse(sort.StringSlice(dates)))
 	return dates
+}
+
+// CameraRef names a camera that has recordings, possibly a removed one.
+type CameraRef struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+}
+
+func (s *Store) Cameras() []CameraRef {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	out := []CameraRef{}
+	seen := make(map[string]bool)
+	for _, r := range s.items {
+		if !seen[r.CameraID] {
+			seen[r.CameraID] = true
+			out = append(out, CameraRef{ID: r.CameraID, Name: r.CameraName})
+		}
+	}
+	return out
 }
 
 func (s *Store) Stats() StorageStats {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	var st StorageStats
-	st.TotalRecordings = len(s.items)
+	st := StorageStats{TotalRecordings: len(s.items), TotalBytes: s.bytes}
 	for _, r := range s.items {
-		st.TotalBytes += r.SizeBytes
+		if r.Locked {
+			st.LockedBytes += r.SizeBytes
+		}
 	}
 	return st
 }
 
-func (s *Store) Delete(id string) error {
-	s.mu.Lock()
-	idx, ok := s.byID[id]
-	if !ok {
-		s.mu.Unlock()
-		return fmt.Errorf("recording %s not found", id)
-	}
-	rec := s.items[idx]
-	baseDir := s.baseDir
-	s.items = append(s.items[:idx], s.items[idx+1:]...)
-	s.rebuildIndexLocked()
-	s.mu.Unlock()
-
-	if rec.RelVideo != "" {
-		vp := filepath.Join(baseDir, rec.RelVideo)
-		_ = os.Remove(vp)
-		_ = os.Remove(filepath.Dir(vp)) // removes empty date dir if no clips remain
-	}
-	if rec.RelThumb != "" {
-		_ = os.Remove(filepath.Join(baseDir, rec.RelThumb))
-	}
-	if rec.RelMeta != "" {
-		_ = os.Remove(filepath.Join(baseDir, rec.RelMeta))
-	}
-	return nil
-}
-
-// EnforceRetention deletes oldest recordings exceeding retentionDays or maxStorageGB.
-func (s *Store) EnforceRetention(retentionDays int, maxStorageGB float64) int {
-	var toDelete []string
-
+// Delete removes clips from disk and index and returns how many are gone. Locked
+// clips are refused. A clip whose video cannot be removed stays listed, so it
+// keeps counting to the quota.
+func (s *Store) Delete(ids ...string) (int, error) {
 	s.mu.RLock()
-	cutoff := time.Now().Add(-time.Duration(retentionDays) * 24 * time.Hour)
-	var totalBytes int64
-	for _, r := range s.items {
-		totalBytes += r.SizeBytes
-	}
-	maxBytes := int64(maxStorageGB * 1024 * 1024 * 1024)
-
-	// Items are sorted newest-first, so walk from the back (oldest).
-	for i := len(s.items) - 1; i >= 0; i-- {
-		r := s.items[i]
-		expired := retentionDays > 0 && r.StartTime.Before(cutoff)
-		overQuota := maxBytes > 0 && totalBytes > maxBytes
-		if expired || overQuota {
-			toDelete = append(toDelete, r.ID)
-			totalBytes -= r.SizeBytes
+	base := s.base
+	var victims []Recording
+	var errs []error
+	for _, id := range ids {
+		if rec, ok := s.byID[id]; ok && rec.Locked {
+			errs = append(errs, ErrLocked)
+		} else if ok {
+			victims = append(victims, *rec)
 		}
 	}
 	s.mu.RUnlock()
 
-	deleted := 0
-	for _, id := range toDelete {
-		if err := s.Delete(id); err == nil {
-			deleted++
+	gone := make(map[string]bool, len(victims))
+	for _, rec := range victims {
+		video := stemPath(base, rec.Stem, extVideo)
+		if err := os.Remove(video); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			errs = append(errs, err)
+			continue
+		}
+		_ = os.Remove(stemPath(base, rec.Stem, extThumb))
+		_ = os.Remove(stemPath(base, rec.Stem, extMeta))
+		_ = os.Remove(filepath.Dir(video)) // succeeds only once the day is empty
+		gone[rec.ID] = true
+	}
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.base == base && len(gone) > 0 {
+		s.items = slices.DeleteFunc(s.items, func(r *Recording) bool {
+			if !gone[r.ID] {
+				return false
+			}
+			delete(s.byID, r.ID)
+			s.bytes -= r.SizeBytes
+			return true
+		})
+	}
+	if len(errs) > 0 {
+		return len(gone), fmt.Errorf("%d recording(s) could not be deleted: %w", len(errs), errs[0])
+	}
+	return len(gone), nil
+}
+
+// Limits decide which clips are too old or too many. Zero fields do not limit.
+type Limits struct {
+	Days  int
+	Bytes int64 // for all clips that are not locked
+	Need  int64 // additional space to free because the disk is running full
+}
+
+// needKeeps protects the latest clips from Limits.Need. When something else
+// fills the disk, deleting the whole archive would not help for long.
+const needKeeps = 24 * time.Hour
+
+// EnforceRetention deletes the oldest clips above the limits, but never locked
+// ones. Runs must not overlap.
+func (s *Store) EnforceRetention(l Limits) int {
+	now := time.Now()
+	cutoff := now.AddDate(0, 0, -l.Days)
+
+	left := s.Stats()
+	unlocked := left.TotalBytes - left.LockedBytes
+	freed := int64(0)
+	var ids []string
+	s.mu.RLock()
+	for _, r := range slices.Backward(s.items) {
+		if r.Locked {
+			continue
+		}
+		expired := l.Days > 0 && r.StartTime.Before(cutoff)
+		overQuota := l.Bytes > 0 && unlocked-freed > l.Bytes
+		diskFull := freed < l.Need && now.Sub(r.StartTime) > needKeeps
+		if !expired && !overQuota && !diskFull {
+			break // everything further is newer and within the limits
+		}
+		ids = append(ids, r.ID)
+		freed += r.SizeBytes
+	}
+	s.mu.RUnlock()
+
+	if len(ids) == 0 {
+		return 0
+	}
+	n, err := s.Delete(ids...)
+	if err != nil {
+		log.Printf("[store] retention: %v", err)
+	}
+	return n
+}
+
+// spaceGuard decides how much space retention has to free on a full disk.
+type spaceGuard struct{ pausedUntil time.Time }
+
+// allow returns how much of the missing space may be freed now.
+func (g *spaceGuard) allow(missing int64, now time.Time) int64 {
+	if now.Before(g.pausedUntil) {
+		return 0
+	}
+	return missing
+}
+
+// result checks whether deleting helped. A NAS with a recycle bin or snapshots
+// does not release the space, so going on would only destroy the whole archive.
+func (g *spaceGuard) result(deleted, missingBefore, missingAfter int64, now time.Time) (useless bool) {
+	if deleted == 0 || missingAfter == 0 || missingBefore-missingAfter >= deleted/2 {
+		return false
+	}
+	g.pausedUntil = now.Add(time.Hour)
+	return true
+}
+
+// checkSpace returns how many bytes are missing to the reserve of the volume and
+// remembers whether there is any room for new clips.
+func (s *Store) checkSpace() (missing int64) {
+	// Not DiskSpace: when a share is gone, its parent is a different volume.
+	free, total, ok := volumeSpace(s.BaseDir())
+	if !ok || total == 0 {
+		return 0
+	}
+	reserve := Reserve(total)
+	if full := free < reserve/2; s.full.Swap(full) != full {
+		if full {
+			log.Printf("[store] disk is full (%d MB free), recording is paused", free>>20)
+		} else {
+			log.Printf("[store] disk has room again, recording continues")
 		}
 	}
-	return deleted
+	return max(int64(reserve)-int64(free), 0)
+}
+
+// CheckWritable verifies that recordings can be stored under dataDir.
+func CheckWritable(dataDir string) error {
+	dir := filepath.Join(dataDir, "recordings")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return err
+	}
+	f, err := os.CreateTemp(dir, ".nvr_write_test")
+	if err != nil {
+		return err
+	}
+	_, err = f.WriteString("ok")
+	if cerr := f.Close(); err == nil {
+		err = cerr
+	}
+	_ = os.Remove(f.Name())
+	return err
+}
+
+func validTrigger(t string) bool {
+	return t == triggerMotion || t == triggerManual || t == config.ModeContinuous
 }

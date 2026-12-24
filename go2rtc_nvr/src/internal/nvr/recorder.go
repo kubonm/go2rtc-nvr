@@ -2,276 +2,200 @@ package nvr
 
 import (
 	"bufio"
-	"encoding/json"
-	"fmt"
+	"errors"
 	"os"
-	"path/filepath"
-	"time"
+	"sync"
+	"sync/atomic"
 
+	"go2rtc-nvr/internal/config"
 	"go2rtc-nvr/internal/fmp4"
 )
 
+const (
+	triggerMotion = "motion"
+	triggerManual = "manual"
+
+	// writeQueue holds roughly 15-20 s of fragments while storage is slow.
+	writeQueue = 1500
+)
+
+var errStorageTooSlow = errors.New("storage is too slow, recording interrupted")
+
+// clipRecorder writes one clip. The camera worker feeds it under its own lock;
+// all disk access happens in a separate goroutine, so a stalled network share
+// never blocks live view or the API.
 type clipRecorder struct {
-	store       *Store
-	init        *fmp4.InitSegment
-	cameraID    string
-	cameraName  string
-	trigger     string
-	motionScore float64
+	store *Store
+	base  string
+	init  *fmp4.InitSegment
+	rec   Recording
+	queue chan *fmp4.Fragment
 
-	recID      string
-	relStem    string
-	tmpPath    string
-	finalPath  string
-	metaPath   string
-	thumbPath  string
-	file       *os.File
-	bw         *bufio.Writer
-	hasThumb   bool
+	timescale       uint32
+	firstDT, lastDT uint64 // owned by the worker until the queue is closed
 
-	seqNum         uint32
-	baseDT         map[uint32]uint64
-	hasBaseDT      map[uint32]bool
-	firstVideoWall time.Time
-	lastVideoWall  time.Time
-	firstVideoDT   uint64
-	lastVideoDT    uint64
-	videoScale     uint32
-	hasVideo       bool
-	startedWall    time.Time
+	failure atomic.Pointer[error]
+
+	thumbMu   sync.Mutex
+	thumb     []byte
+	committed bool
 }
 
-func startClipRecorder(
-	store *Store,
-	init *fmp4.InitSegment,
-	cameraID, cameraName, trigger string,
-	motionScore float64,
-	preBuffer []*fmp4.Fragment,
-	thumbJPEG []byte,
-) (*clipRecorder, error) {
-	if len(preBuffer) == 0 {
-		return nil, fmt.Errorf("cannot start clip without initial keyframe fragment")
-	}
+type clipParams struct {
+	cameraID, cameraName string
+	trigger              string
+	score                float64
+	thumb                []byte
+}
 
-	now := preBuffer[0].WallTime
-	if now.IsZero() {
-		now = time.Now()
+// startClip opens a clip beginning with frags, whose first element must be a
+// video keyframe. onDone runs once the clip is saved or has failed.
+func startClip(store *Store, init *fmp4.InitSegment, p clipParams, frags []*fmp4.Fragment, onDone func(Recording, error)) (*clipRecorder, error) {
+	if store.full.Load() {
+		return nil, ErrDiskFull
 	}
-	dateDir := now.Local().Format("2006-01-02")
-	stamp := now.Local().Format("20060102_150405")
-	relDir := filepath.Join(cameraID, dateDir)
-	absDir := filepath.Join(store.BaseDir(), relDir)
-	if err := os.MkdirAll(absDir, 0o755); err != nil {
-		return nil, err
-	}
-
-	baseName := fmt.Sprintf("%s_%s", stamp, trigger)
-	// Avoid collisions within the same second.
-	for suffix := 0; suffix < 100; suffix++ {
-		candidate := baseName
-		if suffix > 0 {
-			candidate = fmt.Sprintf("%s_%d", baseName, suffix)
-		}
-		if _, err := os.Stat(filepath.Join(absDir, candidate+".mp4")); os.IsNotExist(err) {
-			if _, err2 := os.Stat(filepath.Join(absDir, candidate+".mp4.tmp")); os.IsNotExist(err2) {
-				baseName = candidate
-				break
-			}
-		}
-	}
-
-	relStem := filepath.Join(relDir, baseName)
-	tmpPath := filepath.Join(absDir, baseName+".mp4.tmp")
-	finalPath := filepath.Join(absDir, baseName+".mp4")
-	metaPath := filepath.Join(absDir, baseName+".json")
-	thumbPath := filepath.Join(absDir, baseName+".jpg")
-
-	f, err := os.OpenFile(tmpPath, os.O_CREATE|os.O_RDWR|os.O_TRUNC, 0o644)
+	first := frags[0]
+	base := store.BaseDir()
+	stem, file, err := createTemp(base, p.cameraID, p.trigger, first.WallTime)
 	if err != nil {
 		return nil, err
 	}
-
-	bw := bufio.NewWriterSize(f, 64*1024)
-	if _, err := bw.Write(init.Raw); err != nil {
-		f.Close()
-		_ = os.Remove(tmpPath)
-		return nil, err
-	}
-
-	var videoScale uint32 = 90000
-	if t, ok := init.Tracks[init.VideoTrackID]; ok && t.Timescale > 0 {
-		videoScale = t.Timescale
-	}
-
 	cr := &clipRecorder{
-		store:       store,
-		init:        init,
-		cameraID:    cameraID,
-		cameraName:  cameraName,
-		trigger:     trigger,
-		motionScore: motionScore,
-		recID:       encodeID(relStem),
-		relStem:     relStem,
-		tmpPath:     tmpPath,
-		finalPath:   finalPath,
-		metaPath:    metaPath,
-		thumbPath:   thumbPath,
-		file:        f,
-		bw:          bw,
-		baseDT:      make(map[uint32]uint64),
-		hasBaseDT:   make(map[uint32]bool),
-		videoScale:  videoScale,
-		startedWall: now,
+		store: store,
+		base:  base,
+		init:  init,
+		rec: Recording{
+			ID:          encodeID(stem),
+			CameraID:    p.cameraID,
+			CameraName:  p.cameraName,
+			Trigger:     p.trigger,
+			StartTime:   first.WallTime,
+			MotionScore: p.score,
+			Stem:        stem,
+		},
+		queue:   make(chan *fmp4.Fragment, writeQueue),
+		firstDT: first.DecodeTime,
+		thumb:   p.thumb,
 	}
-
-	if len(thumbJPEG) > 0 {
-		if err := os.WriteFile(thumbPath, thumbJPEG, 0o644); err == nil {
-			cr.hasThumb = true
-		}
+	if cr.timescale = init.Tracks[init.VideoTrackID].Timescale; cr.timescale == 0 {
+		cr.timescale = 90000
 	}
-
-	for _, frag := range preBuffer {
-		if err := cr.WriteFragment(frag); err != nil {
-			_ = cr.Abort()
-			return nil, err
-		}
+	for _, f := range frags {
+		cr.track(f)
 	}
-
+	go func() { onDone(cr.run(file, frags)) }()
 	return cr, nil
 }
 
-func (cr *clipRecorder) WriteFragment(frag *fmp4.Fragment) error {
-	if !cr.hasVideo {
-		// Always start recording on a video keyframe.
-		if !frag.IsVideo || !frag.IsKeyframe {
-			return nil
-		}
+func (cr *clipRecorder) track(f *fmp4.Fragment) {
+	if f.IsVideo {
+		cr.lastDT = f.DecodeTime
+		cr.rec.EndTime = f.WallTime
 	}
-
-	if !cr.hasBaseDT[frag.TrackID] {
-		cr.baseDT[frag.TrackID] = frag.DecodeTime
-		cr.hasBaseDT[frag.TrackID] = true
-	}
-
-	var rebasedDT uint64
-	if frag.DecodeTime >= cr.baseDT[frag.TrackID] {
-		rebasedDT = frag.DecodeTime - cr.baseDT[frag.TrackID]
-	}
-
-	cr.seqNum++
-	moof := fmp4.RewriteMoof(frag.Moof, cr.seqNum, rebasedDT)
-	if _, err := cr.bw.Write(moof); err != nil {
-		return err
-	}
-	if _, err := cr.bw.Write(frag.Mdat); err != nil {
-		return err
-	}
-
-	if frag.IsVideo {
-		if !cr.hasVideo {
-			cr.hasVideo = true
-			cr.firstVideoDT = frag.DecodeTime
-			cr.firstVideoWall = frag.WallTime
-		}
-		cr.lastVideoDT = frag.DecodeTime
-		cr.lastVideoWall = frag.WallTime
-	}
-	return nil
 }
 
-func (cr *clipRecorder) DurationSeconds() float64 {
-	if cr.hasVideo && cr.lastVideoDT > cr.firstVideoDT && cr.videoScale > 0 {
-		d := float64(cr.lastVideoDT-cr.firstVideoDT) / float64(cr.videoScale)
-		if d > 0 && d < 86400 {
+// Write queues a fragment and reports earlier write errors.
+func (cr *clipRecorder) Write(f *fmp4.Fragment) error {
+	if err := cr.failure.Load(); err != nil {
+		return *err
+	}
+	select {
+	case cr.queue <- f:
+		cr.track(f)
+		return nil
+	default:
+		return errStorageTooSlow
+	}
+}
+
+// Duration is the recorded length by media time, or by wall time when a camera
+// sends unusable timestamps.
+func (cr *clipRecorder) Duration() float64 {
+	if cr.lastDT > cr.firstDT {
+		d := float64(cr.lastDT-cr.firstDT) / float64(cr.timescale)
+		if d < 24*3600 {
 			return d
 		}
 	}
-	if !cr.lastVideoWall.IsZero() && !cr.firstVideoWall.IsZero() {
-		d := cr.lastVideoWall.Sub(cr.firstVideoWall).Seconds()
-		if d > 0 {
-			return d
+	return max(cr.rec.EndTime.Sub(cr.rec.StartTime).Seconds(), 0)
+}
+
+// Finish ends the clip; saving continues in the background until onDone.
+func (cr *clipRecorder) Finish() {
+	cr.rec.DurationSec = cr.Duration()
+	close(cr.queue)
+}
+
+// SetThumb keeps the first thumbnail offered.
+func (cr *clipRecorder) SetThumb(jpeg []byte) {
+	cr.thumbMu.Lock()
+	defer cr.thumbMu.Unlock()
+	if cr.committed {
+		cr.store.AttachThumb(cr.rec.ID, jpeg)
+	} else if cr.thumb == nil {
+		cr.thumb = jpeg
+	}
+}
+
+func (cr *clipRecorder) run(f *os.File, pre []*fmp4.Fragment) (Recording, error) {
+	defer f.Close()
+	w := bufio.NewWriterSize(f, 64*1024)
+	_, err := w.Write(cr.init.Raw)
+
+	index := fmp4.NewIndex(cr.init)
+	var rebase fmp4.Rebaser
+	write := func(frag *fmp4.Fragment) {
+		if err != nil {
+			return // keep draining the queue
+		}
+		moof := rebase.Next(frag)
+		if moof == nil {
+			return
+		}
+		if _, err = w.Write(moof); err == nil {
+			_, err = w.Write(frag.Mdat)
+		}
+		if err == nil {
+			err = index.Add(moof, len(frag.Mdat))
+		}
+		if err != nil {
+			failure := err
+			cr.failure.Store(&failure)
 		}
 	}
-	return time.Since(cr.startedWall).Seconds()
-}
-
-func (cr *clipRecorder) SetThumb(jpegData []byte) {
-	if cr.hasThumb || len(jpegData) == 0 {
-		return
+	for _, frag := range pre {
+		write(frag)
 	}
-	if err := os.WriteFile(cr.thumbPath, jpegData, 0o644); err == nil {
-		cr.hasThumb = true
+	for frag := range cr.queue {
+		write(frag)
 	}
-}
-
-func (cr *clipRecorder) Finish() (Recording, error) {
-	if err := cr.bw.Flush(); err != nil {
-		_ = cr.Abort()
-		return Recording{}, err
+	if err == nil {
+		err = w.Flush()
 	}
 
-	dur := cr.DurationSeconds()
-	if dur > 0 {
-		patchedMoov := fmp4.PatchMoovDurations(cr.init.Moov, cr.init, dur)
-		if _, err := cr.file.WriteAt(patchedMoov, int64(len(cr.init.Ftyp))); err != nil {
-			_ = cr.Abort()
-			return Recording{}, err
+	cr.thumbMu.Lock()
+	defer cr.thumbMu.Unlock()
+	if err == nil {
+		rec := cr.rec
+		if err = commitClip(cr.base, f, index, &rec, cr.thumb); err == nil {
+			cr.committed = true
+			cr.store.addFrom(cr.base, rec)
+			return rec, nil
 		}
 	}
 
-	info, _ := cr.file.Stat()
-	var sizeBytes int64
-	if info != nil {
-		sizeBytes = info.Size()
+	// The disk filled up or the share vanished: save what was written so far.
+	writeErr := err
+	_ = f.Close()
+	rec, err := recoverClip(cr.base, cr.rec.Stem)
+	if err != nil {
+		return Recording{}, writeErr
 	}
-
-	if err := cr.file.Close(); err != nil {
-		_ = os.Remove(cr.tmpPath)
-		return Recording{}, err
-	}
-
-	if err := os.Rename(cr.tmpPath, cr.finalPath); err != nil {
-		_ = os.Remove(cr.tmpPath)
-		return Recording{}, err
-	}
-
-	endTime := cr.lastVideoWall
-	if endTime.IsZero() {
-		endTime = time.Now()
-	}
-
-	rec := Recording{
-		ID:          cr.recID,
-		CameraID:    cr.cameraID,
-		CameraName:  cr.cameraName,
-		Trigger:     cr.trigger,
-		StartTime:   cr.startedWall,
-		EndTime:     endTime,
-		DurationSec: dur,
-		SizeBytes:   sizeBytes,
-		MotionScore: cr.motionScore,
-		HasThumb:    cr.hasThumb,
-		RelVideo:    cr.relStem + ".mp4",
-		RelMeta:     cr.relStem + ".json",
-	}
-	if cr.hasThumb {
-		rec.RelThumb = cr.relStem + ".jpg"
-	}
-
-	if metaBytes, err := json.MarshalIndent(rec, "", "  "); err == nil {
-		_ = os.WriteFile(cr.metaPath, metaBytes, 0o644)
-	}
-	cr.store.Add(rec)
-	return rec, nil
+	rec.CameraName, rec.MotionScore = cr.rec.CameraName, cr.rec.MotionScore
+	_ = writeMeta(cr.base, &rec)
+	cr.committed = true
+	cr.store.addFrom(cr.base, rec)
+	return rec, writeErr
 }
 
-func (cr *clipRecorder) Abort() error {
-	if cr.file != nil {
-		_ = cr.file.Close()
-	}
-	_ = os.Remove(cr.tmpPath)
-	if cr.hasThumb {
-		_ = os.Remove(cr.thumbPath)
-	}
-	return nil
-}
+func isContinuous(mode string) bool { return mode == config.ModeContinuous }

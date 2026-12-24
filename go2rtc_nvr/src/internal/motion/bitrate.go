@@ -1,162 +1,157 @@
+// Package motion detects motion without decoding video, plus a cheap comparison
+// of snapshots.
 package motion
 
 import "math"
 
 const (
-	minGOPWin = 15
-	maxGOPWin = 45
+	// Encoders repeat a pattern of large and small P-frames every 2, 3, 4 or 6
+	// frames. An average over 12 frames cancels all of them out and still reacts
+	// within about a second.
+	window = 12
+
+	warmupFrames = 60
+
+	// The first P-frames after a keyframe repair its quality and are often
+	// several times larger than the others.
+	settleFrames = 2
+
+	// A single frame counts at most this many times the usual size. Otherwise one
+	// oversized frame would look like motion for as long as it is in the window.
+	maxFrame = 4
+
+	// How quickly the picture of a quiet scene adapts, per frame.
+	rateQuiet = 0.01
+	// Some cameras send next to nothing for a few seconds. Learning that level
+	// quickly would turn the return to normal into an alarm.
+	rateSilent = 0.002
+	rateRaised = 0.003
+	rateMotion = 0.001 // only absorbs permanent changes, such as night mode
+
+	// How far a camera's own noise may move the threshold.
+	noiseFactor = 10
+	minRise     = 0.5
+	maxRise     = 2
 )
 
-// BitrateDetector detects motion in zero-decode fMP4 streams by comparing a
-// full-GOP rolling average of P-frame sizes against an adaptive quiet EMA.
-// Averaging across a full GOP eliminates false triggers from periodic
-// intra-GOP encoder rate-control spikes.
+// BitrateDetector finds motion in the sizes of compressed P-frames: a moving
+// object costs the encoder extra bytes. It learns the usual size and how much it
+// fluctuates, so a calm camera gets a fine threshold and one watching a tree in
+// the wind a coarse one.
 type BitrateDetector struct {
 	sensitivity float64
-	minBytes    int
-	consecutive int // kept for config compatibility; used as sustained-frames guard
+	minBytes    float64
+	consecutive int // frames above the threshold needed to trigger
 
-	gopLen     int
-	curGop     int
-	seenGops   int
-	samples    int
-	ema        float64
-	last       int
-	winAvg     float64
-	win        []int
-	overCount  int
+	recent  [window]float64
+	next    int // write position in recent
+	samples int
+	sum     float64
+
+	sinceKey int
+	gop      int
+	average  float64
+	baseline float64
+	noise    float64 // how far average usually rises above baseline
+	over     int
 }
 
 func NewBitrateDetector(sensitivity float64, minBytes, consecutive int) *BitrateDetector {
-	if sensitivity <= 1.05 {
-		sensitivity = 1.85
-	}
-	if minBytes <= 0 {
-		minBytes = 900
-	}
-	if consecutive <= 0 {
-		consecutive = 5
-	}
-	return &BitrateDetector{
-		sensitivity: sensitivity,
-		minBytes:    minBytes,
-		consecutive: consecutive,
-		gopLen:      30,
-		win:         make([]int, 0, maxGOPWin),
-	}
+	d := &BitrateDetector{sensitivity: 1.85, minBytes: 900, consecutive: 5}
+	d.UpdateParams(sensitivity, minBytes, consecutive)
+	return d
 }
 
+// UpdateParams changes the settings and keeps what was learned. Values that
+// make no sense are ignored.
 func (d *BitrateDetector) UpdateParams(sensitivity float64, minBytes, consecutive int) {
-	if sensitivity > 1.05 {
-		d.sensitivity = sensitivity
+	if sensitivity > 1 {
+		d.sensitivity = max(sensitivity, 1.05)
 	}
 	if minBytes > 0 {
-		d.minBytes = minBytes
+		d.minBytes = float64(minBytes)
 	}
 	if consecutive > 0 {
-		d.consecutive = consecutive
+		d.consecutive = min(consecutive, 15)
 	}
 }
 
+// Reset forgets everything learned, for a new stream.
 func (d *BitrateDetector) Reset() {
-	d.gopLen = 30
-	d.curGop = 0
-	d.seenGops = 0
-	d.samples = 0
-	d.ema = 0
-	d.last = 0
-	d.winAvg = 0
-	d.win = d.win[:0]
-	d.overCount = 0
+	*d = BitrateDetector{sensitivity: d.sensitivity, minBytes: d.minBytes, consecutive: d.consecutive}
 }
 
-// OnKeyframe notifies the detector of a video IDR keyframe boundary so it
-// learns the camera's true GOP length automatically.
+// OnKeyframe marks the start of a new group of pictures.
 func (d *BitrateDetector) OnKeyframe() {
-	if d.curGop >= minGOPWin && d.curGop <= maxGOPWin {
-		d.gopLen = d.curGop
-	} else if d.curGop > maxGOPWin {
-		d.gopLen = maxGOPWin
-	}
-	if d.curGop > 0 {
-		d.seenGops++
-	}
-	d.curGop = 0
+	d.gop, d.sinceKey = d.sinceKey, 0
 }
 
-// Observe feeds a non-keyframe (P-frame) video mdat byte size.
-// Returns (motionTriggered, ratioScore).
-func (d *BitrateDetector) Observe(frameBytes int) (bool, float64) {
-	d.last = frameBytes
-	d.curGop++
+// Observe takes the size of the next P-frame. It returns whether something moves
+// and how the current size compares to a quiet scene (1 = as usual).
+func (d *BitrateDetector) Observe(frameBytes int) (moving bool, ratio float64) {
+	d.sinceKey++
+	if d.sinceKey <= settleFrames && d.gop > 4*settleFrames {
+		return d.moving(), d.ratio()
+	}
+
+	size := float64(frameBytes)
+	if d.samples > warmupFrames {
+		size = min(size, maxFrame*max(d.baseline, d.minBytes))
+	}
+	d.sum += size - d.recent[d.next]
+	d.recent[d.next] = size
+	d.next = (d.next + 1) % window
 	d.samples++
+	d.average = d.sum / float64(min(d.samples, window))
 
-	d.win = append(d.win, frameBytes)
-	targetWin := d.gopLen
-	if targetWin < minGOPWin {
-		targetWin = minGOPWin
+	if d.samples < window {
+		d.baseline = d.average
+		return false, 0
 	}
-	if targetWin > maxGOPWin {
-		targetWin = maxGOPWin
-	}
-	for len(d.win) > targetWin {
-		d.win = d.win[1:]
-	}
-
-	var sum int64
-	for _, v := range d.win {
-		sum += int64(v)
-	}
-	d.winAvg = float64(sum) / float64(len(d.win))
-
-	if d.samples == 1 {
-		d.ema = d.winAvg
+	above := max(d.average-d.baseline, 0)
+	if d.samples <= warmupFrames {
+		d.baseline += (d.average - d.baseline) * 0.1
+		d.noise += (above - d.noise) * 0.1
 		return false, 0
 	}
 
-	// Warm up baseline across at least 2 GOP cycles (min 60 frames) so slow GOP
-	// encoder variance settles before any motion trigger can fire.
-	warmup := targetWin * 2
-	if warmup < 60 {
-		warmup = 60
+	threshold := d.ThresholdBytes()
+	switch {
+	case d.average >= threshold:
+		d.over++
+		d.baseline += (d.average - d.baseline) * rateMotion
+		return d.moving(), d.ratio()
+	case d.average < d.baseline/2:
+		d.baseline += (d.average - d.baseline) * rateSilent
+	case d.average > (d.baseline+threshold)/2: // possibly the onset of motion
+		d.baseline += (d.average - d.baseline) * rateRaised
+	default:
+		d.baseline += (d.average - d.baseline) * rateQuiet
 	}
-	if d.samples <= warmup || (d.seenGops < 2 && d.samples < 90) {
-		d.ema = d.ema*0.88 + d.winAvg*0.12
-		return false, 0
-	}
-
-	base := math.Max(d.ema, float64(d.minBytes))
-	ratio := d.winAvg / base
-	threshold := base * d.sensitivity
-
-	if d.winAvg >= threshold {
-		d.overCount++
-		// Freeze baseline adaptation nearly completely during motion.
-		d.ema = d.ema*0.998 + d.winAvg*0.002
-	} else {
-		d.overCount = 0
-		if ratio < 1.35 {
-			d.ema = d.ema*0.98 + d.winAvg*0.02
-		} else {
-			d.ema = d.ema*0.992 + d.winAvg*0.008
-		}
-	}
-
-	needed := d.consecutive
-	if needed > 15 {
-		needed = 15
-	}
-	return d.overCount >= needed, ratio
+	d.noise += (above - d.noise) * rateQuiet
+	d.over = 0
+	return false, d.ratio()
 }
 
-func (d *BitrateDetector) LastBytes() int {
-	return int(math.Round(d.winAvg))
+func (d *BitrateDetector) moving() bool { return d.over >= d.consecutive }
+
+func (d *BitrateDetector) ratio() float64 {
+	if d.samples <= warmupFrames {
+		return 0
+	}
+	return d.average / max(d.baseline, d.minBytes)
 }
 
-func (d *BitrateDetector) BaselineBytes() float64 {
-	return d.ema
-}
+// AverageBytes is the mean P-frame size over the current window.
+func (d *BitrateDetector) AverageBytes() int { return int(math.Round(d.average)) }
 
+// BaselineBytes is the usual P-frame size of a quiet scene.
+func (d *BitrateDetector) BaselineBytes() float64 { return d.baseline }
+
+// ThresholdBytes is the average size that counts as motion. The sensitivity sets
+// the rise for a camera with ordinary noise.
 func (d *BitrateDetector) ThresholdBytes() float64 {
-	return math.Max(float64(d.minBytes), d.ema*d.sensitivity)
+	base := max(d.baseline, d.minBytes)
+	rise := base * (d.sensitivity - 1)
+	return base + min(max(d.noise*noiseFactor, rise*minRise), rise*maxRise)
 }

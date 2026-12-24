@@ -1,0 +1,163 @@
+package config
+
+import (
+	"errors"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func load(t *testing.T, doc string) *Config {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "config.json")
+	if err := os.WriteFile(path, []byte(doc), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cfg, created, err := Load(path)
+	if err != nil || created {
+		t.Fatalf("Load: created=%v err=%v", created, err)
+	}
+	return cfg
+}
+
+func TestLoadMigratesLegacyDocument(t *testing.T) {
+	d := load(t, `{"go2rtc_url":"http://10.0.0.2:1984/","insecure_tls":true,
+		"defaults":{"motion_mode":"bitrate","bitrate_sensitivity":1.45,"bitrate_min_bytes":500,"bitrate_consecutive":2},
+		"cameras":[{"id":"a","name":"A","stream":"a"}]}`).Snapshot()
+	if len(d.Servers) != 1 || d.Servers[0].URL != "http://10.0.0.2:1984" || !d.Servers[0].InsecureTLS {
+		t.Errorf("servers = %+v", d.Servers)
+	}
+	if d.Cameras[0].ServerID != "default" {
+		t.Errorf("camera server = %q", d.Cameras[0].ServerID)
+	}
+	if def := d.Defaults; def.MotionMode != ModeHybrid || def.BitrateSensitivity != 1.85 || def.BitrateMinBytes != 900 {
+		t.Errorf("defaults = %+v", def)
+	}
+}
+
+func TestExistingValuesSurvive(t *testing.T) {
+	d := load(t, `{"config_version":3,"servers":[{"id":"x","name":"X","url":"https://host/sub"}],
+		"defaults":{"motion_mode":"jpeg","retention_days":0,"max_storage_gb":0,"jpeg_threshold":33}}`).Snapshot()
+	if def := d.Defaults; def.MotionMode != ModeJPEG || def.RetentionDays != 0 || def.MaxStorageGB != 0 || def.JPEGThreshold != 33 {
+		t.Errorf("defaults = %+v", def)
+	}
+	if d.Servers[0].URL != "https://host/sub" || d.Servers[0].Name != "X" {
+		t.Errorf("servers = %+v", d.Servers)
+	}
+}
+
+func TestUpdateIsTransactional(t *testing.T) {
+	cfg := New()
+	boom := errors.New("boom")
+	err := cfg.Update(func(d *Data) error {
+		d.ServerName = "changed"
+		d.Servers[0].Name = "changed"
+		return boom
+	})
+	if d := cfg.Snapshot(); !errors.Is(err, boom) || d.ServerName == "changed" || d.Servers[0].Name == "changed" {
+		t.Errorf("failed update leaked: %+v (%v)", d, err)
+	}
+}
+
+func TestDataDirOverrideIsNotSaved(t *testing.T) {
+	cfg := New()
+	cfg.OverrideDataDir("/mnt/smb")
+	if got := cfg.Snapshot().DataDir; got != "/mnt/smb" {
+		t.Errorf("snapshot = %q", got)
+	}
+	_ = cfg.Update(func(d *Data) error { d.ServerName = "x"; return nil })
+	if cfg.data.DataDir != defaultDataDir {
+		t.Errorf("override was saved: %q", cfg.data.DataDir)
+	}
+	_ = cfg.SetDataDir("/mnt/other")
+	if got := cfg.Snapshot().DataDir; got != "/mnt/other" {
+		t.Errorf("explicit change ignored: %q", got)
+	}
+}
+
+func TestCleanURL(t *testing.T) {
+	for raw, want := range map[string]string{
+		"10.0.0.2:1984":               "http://10.0.0.2:1984",
+		" https://h.example/go2rtc/ ": "https://h.example/go2rtc",
+		"http://u:p@h:1984":           "http://h:1984",
+	} {
+		if got, _, _, err := CleanURL(raw); err != nil || got != want {
+			t.Errorf("CleanURL(%q) = %q, %v", raw, got, err)
+		}
+	}
+	for _, raw := range []string{"", "ftp://h", "http://u:secret@"} {
+		_, _, _, err := CleanURL(raw)
+		if !errors.Is(err, ErrInvalid) || strings.Contains(err.Error(), "secret") {
+			t.Errorf("CleanURL(%q) error = %v", raw, err)
+		}
+	}
+}
+
+func TestInlineCredentialsMoveToFields(t *testing.T) {
+	d := New().Snapshot()
+	srv, err := d.AddServer(Server{URL: "http://joe:pw@cam.local:1984"})
+	if err != nil || srv.Username != "joe" || srv.Password != "pw" || strings.Contains(srv.URL, "joe") {
+		t.Errorf("server = %+v, %v", srv, err)
+	}
+}
+
+func TestCameraPatchKeepsMissingFields(t *testing.T) {
+	cam := Camera{Name: "A", Stream: "a", Enabled: true, BitrateMinBytes: 1234, Zones: []Zone{{0, 0, 1, 1}}}
+	name, zones := "B", []Zone{}
+	CameraPatch{Name: &name}.Apply(&cam)
+	if cam.Name != "B" || !cam.Enabled || cam.BitrateMinBytes != 1234 || len(cam.Zones) != 1 {
+		t.Errorf("patch touched other fields: %+v", cam)
+	}
+	CameraPatch{Zones: &zones}.Apply(&cam)
+	if len(cam.Zones) != 0 {
+		t.Error("zones were not cleared")
+	}
+}
+
+func TestAddCameraSanitizesID(t *testing.T) {
+	d := New().Snapshot()
+	cam, err := d.AddCamera(Camera{ID: "../../etc/Cam 1", Stream: "s"})
+	if err != nil || strings.ContainsAny(cam.ID, "./\\ ") {
+		t.Errorf("camera = %+v, %v", cam, err)
+	}
+	if _, err := d.AddCamera(cam); !errors.Is(err, ErrConflict) {
+		t.Errorf("duplicate error = %v", err)
+	}
+}
+
+func TestMergeStreams(t *testing.T) {
+	streams := []Stream{
+		{Name: "camera.tb_kamera_garaz_hd_stream", HasURL: true},
+		{Name: "camera.tb_kamera_garaz_sd_stream", HasURL: true, Active: true},
+		{Name: "yard_hd", HasURL: true}, {Name: "yard_sd", HasURL: true},
+		{Name: "yard_mic", HasURL: true},
+		{Name: "tapo", HasURL: true, URL: "tapo://x"},
+		{Name: "empty"},
+		{Name: "čierna_ulica", HasURL: true},
+	}
+	d := New().Snapshot()
+	if n := d.MergeStreams("default", streams, true); n != 3 {
+		t.Fatalf("added %d cameras: %+v", n, d.Cameras)
+	}
+	garage := d.Cameras[0]
+	if garage.Name != "Garaz" || garage.DetectStream != streams[1].Name || !garage.Enabled {
+		t.Errorf("garage = %+v", garage)
+	}
+	if d.Cameras[2].Name != "Čierna Ulica" {
+		t.Errorf("name = %q", d.Cameras[2].Name)
+	}
+	if n := d.MergeStreams("default", streams, true); n != 0 {
+		t.Errorf("second discovery added %d cameras", n)
+	}
+	if n := d.MergeStreams("other", streams, false); n != 3 {
+		t.Errorf("other server added %d cameras", n)
+	}
+	seen := map[string]bool{}
+	for _, c := range d.Cameras {
+		if seen[c.ID] {
+			t.Errorf("duplicate ID %q", c.ID)
+		}
+		seen[c.ID] = true
+	}
+}

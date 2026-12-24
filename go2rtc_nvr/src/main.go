@@ -1,213 +1,185 @@
+// Command go2rtc-nvr is a lightweight network video recorder on top of go2rtc.
 package main
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"flag"
 	"log"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
-	"strings"
+	"slices"
 	"syscall"
 	"time"
 
 	"go2rtc-nvr/internal/config"
+	"go2rtc-nvr/internal/go2rtc"
 	"go2rtc-nvr/internal/nvr"
 	"go2rtc-nvr/internal/web"
 )
 
-type haOptions struct {
-	ServerName    string  `json:"server_name"`
-	StoragePath   string  `json:"storage_path"`
-	Go2RTCURL     string  `json:"go2rtc_url"`
-	Go2RTCUser    string  `json:"go2rtc_user"`
-	Go2RTCPass    string  `json:"go2rtc_password"`
-	InsecureTLS   bool    `json:"insecure_tls"`
-	MotionMode    string  `json:"motion_mode"`
-	RetentionDays int     `json:"retention_days"`
-	MaxStorageGB  float64 `json:"max_storage_gb"`
-	AutoDiscover  bool    `json:"auto_discover"`
-	EnableActive  bool    `json:"enable_active"`
+// version is set at build time with -ldflags "-X main.version=...".
+var version = "dev"
+
+type flags struct {
+	config       string
+	haOptions    string
+	name         string
+	addr         string
+	go2rtcURL    string
+	data         string
+	discover     bool
+	enableActive bool
+	ingressOnly  bool
 }
 
-func applyHAOptions(path string, cfg *config.Config, created bool) (discover bool, enableActive bool) {
-	raw, err := os.ReadFile(path)
-	if err != nil {
-		log.Printf("warning: cannot read HA options %s: %v", path, err)
-		return false, false
-	}
-	var opt haOptions
-	if err := json.Unmarshal(raw, &opt); err != nil {
-		log.Printf("warning: invalid HA options %s: %v", path, err)
-		return false, false
-	}
-
-	_ = cfg.Update(func(c *config.Config) {
-		if strings.TrimSpace(opt.ServerName) != "" && created {
-			c.ServerName = strings.TrimSpace(opt.ServerName)
-		}
-		if strings.TrimSpace(opt.StoragePath) != "" && created {
-			c.DataDir = strings.TrimSpace(opt.StoragePath)
-		}
-		if opt.Go2RTCURL != "" {
-			u := strings.TrimRight(strings.TrimSpace(opt.Go2RTCURL), "/")
-			name := config.ServerDisplayName(u)
-			id := config.SanitizeID(name)
-			found := false
-			for i := range c.Servers {
-				if c.Servers[i].URL == u {
-					found = true
-					if opt.Go2RTCUser != "" {
-						c.Servers[i].Username = opt.Go2RTCUser
-					}
-					if opt.Go2RTCPass != "" {
-						c.Servers[i].Password = opt.Go2RTCPass
-					}
-					c.Servers[i].InsecureTLS = opt.InsecureTLS
-					break
-				}
-			}
-			if !found {
-				srv := config.ServerConfig{
-					ID:          id,
-					Name:        name,
-					URL:         u,
-					Username:    opt.Go2RTCUser,
-					Password:    opt.Go2RTCPass,
-					InsecureTLS: opt.InsecureTLS,
-				}
-				if created || (len(c.Servers) == 1 && c.Servers[0].URL == "http://127.0.0.1:1984" && len(c.Cameras) == 0) {
-					c.Servers = []config.ServerConfig{srv}
-				} else {
-					c.Servers = append(c.Servers, srv)
-				}
-			}
-		}
-		if created {
-			if opt.MotionMode != "" {
-				c.Defaults.MotionMode = opt.MotionMode
-			}
-			if opt.RetentionDays > 0 {
-				c.Defaults.RetentionDays = opt.RetentionDays
-			}
-			if opt.MaxStorageGB > 0 {
-				c.Defaults.MaxStorageGB = opt.MaxStorageGB
-			}
-		}
-	})
-	return opt.AutoDiscover, opt.EnableActive
+func parseFlags() flags {
+	var f flags
+	flag.StringVar(&f.config, "config", "config.json", "Path to NVR config JSON")
+	flag.StringVar(&f.haOptions, "ha-options", "", "Path to Home Assistant /data/options.json")
+	flag.StringVar(&f.name, "name", "", "Display name of this NVR server (saved to config)")
+	flag.StringVar(&f.addr, "addr", "", "HTTP listen address (saved to config)")
+	flag.StringVar(&f.go2rtcURL, "go2rtc", "", "Add a go2rtc server URL (saved to config)")
+	flag.StringVar(&f.data, "data", "", "Directory for recordings (saved to config; with -ha-options valid for this run only)")
+	flag.BoolVar(&f.discover, "discover", false, "Discover cameras from all go2rtc servers on startup")
+	flag.BoolVar(&f.enableActive, "enable-active", false, "Enable discovered streams that are active in go2rtc")
+	flag.BoolVar(&f.ingressOnly, "ingress-only", false, "Accept only requests from Home Assistant ingress and from this machine")
+	flag.Parse()
+	return f
 }
 
 func main() {
-	cfgPath := flag.String("config", "config.json", "Path to NVR config JSON")
-	haOptPath := flag.String("ha-options", "", "Optional path to Home Assistant /data/options.json")
-	serverName := flag.String("name", "", "Display name of this NVR server (overrides config)")
-	listenAddr := flag.String("addr", "", "HTTP listen address (overrides config)")
-	go2rtcURL := flag.String("go2rtc", "", "Add/set go2rtc server URL")
-	dataDir := flag.String("data", "", "Directory for recordings and metadata (overrides config)")
-	discover := flag.Bool("discover", false, "Discover cameras from all configured go2rtc servers on startup")
-	enableActive := flag.Bool("enable-active", false, "Auto-enable currently active go2rtc streams during discovery")
-	flag.Parse()
+	log.Printf("go2rtc-nvr %s", version)
+	if err := run(parseFlags()); err != nil {
+		log.Fatal(err)
+	}
+}
 
-	cfg, created, err := config.LoadOrCreate(*cfgPath)
+func run(f flags) error {
+	cfg, firstStart, err := config.Load(f.config)
 	if err != nil {
-		log.Fatalf("load config: %v", err)
+		return err
 	}
-
-	haDiscover := false
-	haEnableActive := false
-	if *haOptPath != "" {
-		haDiscover, haEnableActive = applyHAOptions(*haOptPath, cfg, created)
-	}
-
-	if *serverName != "" || *listenAddr != "" || *go2rtcURL != "" || *dataDir != "" {
-		if err := cfg.Update(func(c *config.Config) {
-			if *serverName != "" {
-				c.ServerName = *serverName
-			}
-			if *listenAddr != "" {
-				c.ListenAddr = *listenAddr
-			}
-			if *dataDir != "" {
-				c.DataDir = *dataDir
-			}
-			if *go2rtcURL != "" {
-				u := strings.TrimRight(strings.TrimSpace(*go2rtcURL), "/")
-				name := config.ServerDisplayName(u)
-				id := config.SanitizeID(name)
-				if created {
-					c.Servers = []config.ServerConfig{{
-						ID:   id,
-						Name: name,
-						URL:  u,
-					}}
-				} else {
-					exists := false
-					for _, s := range c.Servers {
-						if s.URL == u {
-							exists = true
-							break
-						}
-					}
-					if !exists {
-						c.Servers = append(c.Servers, config.ServerConfig{
-							ID:   id,
-							Name: name,
-							URL:  u,
-						})
-					}
-				}
-			}
-		}); err != nil {
-			log.Fatalf("save config overrides: %v", err)
+	if f.haOptions != "" {
+		opt, err := readAddonOptions(f.haOptions)
+		if err == nil {
+			f.discover = f.discover || opt.AutoDiscover
+			f.enableActive = f.enableActive || opt.EnableActive
+			f.ingressOnly = f.ingressOnly || opt.IngressOnly
+			err = cfg.Update(func(d *config.Data) error { opt.apply(d, firstStart); return nil })
+		}
+		if err != nil {
+			log.Printf("warning: add-on options ignored: %v", err)
 		}
 	}
-
-	if created || *discover || haDiscover {
-		added, derr := cfg.DiscoverAllServers(*enableActive || haEnableActive)
-		if derr != nil {
-			log.Printf("warning: go2rtc discovery failed: %v", derr)
-			if created {
-				_ = cfg.Save()
-			}
-		} else {
-			log.Printf("discovered %d camera(s) across %d server(s)", added, len(cfg.Snapshot().Servers))
-		}
+	if err := applyFlags(cfg, f, firstStart); err != nil {
+		return err
 	}
 
 	snap := cfg.Snapshot()
 	store, err := nvr.NewStore(snap.DataDir)
 	if err != nil {
-		log.Fatalf("init recording store: %v", err)
+		return err
 	}
+	client := go2rtc.NewClient()
+	mgr := nvr.NewManager(cfg, store, client)
 
-	mgr := nvr.NewManager(cfg, store)
-	mgr.Start()
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
 
-	srv := web.NewServer(cfg, store, mgr)
-	httpSrv := &http.Server{
-		Addr:              snap.ListenAddr,
-		Handler:           srv.Handler(),
+	handler := web.NewServer(cfg, store, mgr, client, version).Handler()
+	if f.ingressOnly {
+		handler = web.IngressOnly(handler)
+	}
+	srv := &http.Server{
+		Handler:           handler,
 		ReadHeaderTimeout: 10 * time.Second,
+		// Ends event streams and live views on shutdown.
+		BaseContext: func(net.Listener) context.Context { return ctx },
+	}
+	ln, err := net.Listen("tcp", snap.ListenAddr)
+	if err != nil {
+		return err
+	}
+	log.Printf("listening on %s, recordings in %s", ln.Addr(), snap.DataDir)
+
+	mgr.Start()
+	if firstStart || f.discover {
+		go discover(ctx, mgr, f.enableActive)
 	}
 
-	go func() {
-		log.Printf("go2rtc-nvr listening on http://localhost%s (%d go2rtc server(s))", snap.ListenAddr, len(snap.Servers))
-		if err := httpSrv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
-			log.Fatalf("http server: %v", err)
-		}
-	}()
-
-	sigCh := make(chan os.Signal, 1)
-	signal.Notify(sigCh, os.Interrupt, syscall.SIGTERM)
-	<-sigCh
+	serveErr := make(chan error, 1)
+	go func() { serveErr <- srv.Serve(ln) }()
+	select {
+	case <-ctx.Done():
+		err = nil
+	case err = <-serveErr:
+	}
 
 	log.Println("shutting down...")
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	stop()
+	mgr.Stop() // first, so that running recordings are saved
+	shutdownCtx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
-	_ = httpSrv.Shutdown(ctx)
-	mgr.Stop()
-	log.Println("bye")
+	_ = srv.Shutdown(shutdownCtx)
+	if errors.Is(err, http.ErrServerClosed) {
+		err = nil
+	}
+	return err
+}
+
+func applyFlags(cfg *config.Config, f flags, firstStart bool) error {
+	if f.data != "" && f.haOptions != "" {
+		cfg.OverrideDataDir(f.data)
+	}
+	return cfg.Update(func(d *config.Data) error {
+		if f.name != "" {
+			d.ServerName = f.name
+		}
+		if f.addr != "" {
+			d.ListenAddr = f.addr
+		}
+		if f.data != "" && f.haOptions == "" {
+			d.DataDir = f.data
+		}
+		if f.go2rtcURL == "" {
+			return nil
+		}
+		clean, _, _, err := config.CleanURL(f.go2rtcURL)
+		if err != nil {
+			return err
+		}
+		if firstStart {
+			d.Servers = nil
+		}
+		if slices.ContainsFunc(d.Servers, func(s config.Server) bool { return s.URL == clean }) {
+			return nil
+		}
+		_, err = d.AddServer(config.Server{URL: f.go2rtcURL})
+		return err
+	})
+}
+
+// discover looks for cameras in the background. After a host reboot go2rtc often
+// starts later than the NVR, so it tries again for a few minutes.
+func discover(ctx context.Context, mgr *nvr.Manager, enableActive bool) {
+	for delay := 5 * time.Second; ; delay *= 2 {
+		added, err := mgr.DiscoverAll(ctx, enableActive)
+		if err == nil {
+			log.Printf("discovery: %d new camera(s)", added)
+			return
+		}
+		if delay > 3*time.Minute || ctx.Err() != nil {
+			log.Printf("discovery gave up: %v", err)
+			return
+		}
+		log.Printf("discovery failed, next try in %s: %v", delay, err)
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(delay):
+		}
+	}
 }

@@ -1,0 +1,285 @@
+// Settings: general, storage, recording defaults, go2rtc servers and cameras.
+import { $, api, attempt, bytes, h, icon, iconButton, toast } from './util.js';
+import { langMode, setLang, t } from './i18n.js';
+import { applyTheme, themeMode } from './ha.js';
+import { openMenu } from './menu.js';
+import { state, loadCameras, loadHealth } from './state.js';
+import { confirmDialog, field, openDialog, select, toggle } from './dialogs.js';
+import { zoneEditor } from './zones.js';
+
+let active = false;
+let config = null;
+
+const number = (value, min, max, step = 1) => h('input', { type: 'number', value, min, max, step, required: true, inputMode: 'decimal' });
+const text = (value = '', props = {}) => h('input', { type: 'text', value, autocomplete: 'off', spellcheck: false, ...props });
+const button = (label, onclick, cls = '') => h('button', { type: 'button', class: 'btn ' + cls, onclick }, label);
+const card = (title, ...content) => h('section', { class: 'card' }, h('h2', { class: 'card-header' }, title), ...content);
+const row = (label, control, hint) => h('label', { class: 'setting' }, h('span', {}, label, hint && h('small', {}, hint)), control);
+const path = (kind, id, rest = '') => `api/${kind}/${encodeURIComponent(id)}${rest}`;
+
+const MODES = () => ['hybrid', 'bitrate', 'jpeg', 'continuous', 'off'].map(m => [m, t('mode_' + m)]);
+
+/** Reads inputs keyed by API field; numbers stay numbers. */
+const values = inputs => Object.fromEntries(Object.entries(inputs).map(([k, el]) =>
+  [k, el.type === 'number' ? Number(el.value) : el.type === 'checkbox' ? el.checked : el.value.trim()]));
+
+async function reload() {
+  config = await api.get('api/config');
+  await Promise.all([loadCameras(), loadHealth()]);
+  await render();
+}
+
+/** Submits a form: saves, confirms and redraws. */
+const form = (body, save, ...actions) => h('form', {
+  onsubmit: e => {
+    e.preventDefault();
+    attempt(async () => { await save(); toast(t('saved')); await reload(); });
+  },
+}, h('div', { class: 'card-content' }, body), h('div', { class: 'card-actions' }, actions, h('button', { type: 'submit', class: 'btn' }, t('save'))));
+
+// --- Cards ---
+
+function appearanceCard() {
+  const box = (options, value, onchange) => select(options, value, { class: 'field-box', onchange: e => onchange(e.target.value) });
+  const name = text(config.server_name, { required: true });
+  return card(t('appearance'), form([
+    row(t('theme'), box([['auto', t('theme_auto')], ['light', t('theme_light')], ['dark', t('theme_dark')]], themeMode(), applyTheme)),
+    row(t('language'), box([['auto', t('lang_auto')], ['en', 'English'], ['sk', 'Slovenčina']], langMode(), setLang)),
+    h('p', { class: 'hint', style: 'padding:0 0 16px' }, t('device_hint')),
+    field(t('nvr_name'), name),
+  ], () => api.put('api/config', { server_name: name.value })));
+}
+
+/** What fills the disk, like in the storage settings of Home Assistant. */
+function diskUsage(health) {
+  const locked = health.stats.locked_bytes, recordings = health.stats.total_bytes - locked;
+  const total = health.total_bytes, free = health.free_bytes;
+  const parts = [
+    ['bar_rec', recordings, 'var(--primary-color)'], ['bar_locked', locked, 'var(--accent-color)'],
+    ['bar_other', Math.max(0, total - free - recordings - locked), 'var(--secondary-text-color)'],
+  ].filter(([, size]) => size > 0);
+  return [
+    total > 0 && h('div', { class: 'bar' }, parts.map(([, size, color]) => h('i', { style: `width:${size / total * 100}%;--c:${color}` }))),
+    h('div', { class: 'legend' }, [...parts, total > 0 && ['bar_free', free, 'color-mix(in srgb, var(--disabled-color) 40%, transparent)']].filter(Boolean)
+      .map(([key, size, color]) => h('span', { class: 'tag', style: `--c:${color}` }, t(key), h('b', {}, bytes(size))))),
+  ];
+}
+
+async function storageCard() {
+  const def = config.defaults, health = state.health;
+  const dir = text(config.data_dir, { required: true });
+  const quota = number(def.max_storage_gb, 0, 1e6, 'any'), days = number(def.retention_days, 0, 3650);
+  const max = def.max_storage_gb * 1024 ** 3;
+  const { locations } = await api.get('api/storage/locations').catch(() => ({ locations: [] }));
+  const chips = locations.map(loc => h('button', {
+    type: 'button', class: 'chip', title: loc.path, 'aria-pressed': String(loc.path === config.data_dir),
+    onclick: e => { dir.value = loc.path; for (const c of e.currentTarget.parentElement.children) c.setAttribute('aria-pressed', String(c === e.currentTarget)); },
+  }, icon('harddisk'), `${loc.label} (${bytes(loc.free_bytes)})`));
+  // The NVR frees space by itself, so this means that it has nothing left to delete.
+  const low = health.free_bytes < health.reserve_bytes;
+  return card(t('storage'), form([
+    low && h('div', { class: 'alert' }, icon('alert'), h('span', {}, t('low_space', { free: bytes(health.free_bytes) }))),
+    diskUsage(health),
+    h('div', { class: 'form' },
+      field(t('quota'), quota, max > 0 && t('quota_line', { used: bytes(health.stats.total_bytes - health.stats.locked_bytes), max: bytes(max) })), field(t('retention'), days),
+      h('div', { class: 'full' }, field(t('storage_path'), dir, t('storage_hint'))),
+      h('div', { class: 'chips full' }, chips)),
+  ], () => api.put('api/config', { data_dir: dir.value, defaults: { max_storage_gb: Number(quota.value), retention_days: Number(days.value) } }),
+  button(t('test_write'), () => attempt(async () => {
+    const res = await api.post('api/storage/test', { data_dir: dir.value });
+    toast(t('write_ok', { free: bytes(res.free_bytes) }));
+  }), 'plain'),
+  button(t('clean_now'), () => attempt(async () => {
+    const res = await api.post('api/storage/rotate');
+    toast(t('deleted_n', { n: res.deleted }));
+    await reload();
+  }), 'plain')));
+}
+
+function defaultsCard() {
+  const d = config.defaults;
+  const inputs = {
+    motion_mode: select(MODES(), d.motion_mode),
+    pre_buffer_seconds: number(d.pre_buffer_seconds, 1, 60),
+    post_record_seconds: number(d.post_record_seconds, 1, 600),
+    max_clip_seconds: number(d.max_clip_seconds, 10, 3600),
+    bitrate_sensitivity: number(d.bitrate_sensitivity, 1.05, 20, 'any'),
+    bitrate_min_bytes: number(d.bitrate_min_bytes, 1, 1e6),
+    bitrate_consecutive: number(d.bitrate_consecutive, 1, 15),
+    jpeg_interval_ms: number(d.jpeg_interval_ms, 500, 60000),
+    jpeg_threshold: number(d.jpeg_threshold, 1, 255),
+    jpeg_area_percent: number(d.jpeg_area_percent, .1, 100, 'any'),
+  };
+  return card(t('defaults'), form([
+      h('div', { class: 'form' },
+        h('div', { class: 'full' }, field(t('mode'), inputs.motion_mode, t('mode_hint'))),
+        field(t('pre_buffer'), inputs.pre_buffer_seconds), field(t('post_record'), inputs.post_record_seconds), field(t('max_clip'), inputs.max_clip_seconds)),
+      h('details', {}, h('summary', {}, t('advanced')), h('div', { class: 'form' },
+        field(t('sensitivity'), inputs.bitrate_sensitivity), field(t('min_bytes'), inputs.bitrate_min_bytes), field(t('consecutive'), inputs.bitrate_consecutive),
+        field(t('jpeg_interval'), inputs.jpeg_interval_ms), field(t('jpeg_threshold'), inputs.jpeg_threshold), field(t('jpeg_area'), inputs.jpeg_area_percent))),
+    ], () => api.put('api/config', { defaults: values(inputs) })));
+}
+
+const discover = (request) => attempt(async () => {
+  const { added } = await api.post(request);
+  toast(t('discovered', { n: added }));
+  await reload();
+});
+
+const removeServer = s => attempt(async () => {
+  if (!await confirmDialog(t('delete'), t('confirm_del_server', { name: s.name }))) return;
+  await api.del(path('servers', s.id));
+  await reload();
+});
+
+const testServer = s => attempt(async () => {
+  const res = await api.post(path('servers', s.id, '/test'));
+  toast(t('test_ok', { version: res.version, n: res.stream_count }));
+});
+
+/** A list item: a click opens it, the rest is in its menu. */
+function listRow(name, title, hint, open, control, menu, cls = '') {
+  const more = iconButton('dots', t('more'), () => openMenu(more, menu));
+  return h('div', { class: 'list-row ' + cls }, icon(name),
+    h('button', { type: 'button', class: 'list-main', onclick: open }, h('strong', {}, title), h('small', {}, hint)), control, more);
+}
+
+function serversCard() {
+  return card(t('servers'),
+    h('div', { class: 'list' }, config.servers.length
+      ? config.servers.map(s => listRow('server', s.name, `${s.url} · ${t('cameras_n', { n: s.camera_count })}`, () => serverDialog(s), null, [
+        { icon: 'pencil', label: t('edit'), run: () => serverDialog(s) },
+        { icon: 'pulse', label: t('test'), run: () => testServer(s) },
+        { icon: 'refresh', label: t('discover_cams'), run: () => discover(path('servers', s.id, '/discover')) },
+        '-',
+        { icon: 'delete', label: t('delete'), danger: true, run: () => removeServer(s) },
+      ]))
+      : h('p', { class: 'card-content muted' }, t('no_servers'))),
+    h('div', { class: 'card-actions' }, button(t('add_server'), () => serverDialog(null), 'plain')));
+}
+
+function serverDialog(s) {
+  const inputs = {
+    name: text(s?.name),
+    url: text(s?.url, { required: true, placeholder: 'http://192.168.1.10:1984' }),
+    username: text(s?.username),
+    password: h('input', { type: 'password', autocomplete: 'new-password' }),
+  };
+  const tls = toggle(t('insecure_tls'), { checked: !!s?.insecure_tls });
+  const find = toggle(t('find_after_add'), { checked: true });
+  openDialog({
+    title: s ? t('edit_server', { name: s.name }) : t('add_server'),
+    submit: t('save'),
+    body: h('div', { class: 'form' },
+      field(t('name'), inputs.name), field(t('url'), inputs.url),
+      field(t('username'), inputs.username), field(s ? t('password_keep') : t('password'), inputs.password),
+      h('div', { class: 'full' }, tls), !s && h('div', { class: 'full' }, find)),
+    onSubmit: () => attempt(async () => {
+      const body = { ...values(inputs), password: inputs.password.value, insecure_tls: tls.firstChild.checked };
+      const res = s ? await api.put(path('servers', s.id), body)
+        : await api.post('api/servers' + (find.firstChild.checked ? '?discover=1' : ''), body);
+      if (res.discover_error) toast(res.discover_error, true);
+      else toast(res.added ? t('discovered', { n: res.added }) : t('saved'));
+      await reload();
+      return true;
+    }).then(done => done === true),
+  });
+}
+
+const removeCamera = c => attempt(async () => {
+  if (!await confirmDialog(t('delete'), t('confirm_del_camera', { name: c.name }))) return;
+  await api.del(path('cameras', c.id));
+  await reload();
+});
+
+function camerasCard() {
+  const servers = new Map(config.servers.map(s => [s.id, s.name]));
+  const edit = c => attempt(() => editCamera(c.id));
+  const position = new Map(state.cameras.map((c, i) => [c.id, i]));
+  const list = config.cameras.toSorted((a, b) => position.get(a.id) - position.get(b.id));
+  const cameraRow = c => listRow('live', c.name,
+    [servers.size > 1 && servers.get(c.server_id), c.stream, c.motion_mode && t('mode_' + c.motion_mode)].filter(Boolean).join(' · '),
+    () => edit(c),
+    toggle('', {
+      checked: c.enabled, title: t('cam_enabled'), 'aria-label': `${t('cam_enabled')}: ${c.name}`,
+      onchange: e => attempt(async () => { await api.post(path('cameras', c.id, '/enable'), { enabled: e.target.checked }); await reload(); }),
+    }), [
+      { icon: 'pencil', label: t('edit'), run: () => edit(c) },
+      '-',
+      { icon: 'delete', label: t('delete'), danger: true, run: () => removeCamera(c) },
+    ], c.enabled ? '' : 'off');
+  return card(t('cameras'),
+    h('div', { class: 'list' }, list.length ? list.map(cameraRow) : h('p', { class: 'card-content muted' }, t('no_cameras'))),
+    h('div', { class: 'card-actions' },
+      button(t('discover_cams'), () => discover('api/go2rtc/discover'), 'plain'),
+      button(t('add_camera'), () => attempt(() => editCamera(null)), 'plain')));
+}
+
+/** Opens the dialog of an existing camera, or of a new one for id === null. */
+export async function editCamera(id) {
+  // Always start from the stored values: a status only knows effective ones.
+  config = await api.get('api/config');
+  const c = config.cameras.find(x => x.id === id) || { enabled: true, server_id: config.servers[0]?.id };
+  const streams = h('datalist', { id: 'streams' });
+  const inputs = {
+    name: text(c.name),
+    server_id: select(config.servers.map(s => [s.id, s.name]), c.server_id),
+    stream: text(c.stream, { required: true, list: 'streams' }),
+    detect_stream: text(c.detect_stream, { list: 'streams' }),
+    motion_mode: select([['', t('mode_default')], ...MODES()], c.motion_mode || ''),
+    pre_buffer_seconds: number(c.pre_buffer_seconds || 0, 0, 60),
+    post_record_seconds: number(c.post_record_seconds || 0, 0, 600),
+    bitrate_sensitivity: number(c.bitrate_sensitivity || 0, 0, 20, 'any'),
+    bitrate_min_bytes: number(c.bitrate_min_bytes || 0, 0, 1e6),
+    bitrate_consecutive: number(c.bitrate_consecutive || 0, 0, 15),
+    jpeg_area_percent: number(c.jpeg_area_percent || 0, 0, 100, 'any'),
+  };
+  const enabled = toggle(t('cam_enabled'), { checked: c.enabled });
+  const listStreams = () => api.get(path('servers', inputs.server_id.value, '/streams'))
+    .then(res => streams.replaceChildren(...res.streams.map(s => h('option', { value: s.name })))).catch(() => {});
+  inputs.server_id.onchange = listStreams;
+  listStreams();
+
+  let zones = null;
+  const zoneDetails = id && h('details', {
+    ontoggle: e => { if (e.target.open && !zones) { zones = zoneEditor(id, c.zones); e.target.append(zones.el, h('small', { class: 'hint', style: 'padding:4px 0 0' }, t('zones_hint'))); } },
+  }, h('summary', {}, t('zones') + (c.zones?.length ? ` (${c.zones.length})` : '')));
+
+  openDialog({
+    title: c.name || t('add_camera'),
+    submit: t('save'),
+    body: [streams, h('div', { class: 'form' },
+      h('div', { class: 'full' }, enabled),
+      field(t('name'), inputs.name), field(t('server'), inputs.server_id),
+      field(t('main_stream'), inputs.stream), field(t('detect_stream'), inputs.detect_stream),
+      h('div', { class: 'full' }, field(t('mode'), inputs.motion_mode))),
+    zoneDetails,
+    h('details', {}, h('summary', {}, t('advanced')), h('p', { class: 'muted', style: 'padding-bottom:16px' }, t('zero_default')), h('div', { class: 'form' },
+      field(t('pre_buffer'), inputs.pre_buffer_seconds), field(t('post_record'), inputs.post_record_seconds),
+      field(t('sensitivity'), inputs.bitrate_sensitivity), field(t('min_bytes'), inputs.bitrate_min_bytes),
+      field(t('consecutive'), inputs.bitrate_consecutive), field(t('jpeg_area'), inputs.jpeg_area_percent)))],
+    onSubmit: () => attempt(async () => {
+      const body = { ...values(inputs), enabled: enabled.firstChild.checked };
+      if (zones) body.zones = zones.value();
+      if (id) await api.put(path('cameras', id), body); else await api.post('api/cameras', body);
+      toast(t('saved'));
+      if (active) await reload(); else await loadCameras();
+      return true;
+    }).then(done => done === true),
+  });
+}
+
+async function render() {
+  if (!active || !config || !state.health) return;
+  const storage = await storageCard();
+  const { health } = state;
+  $('tab-settings').replaceChildren(camerasCard(), defaultsCard(), storage, serversCard(), appearanceCard(),
+    h('p', { class: 'about' }, `go2rtc NVR ${health.version} · ${t('about_line', { n: health.stats.total_recordings, mb: health.sys_mb.toFixed(0) })}`, h('br'), 'made by ',
+      h('a', { href: 'https://kjubounmedia.com/', target: '_blank', rel: 'noopener' }, 'kjubounmedia'), ' & AI'));
+}
+
+export const settingsView = {
+  show() { active = true; return attempt(reload); },
+  hide() { active = false; },
+  relabel() { if (active) render(); },
+};

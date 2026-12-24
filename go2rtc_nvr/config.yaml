@@ -1,15 +1,16 @@
 name: "go2rtc NVR"
-version: "1.5.1"
+version: "1.8.0"
 slug: "go2rtc_nvr"
-description: "Ultra-lightweight Go NVR with motion recording, FIFO quota rotation, and Home Assistant styled web player for go2rtc"
+description: "Lightweight NVR for go2rtc: records streams without transcoding, detects motion and plays all cameras in sync"
 url: "https://github.com/kubonm/go2rtc-nvr"
 arch:
   - amd64
   - aarch64
-  - armv7
 startup: application
 boot: auto
 init: false
+# Clips in progress are finished and indexed on stop.
+timeout: 30
 host_network: true
 ingress: true
 ingress_port: 8090
@@ -22,6 +23,7 @@ map:
   - share:rw
 options:
   server_name: "Home Assistant NVR"
+  ingress_only: true
   storage_path: "/media/go2rtc-nvr"
   smb_url: ""
   smb_user: ""
@@ -37,6 +39,7 @@ options:
   enable_active: false
 schema:
   server_name: str
+  ingress_only: bool
   storage_path: str
   smb_url: str?
   smb_user: str?

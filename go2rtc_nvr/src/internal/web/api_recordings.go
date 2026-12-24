@@ -1,0 +1,145 @@
+package web
+
+import (
+	"fmt"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"time"
+
+	"go2rtc-nvr/internal/config"
+	"go2rtc-nvr/internal/nvr"
+)
+
+const defaultListLimit = 200
+
+// listRecordings filters by camera (repeatable), date, trigger and a from/to
+// range in RFC 3339. The range also returns clips that only overlap it.
+func (s *Server) listRecordings(w http.ResponseWriter, r *http.Request) error {
+	q := r.URL.Query()
+	f := nvr.RecordingFilter{
+		Date: q.Get("date"), Trigger: q.Get("trigger"), Locked: q.Get("locked") == "1", Limit: defaultListLimit,
+	}
+	for _, id := range q["camera"] {
+		if id != "" {
+			f.CameraIDs = append(f.CameraIDs, id)
+		}
+	}
+	for name, dst := range map[string]*time.Time{"from": &f.From, "to": &f.To} {
+		if v := q.Get(name); v != "" {
+			t, err := time.Parse(time.RFC3339, v)
+			if err != nil {
+				return fmt.Errorf("%s: %w", name, config.ErrInvalid)
+			}
+			*dst = t
+		}
+	}
+	if n, err := strconv.Atoi(q.Get("limit")); err == nil && n >= 0 {
+		f.Limit = n // 0 = everything
+	}
+	return ok(w, map[string]any{
+		"recordings": s.store.List(f),
+		"dates":      s.store.Dates(f.CameraIDs...),
+		"stats":      s.store.Stats(),
+	})
+}
+
+// videoChunk bounds the answer to an open-ended range request.
+const videoChunk = 1 << 20
+
+// chunkRange turns "bytes=N-" into a bounded range. A player asks for the rest
+// of the file, reads some seconds ahead and then keeps the connection open.
+// Browsers allow only six of them per server, so a few cameras side by side
+// would block each other. After a bounded answer the player simply asks again.
+func chunkRange(header string) string {
+	from, isRange := strings.CutPrefix(header, "bytes=")
+	from, isOpen := strings.CutSuffix(from, "-")
+	start, err := strconv.ParseInt(from, 10, 64)
+	if !isRange || !isOpen || err != nil || start < 0 {
+		return header
+	}
+	return fmt.Sprintf("bytes=%d-%d", start, start+videoChunk-1)
+}
+
+func (s *Server) recordingVideo(w http.ResponseWriter, r *http.Request) {
+	path, rec, found := s.store.Seekable(r.PathValue("id"))
+	if !found {
+		http.NotFound(w, r)
+		return
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	defer f.Close()
+	info, err := f.Stat()
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	w.Header().Set("Content-Type", "video/mp4")
+	if r.URL.Query().Get("download") == "1" {
+		w.Header().Set("Content-Disposition", fmt.Sprintf("attachment; filename=%q", rec.CameraID+"_"+filepath.Base(path)))
+	} else if header := r.Header.Get("Range"); header != "" {
+		r.Header.Set("Range", chunkRange(header))
+	}
+	http.ServeContent(w, r, "", info.ModTime(), f)
+}
+
+func (s *Server) recordingThumb(w http.ResponseWriter, r *http.Request) {
+	path, found := s.store.ThumbPath(r.PathValue("id"))
+	if !found {
+		http.NotFound(w, r)
+		return
+	}
+	w.Header().Set("Cache-Control", "private, max-age=86400")
+	http.ServeFile(w, r, path)
+}
+
+// updateRecording locks or unlocks a clip.
+func (s *Server) updateRecording(w http.ResponseWriter, r *http.Request) error {
+	var in struct {
+		Locked *bool `json:"locked"`
+	}
+	if err := readJSON(r, &in); err != nil {
+		return err
+	}
+	if in.Locked == nil {
+		return fmt.Errorf("locked is required: %w", config.ErrInvalid)
+	}
+	rec, err := s.store.SetLocked(r.PathValue("id"), *in.Locked)
+	if err != nil {
+		return err
+	}
+	return ok(w, rec)
+}
+
+func (s *Server) deleteRecording(w http.ResponseWriter, r *http.Request) error {
+	id := r.PathValue("id")
+	n, err := s.store.Delete(id)
+	if err != nil {
+		return err
+	}
+	if n == 0 {
+		return fmt.Errorf("recording %q: %w", id, config.ErrNotFound)
+	}
+	return ok(w, map[string]bool{"deleted": true})
+}
+
+func (s *Server) bulkDelete(w http.ResponseWriter, r *http.Request) error {
+	var in struct {
+		IDs []string `json:"ids"`
+	}
+	if err := readJSON(r, &in); err != nil {
+		return err
+	}
+	n, err := s.store.Delete(in.IDs...)
+	resp := map[string]any{"deleted": n}
+	if err != nil {
+		resp["error"] = err.Error()
+	}
+	return ok(w, resp)
+}

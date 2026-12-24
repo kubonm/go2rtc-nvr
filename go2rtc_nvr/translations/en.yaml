@@ -2,6 +2,9 @@ configuration:
   server_name:
     name: NVR Server Name
     description: Display name shown in the NVR console header and browser title.
+  ingress_only:
+    name: Access only through Home Assistant
+    description: Port 8090 has no login. While this is on, the NVR opens only from the Home Assistant sidebar. Turn it off only if you need direct access in your home network.
   storage_path:
     name: Recordings storage folder
     description: Local or Home Assistant mounted network storage path (e.g. /media/go2rtc-nvr, /media/my_nas/nvr, or /share/nvr).
@@ -23,7 +26,7 @@ configuration:
     name: Ignore untrusted TLS certificate
   motion_mode:
     name: Default motion detection mode
-    description: "bitrate = full-GOP P-frame analysis (0% CPU), hybrid = GOP P-frame + JPEG backup, jpeg = periodic JPEG diff."
+    description: "bitrate = sizes of compressed frames, no load at all; hybrid = the same, confirmed by a snapshot; jpeg = regular snapshots; continuous = record everything."
   retention_days:
     name: Retention (days)
     description: Automatically delete recordings older than this many days (0 = keep forever).
