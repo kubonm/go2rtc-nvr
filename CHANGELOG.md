@@ -2,6 +2,10 @@
 
 All notable changes to **NVR (go2rtc)** are documented in this file.
 
+## [2.2.5] - 2026-12-25
+- Playback has **one player** again. The second one above the list of clips is gone; on a phone its controls appear in the picture, which stays at the top, once the player is scrolled out of sight.
+- **A tap on the picture pauses at once** and shows it. It used to wait for a second tap, and an impatient one skipped or opened fullscreen instead.
+
 ## [2.2.4] - 2026-12-25
 - **Smoother fast playback on a slow or unsteady network**: up to 20 seconds of playback are loaded ahead instead of 6, also while it is paused.
 - From 4× on, the next three clips are loaded ahead even when saving mobile data. They used to be opened only one by one.

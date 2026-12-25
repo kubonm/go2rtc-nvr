@@ -14,7 +14,7 @@ import { clips, groupEvents } from './clips.js';
 import { SyncPlayer } from './syncplayer.js';
 import { SeekBar } from './seekbar.js';
 import { Timeline } from './timeline.js';
-import { Stage } from './stage.js';
+import { oneColumn, Stage } from './stage.js';
 import { sound } from './sound.js';
 import { markFalse } from './tuning.js';
 
@@ -30,7 +30,7 @@ const timeline = new Timeline($('pb-timeline'), clips, {
   range: (edge, ms) => setEdge(edge, ms),
 });
 
-// The player is in the picture and once more above the list of clips.
+// The second one is for a phone, in the picture while the player is scrolled away.
 const seekBars = [
   new SeekBar($('pb-seek'), clips, (ms, done) => scrub(ms, done)),
   new SeekBar($('cl-seek'), clips, (ms, done) => scrub(ms, done), { pictures: false }),
@@ -564,6 +564,14 @@ const view = new Stage($('tab-playback'), {
   running: () => player.playing,
   busy: () => seekBars.some(bar => bar.dragging),
 });
+/** On a phone the picture stays at the top; once the player has gone under it, the picture gets its controls. */
+function placeControls() {
+  const under = oneColumn() && !view.full && $('pb-play').getBoundingClientRect().top < $('pb-stage').getBoundingClientRect().bottom;
+  const { classList } = $('tab-playback');
+  if (under === classList.contains('scrolled')) return;
+  classList.toggle('scrolled', under);
+  view.wake();
+}
 player.controlsHidden = () => view.asleep;
 player.onFullscreen = () => view.toggleFull();
 
@@ -636,6 +644,8 @@ export function initPlayback() {
     const box = $('clips-list').getBoundingClientRect(), at = row.getBoundingClientRect();
     listAway = at.bottom < box.top || at.top > box.bottom;
   }, { passive: true });
+  addEventListener('scroll', () => { if (active) placeControls(); }, { passive: true });
+  addEventListener('resize', () => { if (active) placeControls(); });
   $('clips-select').onclick = () => { selecting = !selecting; selected.clear(); renderList(); };
   $('clips-all').onclick = () => {
     const all = selected.size < listed.length;

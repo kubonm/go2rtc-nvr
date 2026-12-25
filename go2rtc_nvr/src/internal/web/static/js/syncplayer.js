@@ -27,7 +27,8 @@ class Tile {
     this.gap = h('button', { type: 'button', class: 'tile-gap', hidden: true, onclick: () => player.jumpToNext(cam.id) }, this.gapText, this.gapNext);
     this.name = h('strong', { class: 'tile-name' }, cam.name);
     this.focusBtn = iconButton('expand', '', () => player.setFocus(player.focus ? null : cam.id));
-    let touch = false, asleep = false, timer = 0;
+    let touch = false, asleep = false, toggled = false, timer = 0;
+    const toggle = () => { toggled = true; player.toggle(); this.#flash(player.playing ? 'play' : 'pause'); };
     this.el = h('div', {
       class: 'tile',
       onpointerdown: e => { touch = e.pointerType === 'touch'; asleep = touch && player.controlsHidden(); },
@@ -35,18 +36,20 @@ class Tile {
         // The first touch only brings the hidden controls back.
         if (e.target.closest('button') || e.detail > 1 || asleep) return;
         clearTimeout(timer);
-        // Where a double click has a meaning of its own, wait whether it comes.
-        if (touch || player.tiles.length > 1) timer = setTimeout(() => player.toggle(), 250);
-        else player.toggle();
+        toggled = false;
+        // A finger gets its answer at once. Among more cameras a double click of
+        // the mouse chooses one, so wait whether it comes.
+        if (!touch && player.tiles.length > 1) timer = setTimeout(toggle, 250);
+        else toggle();
       },
       // A finger skips on the sides, like in other video apps.
       ondblclick: e => {
         if (e.target.closest('button')) return;
         clearTimeout(timer);
+        if (toggled) { toggled = false; player.toggle(); } // take back what the first click did
         const box = this.el.getBoundingClientRect(), x = (e.clientX - box.left) / box.width;
         if (touch && (x < .35 || x > .65)) return this.#skip(x < .5 ? -1 : 1);
         if (player.tiles.length > 1) return player.setFocus(player.focus ? null : cam.id);
-        if (!touch) player.toggle(); // take back what the first click did
         player.onFullscreen();
       },
     },
@@ -57,6 +60,12 @@ class Tile {
       v.addEventListener('error', () => { if (v === this.video && this.clip && v.getAttribute('src')) { this.failed = true; this.#overlay(); } });
       for (const name of ['canplay', 'seeked', 'seeking', 'waiting']) v.addEventListener(name, () => { if (v === this.video) this.#overlay(); });
     }
+  }
+
+  #flash(name) {
+    this.el.querySelector('.flash')?.remove();
+    const mark = h('div', { class: 'flash', onanimationend: () => mark.remove() }, icon(name));
+    this.el.append(mark);
   }
 
   #skip(direction) {

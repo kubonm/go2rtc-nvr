@@ -364,6 +364,8 @@ select option { background: var(--card-background-color); color: var(--primary-t
 .tile .spinner { position: absolute; left: calc(50% - 14px); top: calc(50% - 14px); }
 .tile .skip { position: absolute; inset: 0 auto 0 0; width: 40%; display: grid; place-content: center; font-size: 16px; font-weight: 500; background: rgba(255, 255, 255, .18); border-radius: 0 50% 50% 0; animation: fade .5s forwards; pointer-events: none; }
 .tile .skip.next { inset: 0 0 0 auto; border-radius: 50% 0 0 50%; }
+.tile .flash { position: absolute; left: calc(50% - 28px); top: calc(50% - 28px); width: 56px; height: 56px; padding: 12px; border-radius: 50%; background: rgba(0, 0, 0, .55); animation: fade .6s forwards; pointer-events: none; }
+.tile .flash .icon { width: 100%; height: 100%; }
 @keyframes fade { 60% { opacity: 1; } to { opacity: 0; } }
 
 /* The player lies over the bottom of the picture and fades out while it plays */
@@ -373,6 +375,7 @@ select option { background: var(--card-background-color); color: var(--primary-t
   --secondary-text-color: #ddd; --disabled-text-color: #888; --disabled-color: #fff; --hover: rgba(255, 255, 255, .15); --ha-color-on-primary-normal: #fff;
 }
 .idle .player { opacity: 0; pointer-events: none; }
+.mini-player { display: none; }
 .deck { grid-area: deck; min-width: 0; overflow: hidden; }
 .seek { display: flex; align-items: center; gap: 8px; padding: 4px 16px 0; font-size: 12px; font-variant-numeric: tabular-nums; color: var(--secondary-text-color); }
 .seek > span { min-width: 32px; font-size: calc(12px * var(--kt)); }
@@ -435,8 +438,6 @@ select option { background: var(--card-background-color); color: var(--primary-t
 .clips { grid-area: clips; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
 .clips-head { display: flex; flex-wrap: wrap; align-items: center; gap: 0 4px; padding: 0 0 0 16px; min-height: 48px; border-bottom: 1px solid var(--divider-color); }
 .clips-head strong { font-size: 16px; font-weight: 500; }
-.clips-player { flex: none; border-bottom: 1px solid var(--divider-color); }
-.clips-player .controls-row { justify-content: center; }
 /* A wide panel shows several columns */
 .clips-list { overflow-y: auto; flex: 1; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, calc(250px * var(--k))), 1fr)); align-content: start; }
 .clips-list > .hour, .clips-list > .empty { grid-column: 1 / -1; }
@@ -616,6 +617,15 @@ kbd { padding: 1px 6px; border-radius: 4px; background: var(--ha-color-fill-neut
     align-self: stretch; z-index: auto; padding: 0; border-radius: 0; background: none; color: inherit; opacity: 1; pointer-events: auto;
     --secondary-text-color: inherit; --disabled-text-color: inherit; --disabled-color: inherit; --hover: inherit; --ha-color-on-primary-normal: inherit;
   }
+  /* The same controls in the picture, which stays at the top, while the player is under it */
+  .playback.scrolled:not(.full) .mini-player {
+    display: block; position: absolute; inset: auto 0 0; z-index: 6; padding: 12px 0 0; pointer-events: none; transition: opacity .2s;
+    background: linear-gradient(transparent, rgba(0, 0, 0, .75) 60%); color: #fff;
+    --secondary-text-color: #ddd; --disabled-text-color: #888; --disabled-color: #fff; --hover: rgba(255, 255, 255, .15); --ha-color-on-primary-normal: #fff;
+  }
+  .mini-player > .seek, .mini-player .transport { pointer-events: auto; }
+  .playback.idle .mini-player { opacity: 0; }
+  .playback.idle .mini-player * { pointer-events: none; }
   .controls-row { flex-wrap: wrap; }
   .timeline-tools { flex-wrap: wrap; }
   .timeline-tools .chips { flex-basis: 100%; padding: 4px 0; }
@@ -624,6 +634,9 @@ kbd { padding: 1px 6px; border-radius: 4px; background: var(--ha-color-fill-neut
   .transport { flex-basis: 100%; justify-content: center; gap: 4px; }
   .transport .icon-btn { width: 48px; height: 48px; padding: 12px; }
   .play-btn { width: 52px; height: 52px; padding: 13px; }
+  .mini-player .transport .icon-btn { width: 40px; height: 40px; padding: 8px; }
+  .mini-player .play-btn { width: 40px; height: 40px; padding: 9px; }
+  .playback #pb-none:not([hidden]) ~ .mini-player { display: none; }
   .now-playing { padding-left: 4px; }
   .now-playing span { display: none; }
   .timeline { max-height: none; }
