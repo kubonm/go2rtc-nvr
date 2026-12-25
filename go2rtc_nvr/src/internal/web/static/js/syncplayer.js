@@ -9,7 +9,7 @@ import { t } from './i18n.js';
 import { arrange } from './stage.js';
 import { Zoom } from './zoom.js';
 import { sound, unlock } from './sound.js';
-import { ClipCache, upcoming } from './ahead.js';
+import { ClipCache, fast, upcoming } from './ahead.js';
 
 const MAX_WAIT = 4000; // a broken clip must not block the other cameras forever
 const LOOK_AHEAD = 300; // ms between looks at what comes next
@@ -170,6 +170,10 @@ export class SyncPlayer extends EventTarget {
     document.addEventListener('visibilitychange', () => { this.#last = performance.now(); });
     document.addEventListener('click', () => this.tiles.forEach(tile => tile.unlock()), true);
     sound.addEventListener('change', () => this.#applySound());
+    // A pause is the best time to load what a fast playback will need.
+    setInterval(() => {
+      if (!this.playing && fast(this.rate) && !document.hidden && this.visible.some(x => x.clip)) this.#lookAhead(performance.now());
+    }, LOOK_AHEAD * 2);
   }
 
   #emit(name) { this.dispatchEvent(new Event(name)); }
@@ -272,7 +276,7 @@ export class SyncPlayer extends EventTarget {
       const clip = next.find(c => c.camera_id === tile.cam.id);
       if (clip) tile.prepare(clip, this.rate);
     }
-    this.cache.want(more, this.visible.every(x => x.supplied(this.rate)));
+    this.cache.want(more, this.visible.every(x => x.supplied(this.rate)), this.rate);
   }
 
   play() {

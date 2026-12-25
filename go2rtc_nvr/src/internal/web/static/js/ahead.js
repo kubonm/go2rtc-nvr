@@ -4,10 +4,12 @@
 // next one. So the faster it plays, the more clips are loaded ahead.
 import { saving, videoURL } from './util.js';
 
-const AHEAD = 6000; // of real time
-const PER_CAMERA = 4;
+const AHEAD = 20000; // of real time, enough to bridge a few seconds of a bad network
+const PER_CAMERA = 16;
+const FAST = 4; // from this speed on
+const SAVING = 2; // clips in memory while saving data, only at a high speed
 const LOADS = 2; // at once: browsers open only six connections to a server
-const MEMORY = (navigator.deviceMemory || 8) > 4 ? 160e6 : 80e6;
+const MEMORY = (navigator.deviceMemory || 8) > 4 ? 240e6 : 100e6;
 
 /**
  * The next clips of the cameras in the order they will be played, as far as
@@ -37,6 +39,9 @@ export function upcoming(clips, cameraIds, ms, { rate, skipGaps }) {
   return out;
 }
 
+/** At a high speed the clips are over too soon to load them only when needed. */
+export const fast = rate => rate >= FAST;
+
 /** Whole clips in memory. A video element reads the first one of a camera on its own. */
 export class ClipCache {
   #items = new Map(); // clip id -> {blob, size, stop}
@@ -45,8 +50,9 @@ export class ClipCache {
    * Keeps these clips, the most urgent first, and forgets all others. New ones
    * are only loaded when the network has nothing more important to do.
    */
-  want(list, idle) {
-    if (saving()) list = []; // the clip that follows is still opened by the player
+  want(list, idle, rate = 1) {
+    // The clip that follows is still opened by the player.
+    if (saving()) list = list.slice(0, fast(rate) ? SAVING : 0);
     let room = MEMORY;
     const keep = list.filter(clip => (room -= clip.size_bytes) > 0), ids = new Set(keep.map(clip => clip.id));
     for (const [id, item] of this.#items) if (!ids.has(id)) this.#drop(id, item);

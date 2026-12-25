@@ -2,6 +2,10 @@
 
 All notable changes to **NVR (go2rtc)** are documented in this file.
 
+## [2.2.4] - 2026-12-25
+- **Smoother fast playback on a slow or unsteady network**: up to 20 seconds of playback are loaded ahead instead of 6, also while it is paused.
+- From 4× on, the next three clips are loaded ahead even when saving mobile data. They used to be opened only one by one.
+
 ## [2.2.3] - 2026-12-25
 - **Order of cameras**: all of them are sorted at once by dragging, in Live → ⋮ → Order of cameras or in Settings. It applies to the live view, playback and events.
 - **Smoother fast playback**: the faster it plays, the more clips are loaded ahead, as long as the network has time for it.
