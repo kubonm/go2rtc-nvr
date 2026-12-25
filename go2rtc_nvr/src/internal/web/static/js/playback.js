@@ -564,9 +564,10 @@ const view = new Stage($('tab-playback'), {
   running: () => player.playing,
   busy: () => seekBars.some(bar => bar.dragging),
 });
-/** On a phone the picture stays at the top; once the player has gone under it, the picture gets its controls. */
+/** On a phone the picture stays at the top. Once half of the play button is under it, the controls move into the picture. */
 function placeControls() {
-  const under = oneColumn() && !view.full && $('pb-play').getBoundingClientRect().top < $('pb-stage').getBoundingClientRect().bottom;
+  const button = $('pb-play').getBoundingClientRect();
+  const under = oneColumn() && !view.full && (button.top + button.bottom) / 2 < $('pb-stage').getBoundingClientRect().bottom;
   const { classList } = $('tab-playback');
   if (under === classList.contains('scrolled')) return;
   classList.toggle('scrolled', under);

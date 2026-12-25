@@ -2,6 +2,9 @@
 
 All notable changes to **NVR (go2rtc)** are documented in this file.
 
+## [2.2.6] - 2026-12-25
+- On a phone the controls of playback are never shown twice while scrolling. Once they appear in the picture, those below it are hidden.
+
 ## [2.2.5] - 2026-12-25
 - Playback has **one player** again. The second one above the list of clips is gone; on a phone its controls appear in the picture, which stays at the top, once the player is scrolled out of sight.
 - **A tap on the picture pauses at once** and shows it. It used to wait for a second tap, and an impatient one skipped or opened fullscreen instead.
