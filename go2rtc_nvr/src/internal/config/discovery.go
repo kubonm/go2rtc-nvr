@@ -11,6 +11,7 @@ type Stream struct {
 	Name   string `json:"name"`
 	Active bool   `json:"active"`
 	HasURL bool   `json:"has_url"`
+	TwoWay bool   `json:"two_way"` // takes sound for the speaker of the camera
 	// URL often contains camera credentials, so it never leaves the backend.
 	URL string `json:"-"`
 }

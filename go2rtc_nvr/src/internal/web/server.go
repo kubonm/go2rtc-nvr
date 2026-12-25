@@ -80,7 +80,6 @@ func (s *Server) Handler() http.Handler {
 	admin("PUT /api/servers/{id}", s.updateServer)
 	admin("DELETE /api/servers/{id}", s.deleteServer)
 	admin("POST /api/servers/{id}/test", s.testServer)
-	admin("POST /api/servers/{id}/discover", s.discoverServer)
 	admin("GET /api/servers/{id}/streams", s.serverStreams)
 	admin("POST /api/go2rtc/discover", s.discoverAll)
 
@@ -91,8 +90,12 @@ func (s *Server) Handler() http.Handler {
 	admin("DELETE /api/cameras/{id}", s.deleteCamera)
 	admin("POST /api/cameras/{id}/enable", s.enableCamera)
 	admin("GET /api/cameras/{id}/tuning", s.cameraTuning)
+	admin("GET /api/cameras/{id}/stream", s.cameraStream)
 	camera(config.LevelControl, "POST /api/cameras/{id}/record", s.recordCamera)
 	camera(config.LevelLive, "GET /api/cameras/{id}/snapshot.jpg", s.cameraSnapshot)
+	camera(config.LevelView, "GET /api/cameras/{id}/timelapse", s.timelapse)
+	mux.Handle("GET /api/cameras/{id}/timelapse/{picture}", s.camera(config.LevelView, http.HandlerFunc(s.timelapsePicture)))
+	mux.Handle("GET /api/cameras/{id}/talk", s.camera(config.LevelControl, http.HandlerFunc(s.cameraTalk)))
 	mux.Handle("GET /api/cameras/{id}/ws", s.camera(config.LevelLive, http.HandlerFunc(s.cameraLive)))
 
 	user("GET /api/recordings", s.listRecordings)
@@ -102,14 +105,20 @@ func (s *Server) Handler() http.Handler {
 	mux.Handle("GET /api/recordings/{id}/video.mp4", s.clip(config.LevelView, http.HandlerFunc(s.recordingVideo)))
 	mux.Handle("GET /api/recordings/{id}/thumb.jpg", s.clip(config.LevelView, http.HandlerFunc(s.recordingThumb)))
 
+	user("GET /api/bin", s.listBin)
+	user("POST /api/bin/restore", s.restoreFromBin)
+	user("POST /api/bin/empty", s.emptyBin)
+	mux.Handle("GET /api/bin/{id}/thumb.jpg", s.anyCamera(http.HandlerFunc(s.binThumb)))
+
 	user("GET /api/export", s.exportInfo)
 	user("GET /api/export/video.mp4", s.exportVideo)
 
 	admin("GET /api/config", s.getConfig)
 	admin("PUT /api/config", s.updateConfig)
+	admin("GET /api/backup", s.backup)
+	admin("POST /api/backup", s.restoreBackup)
+	admin("GET /api/storage/usage", s.storageUsage)
 	admin("GET /api/storage/locations", s.storageLocations)
-	admin("POST /api/storage/test", s.testStorage)
-	admin("POST /api/storage/rotate", s.rotateStorage)
 	admin("POST /api/storage/clear", s.clearStorage)
 	admin("GET /api/history", s.history)
 
@@ -150,7 +159,7 @@ func (fn apiFunc) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case errors.Is(err, config.ErrNotFound):
 		code = http.StatusNotFound
-	case errors.Is(err, config.ErrConflict), errors.Is(err, nvr.ErrLocked), errors.Is(err, nvr.ErrReadOnly):
+	case errors.Is(err, config.ErrConflict), errors.Is(err, nvr.ErrLocked), errors.Is(err, nvr.ErrReadOnly), errors.Is(err, nvr.ErrDiskFull):
 		code = http.StatusConflict
 	case errors.Is(err, config.ErrInvalid):
 		code = http.StatusBadRequest

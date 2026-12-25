@@ -1,5 +1,6 @@
 // Recordings view: day navigation, camera choice, synchronized player,
 // timeline and clip list.
+import { openTimelapse } from './timelapse.js';
 import {
   $, addDays, api, attempt, bytes, clock, copyText, dayName, dayStart, debounce, duration, h, icon, iconButton,
   keepAwake, outdated, parseDay, pref, redraw, pressed, saveBlob, setIcon, stamp, thumbURL, toast, toClip, url, videoURL,
@@ -8,7 +9,8 @@ import { linkTo } from './ha.js';
 import { openMenu } from './menu.js';
 import { openCalendar } from './calendar.js';
 import { t } from './i18n.js';
-import { confirmDialog, openDialog } from './dialogs.js';
+import { openDialog } from './dialogs.js';
+import { binItem, deleteClips as moveToBin } from './bin.js';
 import { can, hasTapo, state } from './state.js';
 import { clips, groupEvents } from './clips.js';
 import { SyncPlayer } from './syncplayer.js';
@@ -267,11 +269,11 @@ function renderTime() {
 
 function renderLock() {
   const clip = player.currentClip;
-  $('pb-lock').hidden = !can('control', clip?.camera_id) || !!clip?.external;
+  $('pb-lock').hidden = !can('control', clip?.camera_id);
   $('pb-lock').disabled = !clip;
   pressed($('pb-lock'), clip?.locked);
   setIcon($('pb-lock'), clip?.locked ? 'lock' : 'lock-open');
-  $('pb-lock').title = t(clip?.locked ? 'unlock' : 'lock');
+  $('pb-lock').title = t(clip?.external ? 'keep' : clip?.locked ? 'unlock' : 'lock');
 }
 
 let rows = [], listed = [], marked = '';
@@ -384,9 +386,13 @@ const toggleFalse = list => markFalse(list, !list.every(c => c.false_alarm));
 /** Protects a clip from deleting or releases it. Returns the new state. */
 export async function toggleLock(clip) {
   return await attempt(async () => {
-    const rec = await api.put(`api/recordings/${encodeURIComponent(clip.id)}`, { locked: !clip.locked });
-    clip.locked = !!rec.locked;
-    clips.update(clip);
+    const { id } = clip;
+    if (clip.external) toast(t('keeping'), { ms: 0 });
+    const rec = await api.put(`api/recordings/${encodeURIComponent(id)}`, { locked: !clip.locked });
+    if (clip.external) toast(t('kept'));
+    // The clip of another view may be a different object.
+    Object.assign(clip, { id: rec.id, locked: !!rec.locked, external: !!rec.external });
+    clips.update(clip, id);
     renderLock();
     return clip.locked;
   });
@@ -446,47 +452,9 @@ async function exportRange() {
 
 // --- Deleting ---
 
-/** One clip can be brought back for a few seconds, more of them are asked for. */
-export async function deleteClips(ids) {
-  const all = ids;
-  ids = all.filter(id => !clips.get(id)?.locked);
-  const locked = all.length - ids.length;
-  if (locked && !ids.length) return toast(t('is_locked'), true);
-  if (ids.length === 1 && !locked) return deleteWithUndo(ids[0]);
-  if (!ids.length || !await confirmDialog(t('delete_title'), t('confirm_del_clips', { n: ids.length }), t('delete'))) return;
-  await attempt(async () => {
-    releaseFiles(ids);
-    const res = await api.post('api/recordings/bulk-delete', { ids });
-    if (res.error) toast(res.error, true);
-    else if (locked) toast(t('locked_kept', { n: locked }));
-    else toast(t('deleted_n', { n: res.deleted }));
-    if (res.deleted === ids.length) clips.remove(ids);
-    else reload();
-  });
-}
+export const deleteClips = ids => moveToBin(ids, releaseFiles);
 
-function deleteWithUndo(id) {
-  const UNDO_MS = 7000;
-  releaseFiles([id]);
-  const restore = clips.hide([id]);
-  let decided = false;
-  const decide = action => () => {
-    if (decided) return;
-    decided = true;
-    clearTimeout(timer);
-    removeEventListener('pagehide', commit);
-    action();
-  };
-  // Closing the page must not bring the clip back, hence keepalive.
-  const commit = decide(() => fetch(url(`api/recordings/${encodeURIComponent(id)}`), { method: 'DELETE', keepalive: true })
-    .then(async res => { if (!res.ok && res.status !== 404) throw new Error((await res.json()).error); })
-    .catch(err => { restore(); toast(err.message, true); }));
-  const timer = setTimeout(commit, UNDO_MS);
-  addEventListener('pagehide', commit);
-  toast(t('deleted_one'), { ms: UNDO_MS, action: { label: t('undo'), run: decide(restore) } });
-}
-
-/** Windows cannot delete a file that is being streamed. */
+/** Windows cannot move a file that is being streamed. */
 function releaseFiles(ids) {
   if (player.tiles.some(x => ids.includes(x.clip?.id))) player.destroyMedia();
 }
@@ -500,6 +468,7 @@ function showMenu() {
     { icon: 'download', label: t('download'), disabled: !clip, href: clip && videoURL(clip, true) },
     { icon: 'image', label: t('save_picture'), disabled: !picture, run: savePicture },
     { icon: 'link', label: t('copy_link'), run: copyLink },
+    player.visible.length === 1 && player.visible[0].cam.timelapse && { icon: 'timelapse', label: t('timelapse'), run: () => openTimelapse(player.visible[0].cam) },
     document.pictureInPictureEnabled && player.visible.length === 1 && { icon: 'pip', label: t('pip'), disabled: !picture, run: () => player.visible[0].video.requestPictureInPicture().catch(() => toast(t('pip_failed'), true)) },
     '-',
     { icon: 'jump', label: t('skip_gaps'), checked: player.skipGaps, run: () => { player.skipGaps = !player.skipGaps; pref.set('pb.gaps', player.skipGaps); } },
@@ -721,5 +690,7 @@ export const playbackView = {
     else if (active) renderToolbar();
   },
   recordingSaved(rec) { rec ? clips.add(toClip(rec)) : reload(); },
+  recordingsChanged: reload,
+  menu: () => [binItem()].filter(Boolean),
   reload,
 };

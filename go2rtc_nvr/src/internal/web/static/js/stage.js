@@ -7,20 +7,20 @@ const phone = matchMedia('(max-width: 870px)');
 /** A phone has everything in one column and the player below the picture. */
 export const oneColumn = () => phone.matches;
 
-/** Number of columns that gives n pictures the largest size in W x H; every picture has "extra" pixels below it. */
-export function arrange(n, W, H, extra = 0) {
+/** Number of columns that gives n pictures the largest size in W x H. */
+export function arrange(n, W, H) {
   const gap = 4;
   let best = { w: 0, cols: 1 };
   for (let cols = 1; cols <= n; cols++) {
     const rows = Math.ceil(n / cols);
-    const w = Math.min((W - gap * (cols - 1)) / cols, ((H - gap * (rows - 1)) / rows - extra) * 16 / 9);
+    const w = Math.min((W - gap * (cols - 1)) / cols, ((H - gap * (rows - 1)) / rows) * 16 / 9);
     if (w > best.w) best = { w, cols };
   }
   const rows = Math.ceil(n / best.cols);
   return {
     ...best,
     width: Math.ceil(best.w * best.cols + gap * (best.cols - 1)),
-    height: Math.ceil((best.w * 9 / 16 + extra) * rows + gap * (rows - 1)),
+    height: Math.ceil(best.w * 9 / 16 * rows + gap * (rows - 1)),
   };
 }
 

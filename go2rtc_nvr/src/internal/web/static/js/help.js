@@ -1,0 +1,297 @@
+// The guide: short topics that can be searched. Only those that the user can
+// make use of are listed, and the one about the open view is unfolded.
+import { h, icon } from './util.js';
+import { openDialog } from './dialogs.js';
+import { openNews } from './news.js';
+import { lang, t } from './i18n.js';
+import { can, state } from './state.js';
+
+const admin = () => state.me.admin;
+const records = () => can('view');
+
+// The view that a topic belongs to, its icon, who sees it, and [title, text] in both languages.
+const TOPICS = [
+  { icon: 'star', show: admin, en: ['First steps', `
+    <ol>
+      <li><b>Settings → go2rtc servers</b>: the NVR takes all pictures from go2rtc. <b>Test connection</b> shows whether it answers.</li>
+      <li><b>Settings → Cameras</b>: turn on the cameras that you want. A new one in go2rtc is offered by itself.</li>
+      <li><b>Settings → Storage</b>: choose the folder and how much space or how many days the recordings may take.</li>
+      <li>Walk past a camera. Within a minute its clip is in <b>Events</b>.</li>
+    </ol>
+    <p>A camera that you only want to look at: <b>⋮ → Only watch</b>. Nothing is recorded then.</p>`],
+  sk: ['Prvé kroky', `
+    <ol>
+      <li><b>Nastavenia → Servery go2rtc</b>: všetok obraz berie NVR z go2rtc. <b>Otestovať spojenie</b> ukáže, či odpovedá.</li>
+      <li><b>Nastavenia → Kamery</b>: zapnite kamery, ktoré chcete. Novú kameru z go2rtc vám NVR ponúkne samo.</li>
+      <li><b>Nastavenia → Úložisko</b>: vyberte priečinok a koľko miesta alebo dní smú nahrávky zabrať.</li>
+      <li>Prejdite sa pred kamerou. Do minúty je klip v <b>Udalostiach</b>.</li>
+    </ol>
+    <p>Kamera, na ktorú sa chcete iba pozerať: <b>⋮ → Iba pozerať</b>. Vtedy sa z nej nič nenahráva.</p>`] },
+
+  { view: 'live', icon: 'live', en: ['Live view', `
+    <ul>
+      <li><b>Click a camera</b> to see it large, in HD and with its latest recordings. <b>All</b> goes back to the grid.</li>
+      <li><b>Zoom</b> with the wheel or two fingers and drag the picture to move. The number in the corner shows all of it again.</li>
+      <li><b>⋮ of a camera</b>: picture in picture, timelapse and, for administrators, its state and settings. <b>⋮ at the top</b>: layout and order of cameras.</li>
+      <li><b>Swipe</b> over a large picture to get to the next camera.</li>
+      <li><b>⋮ at the top → Follow motion</b>, for a tablet on the wall: the camera with motion gets large and goes back 10 seconds after it ends. It works for cameras that the NVR records by motion.</li>
+      <li><b>Red button</b>: records right now, also without motion.</li>
+      <li>Sound is off at first. The choice is remembered on this device.</li>
+    </ul>`],
+  sk: ['Živý obraz', `
+    <ul>
+      <li><b>Kliknutím na kameru</b> ju uvidíte veľkú, v HD a s poslednými záznamami. Späť na mriežku sa dostanete cez <b>Všetky</b>.</li>
+      <li><b>Priblížite</b> kolieskom alebo dvoma prstami, ťahaním obraz posúvate. Číslo v rohu ukáže znova celý obraz.</li>
+      <li><b>⋮ pri kamere</b>: obraz v obraze, časozber a pre správcu aj jej stav a nastavenia. <b>⋮ hore</b>: rozloženie a poradie kamier.</li>
+      <li><b>Potiahnutím</b> po veľkom obraze prejdete na ďalšiu kameru.</li>
+      <li><b>⋮ hore → Sledovať pohyb</b>, pre tablet na stene: kamera s pohybom sa zväčší a 10 sekúnd po jeho konci sa vráti. Platí pre kamery, ktoré NVR nahráva pri pohybe.</li>
+      <li><b>Červené tlačidlo</b>: nahráva hneď, aj bez pohybu.</li>
+      <li>Zvuk je na začiatku vypnutý. Vašu voľbu si toto zariadenie zapamätá.</li>
+    </ul>`] },
+
+  { view: 'live', icon: 'mic', show: () => can('control'), en: ['Talking and Tapo controls', `
+    <ul>
+      <li><b>Microphone</b>: open one camera, hold the button and talk. Nothing is sent after you let go. The camera is muted meanwhile.</li>
+      <li>Talking needs a camera with two-way audio in go2rtc, a page with <b>https</b>, and you at home or on a VPN.</li>
+      <li><b>Arrows</b> turn a Tapo camera. The <b>star</b> between them holds the saved positions and the size of a step.</li>
+      <li><b>⋮ of the camera</b>: privacy mode, night vision, light and siren, as far as it has them.</li>
+      <li>All of this goes through the integration “Tapo: Cameras Control” in Home Assistant.</li>
+    </ul>`],
+  sk: ['Rozprávanie a ovládanie Tapo', `
+    <ul>
+      <li><b>Mikrofón</b>: otvorte jednu kameru, podržte tlačidlo a hovorte. Po pustení sa už nič neposiela. Zvuk z kamery je zatiaľ stíšený.</li>
+      <li>Treba kameru s obojsmerným zvukom v go2rtc, stránku cez <b>https</b> a byť doma alebo na VPN.</li>
+      <li><b>Šípky</b> otáčajú Tapo kameru. Pod <b>hviezdičkou</b> medzi nimi sú uložené polohy a veľkosť kroku.</li>
+      <li><b>⋮ pri kamere</b>: súkromný režim, nočné videnie, svetlo a siréna, podľa toho, čo má.</li>
+      <li>Toto všetko ide cez rozšírenie „Tapo: Cameras Control“ v Home Assistante.</li>
+    </ul>`] },
+
+  { view: 'playback', icon: 'playback', show: records, en: ['Playing recordings', `
+    <ul>
+      <li><b>One camera</b> shows a single one in full size. <b>Together</b> plays more of them at the same moment; <kbd>⤢</kbd> enlarges one and keeps the time.</li>
+      <li>The <b>slider</b> moves within the current clip, the <b>timeline</b> through the whole day.</li>
+      <li><b>Click the timeline</b> to play that moment, or the closest clip. Drag it to look around, zoom with the wheel or two fingers.</li>
+      <li>A click on the picture pauses. On a phone, a double tap on its side skips 10 seconds.</li>
+      <li><b>Speed</b> up to 16×. Time without recordings is skipped.</li>
+      <li><b>Live</b> shows the same camera as it is now.</li>
+    </ul>`],
+  sk: ['Prehrávanie záznamov', `
+    <ul>
+      <li><b>Jedna kamera</b> ukáže jednu na celú plochu. <b>Spolu</b> prehráva viac kamier v tom istom okamihu, <kbd>⤢</kbd> jednu zväčší a čas zostane.</li>
+      <li><b>Posuvník</b> posúva v práve prehrávanom klipe, <b>časová os</b> v celom dni.</li>
+      <li><b>Kliknutím na časovú os</b> spustíte daný okamih alebo najbližší klip. Ťahaním sa po nej pozeráte, kolieskom alebo dvoma prstami približujete.</li>
+      <li>Kliknutie na obraz pozastaví. V telefóne dvojité ťuknutie na okraj obrazu preskočí 10 sekúnd.</li>
+      <li><b>Rýchlosť</b> až 16×. Čas bez záznamu sa preskakuje.</li>
+      <li><b>Naživo</b> ukáže tú istú kameru, ako vyzerá teraz.</li>
+    </ul>`] },
+
+  { view: 'events', icon: 'history', show: records, en: ['Events and keeping clips', `
+    <ul>
+      <li>Clips less than a minute apart are one <b>event</b>. The arrow next to it shows all of them.</li>
+      <li>The number on the tab counts recordings since your last visit on this device.</li>
+      <li><b>Lock</b> keeps a clip until you unlock it. A clip of a Tapo camera is copied into the NVR, so it stays even when the original is deleted.</li>
+      <li><b>Download</b> one clip in its ⋮ menu. For a longer section choose the <b>scissors</b> above the timeline, drag its ends and download one file.</li>
+      <li>A <b>deleted</b> clip waits in the bin for 24 hours: <b>⋮ at the top → Bin</b>.</li>
+      <li><b>Hold a picture</b>, or leave the mouse on it, and the clip plays right there.</li>
+      <li><b>⋮ → Copy link to this moment</b> in Playback: send it to somebody else in your home.</li>
+    </ul>`],
+  sk: ['Udalosti a uloženie klipov', `
+    <ul>
+      <li>Klipy s odstupom do minúty sú jedna <b>udalosť</b>. Šípka pri nej ukáže všetky.</li>
+      <li>Číslo na karte počíta záznamy od vašej poslednej návštevy na tomto zariadení.</li>
+      <li><b>Zámok</b> uchová klip, kým ho neodomknete. Klip z Tapo kamery sa skopíruje do NVR, takže zostane, aj keď originál zmizne.</li>
+      <li><b>Stiahnuť</b> jeden klip sa dá v jeho menu ⋮. Pre dlhší úsek zvoľte <b>nožnice</b> nad časovou osou, potiahnite okraje a stiahnite jeden súbor.</li>
+      <li><b>Zmazaný</b> klip čaká 24 hodín v koši: <b>⋮ hore → Kôš</b>.</li>
+      <li><b>Podržte obrázok</b>, alebo na ňom nechajte myš, a klip sa prehrá priamo tam.</li>
+      <li><b>⋮ → Kopírovať odkaz na tento okamih</b> v Záznamoch: pošlite ho niekomu z domácnosti.</li>
+    </ul>`] },
+
+  { icon: 'timelapse', show: records, en: ['Timelapse and dashboard card', `
+    <ul>
+      <li><b>⋮ of a camera → Timelapse</b> plays one picture an hour as a week, a month or a year. The same time of day is calmer than the whole day.</li>
+      <li>The <b>arrow at the top</b> of the timelapse saves it as a video. The browser makes it, so the NVR has no work with it.</li>
+      <li>The first pictures appear after a few hours. A year of one camera takes about 400 MB.</li>
+      <li><b>Live → ⋮ at the top → Card for a dashboard</b> puts a live camera with its latest events on a dashboard of Home Assistant. Only its administrator can add it.</li>
+    </ul>`],
+  sk: ['Časozber a karta na dashboard', `
+    <ul>
+      <li><b>⋮ pri kamere → Časozber</b> prehrá jeden obrázok za hodinu ako týždeň, mesiac alebo rok. Rovnaká hodina každý deň je pokojnejšia než celý deň.</li>
+      <li><b>Šípka hore</b> v časozbere ho uloží ako video. Vytvorí ho prehliadač, takže NVR to nezaťaží.</li>
+      <li>Prvé obrázky pribudnú po pár hodinách. Rok jednej kamery zaberie asi 400 MB.</li>
+      <li><b>Naživo → ⋮ hore → Karta na dashboard</b> dá živú kameru s poslednými udalosťami na dashboard Home Assistanta. Pridať ju môže iba jeho správca.</li>
+    </ul>`] },
+
+  { view: 'settings', icon: 'tune', show: admin, en: ['When to record and false alarms', `
+    <p><b>Settings → Recording and motion</b> is for all cameras, each can have its own choice:</p>
+    <ul>
+      <li><b>Motion by bitrate</b>: motion makes the compressed frames larger. No load at all.</li>
+      <li><b>Verified by snapshot</b>: also compares two pictures. Fewer false alarms, and zones work.</li>
+      <li><b>By snapshots</b>: for cameras with a constant bitrate, where the first two see nothing.</li>
+    </ul>
+    <p>Too many needless clips?</p>
+    <ol>
+      <li>Mark a few of them as a <b>false alarm</b> in their ⋮ menu.</li>
+      <li>Open <b>Settings → Cameras → ⋮ → Suggestions from false alarms</b>. The NVR shows what would help and what it would miss.</li>
+      <li>Nothing changes until you choose <b>Apply</b>.</li>
+    </ol>
+    <p>Against cats and trees by the road use <b>Zones and size of motion</b> in the settings of the camera.</p>`],
+  sk: ['Kedy nahrávať a falošné poplachy', `
+    <p><b>Nastavenia → Nahrávanie a pohyb</b> platí pre všetky kamery, každá môže mať vlastnú voľbu:</p>
+    <ul>
+      <li><b>Pohyb podľa bitrate</b>: pohyb zväčší komprimované snímky. Úplne bez záťaže.</li>
+      <li><b>Overený snímkou</b>: navyše porovná dva obrázky. Menej falošných poplachov a fungujú zóny.</li>
+      <li><b>Podľa snímok</b>: pre kamery so stálym bitrate, kde prvé dve nič nevidia.</li>
+    </ul>
+    <p>Priveľa zbytočných klipov?</p>
+    <ol>
+      <li>Niekoľko z nich označte v ich menu ⋮ ako <b>falošný poplach</b>.</li>
+      <li>Otvorte <b>Nastavenia → Kamery → ⋮ → Návrhy podľa falošných poplachov</b>. NVR ukáže, čo by pomohlo a o čo by ste prišli.</li>
+      <li>Kým nezvolíte <b>Použiť</b>, nič sa nezmení.</li>
+    </ol>
+    <p>Na mačky a stromy pri ceste sú <b>Zóny a veľkosť pohybu</b> v nastavení kamery.</p>`] },
+
+  { icon: 'folder', show: admin, en: ['Recordings of Tapo cameras', `
+    <p>Tapo cameras record to their own SD card. The integration “Tapo: Cameras Control” copies it to Home Assistant and the NVR shows it in the same timeline.</p>
+    <ol>
+      <li><b>Settings → Recordings of Tapo cameras → Create a folder</b>, one for each camera. Copy its path.</li>
+      <li>In Home Assistant: <b>Settings → Devices & services → Tapo: Cameras Control → Configure → Configure media</b>. Paste the path into <b>Cold storage path</b> and set the hours to synchronize.</li>
+      <li>Back in the NVR choose <b>Find folders</b> and the go2rtc camera for each.</li>
+    </ol>
+    <p>New clips come with a delay, once the integration has downloaded them. How long they stay is set there, too.</p>`],
+  sk: ['Nahrávky Tapo kamier', `
+    <p>Tapo kamery nahrávajú na vlastnú SD kartu. Rozšírenie „Tapo: Cameras Control“ ich kopíruje do Home Assistanta a NVR ich ukáže v tej istej časovej osi.</p>
+    <ol>
+      <li><b>Nastavenia → Nahrávky Tapo kamier → Vytvoriť priečinok</b>, pre každú kameru jeden. Skopírujte jeho cestu.</li>
+      <li>V Home Assistante: <b>Nastavenia → Zariadenia a služby → Tapo: Cameras Control → Konfigurovať → Configure media</b>. Cestu vložte do <b>Cold storage path</b> a zadajte počet hodín na synchronizáciu.</li>
+      <li>Späť v NVR zvoľte <b>Nájsť priečinky</b> a ku každému kameru z go2rtc.</li>
+    </ol>
+    <p>Nové klipy pribudnú s oneskorením, až keď ich rozšírenie stiahne. Aj to, ako dlho zostanú, sa nastavuje tam.</p>`] },
+
+  { icon: 'harddisk', show: admin, en: ['Disk space and backup', `
+    <ul>
+      <li><b>Settings → Storage</b> says for how many days the space lasts and which camera takes the most.</li>
+      <li>Over the <b>quota</b> or the number of <b>days</b> the oldest clips are deleted by themselves. Locked ones stay.</li>
+      <li>When something else fills the disk, the NVR deletes its oldest clips, too, but always keeps the last 24 hours.</li>
+      <li><b>Clear disk</b> deletes all recordings, or those of one camera. It asks first.</li>
+      <li>Another <b>folder</b> applies to new recordings, the old ones stay where they are.</li>
+      <li><b>Settings → Backup of settings</b> saves cameras, zones and users into a file and takes them back.</li>
+    </ul>`],
+  sk: ['Miesto na disku a záloha', `
+    <ul>
+      <li><b>Nastavenia → Úložisko</b> ukáže, na koľko dní miesto vystačí a ktorá kamera zaberá najviac.</li>
+      <li>Nad <b>kvótu</b> alebo počet <b>dní</b> sa najstaršie klipy mažú samé. Zamknuté zostanú.</li>
+      <li>Keď disk zaplní niečo iné, NVR tiež maže svoje najstaršie klipy, ale posledných 24 hodín nechá vždy.</li>
+      <li><b>Vyčistiť disk</b> zmaže všetky nahrávky alebo nahrávky jednej kamery. Najprv sa spýta.</li>
+      <li>Iný <b>priečinok</b> platí pre nové nahrávky, staré zostanú, kde sú.</li>
+      <li><b>Nastavenia → Záloha nastavení</b> uloží kamery, zóny a používateľov do súboru a vie ich z neho vrátiť.</li>
+    </ul>`] },
+
+  { icon: 'account', show: admin, en: ['Other people and notifications', `
+    <ul>
+      <li><b>Settings → Users</b>: administrators of Home Assistant may do everything, the others nothing until you allow it. A single camera can have a level of its own.</li>
+      <li><b>Settings → Notifications</b>: install the free app <b>ntfy</b> on the phone, subscribe to the topic shown there and choose <b>Send a test</b>.</li>
+      <li>Whoever knows the name of the topic sees the pictures, so keep the random one.</li>
+      <li><b>Settings → History</b> shows outages, deleted recordings and who changed what.</li>
+    </ul>`],
+  sk: ['Ďalší ľudia a upozornenia', `
+    <ul>
+      <li><b>Nastavenia → Používatelia</b>: správcovia Home Assistanta môžu všetko, ostatní nič, kým im to nepovolíte. Jednotlivá kamera môže mať vlastnú úroveň.</li>
+      <li><b>Nastavenia → Upozornenia</b>: do telefónu nainštalujte bezplatnú appku <b>ntfy</b>, prihláste sa na odber zobrazenej témy a zvoľte <b>Poslať skúšobnú</b>.</li>
+      <li>Kto pozná názov témy, vidí aj obrázky, preto nechajte ten náhodný.</li>
+      <li><b>Nastavenia → História</b> ukáže výpadky, zmazané nahrávky a kto čo zmenil.</li>
+    </ul>`] },
+
+  { icon: 'keyboard', show: () => matchMedia('(hover: hover)').matches, en: ['Keyboard', `
+    <dl>
+      <dt><kbd>Space</kbd></dt><dd>play or pause</dd>
+      <dt><kbd>←</kbd> <kbd>→</kbd></dt><dd>10 seconds back or forward; in the live view turn the camera</dd>
+      <dt><kbd>↑</kbd> <kbd>↓</kbd></dt><dd>newer or older clip; in the live view turn the camera</dd>
+      <dt><kbd>,</kbd> <kbd>.</kbd></dt><dd>one frame back or forward</dd>
+      <dt><kbd>1</kbd>–<kbd>9</kbd> <kbd>0</kbd></dt><dd>choose a camera, all cameras</dd>
+      <dt><kbd>N</kbd></dt><dd>from the recording to the live picture</dd>
+      <dt><kbd>T</kbd></dt><dd>hold to talk through the live camera</dd>
+      <dt><kbd>S</kbd></dt><dd>save the picture</dd>
+      <dt><kbd>X</kbd></dt><dd>false alarm</dd>
+      <dt><kbd>I</kbd> <kbd>O</kbd></dt><dd>start and end of the section to export</dd>
+      <dt><kbd>F</kbd> <kbd>M</kbd></dt><dd>fullscreen, sound</dd>
+      <dt><kbd>+</kbd> <kbd>−</kbd></dt><dd>zoom the timeline</dd>
+    </dl>`],
+  sk: ['Klávesnica', `
+    <dl>
+      <dt><kbd>medzerník</kbd></dt><dd>prehrať alebo pozastaviť</dd>
+      <dt><kbd>←</kbd> <kbd>→</kbd></dt><dd>o 10 sekúnd dozadu alebo dopredu, naživo otáčanie kamery</dd>
+      <dt><kbd>↑</kbd> <kbd>↓</kbd></dt><dd>novší alebo starší klip, naživo otáčanie kamery</dd>
+      <dt><kbd>,</kbd> <kbd>.</kbd></dt><dd>o snímku dozadu alebo dopredu</dd>
+      <dt><kbd>1</kbd> – <kbd>9</kbd> <kbd>0</kbd></dt><dd>výber kamery, všetky kamery</dd>
+      <dt><kbd>N</kbd></dt><dd>zo záznamu na živý obraz</dd>
+      <dt><kbd>T</kbd></dt><dd>podržaním hovoríte cez živú kameru</dd>
+      <dt><kbd>S</kbd></dt><dd>uložiť obrázok</dd>
+      <dt><kbd>X</kbd></dt><dd>falošný poplach</dd>
+      <dt><kbd>I</kbd> <kbd>O</kbd></dt><dd>začiatok a koniec úseku na export</dd>
+      <dt><kbd>F</kbd> <kbd>M</kbd></dt><dd>celá obrazovka, zvuk</dd>
+      <dt><kbd>+</kbd> <kbd>−</kbd></dt><dd>priblíženie časovej osi</dd>
+    </dl>`] },
+
+  { icon: 'alert', en: ['When something does not work', `
+    <h4>There is no picture or sound, or it stutters</h4>
+    <p>Choose <b>⋮ of the camera → State of the camera</b>. It follows the picture from the camera through go2rtc and the NVR to your device and says where the problem is and what helps.</p>
+    <h4>Somebody walked by and there is no clip</h4>
+    <p>Open <b>⋮ of the camera → State of the camera</b> and walk past the camera. If the bar at <b>Motion</b> does not reach the mark, lower the threshold of the camera. If it does not move at all, choose <b>Motion by snapshots</b>. See also whether the camera is set to <b>Live view only</b>.</p>
+    <h4>There is no sound</h4>
+    <p>Check the speaker button. <b>State of the camera</b> shows whether the camera sends any. It has to send sound to go2rtc, and older clips made without it stay silent.</p>
+    <h4>The live picture is delayed or stutters</h4>
+    <p>At home the browser connects straight to go2rtc, which needs its port 8555. Away from home it goes through the NVR and depends on your connection; <b>Settings → Appearance → Save data</b> helps.</p>
+    <h4>The microphone button is missing</h4>
+    <p>go2rtc does not know a speaker of this camera, or you do not have the right <b>Watch and control</b>. The NVR looks for speakers every 5 minutes, and only while the camera is connected.</p>
+    <h4>The arrows for turning are missing</h4>
+    <p>Choose the camera under <b>Timelapse, talking and turning</b> in its settings. The integration has to work in Home Assistant.</p>
+    <h4>A Tapo clip is missing</h4>
+    <p>The integration downloads clips one after another, which takes time. Look whether the synchronization of the camera runs in Home Assistant.</p>
+    <h4>Another user sees nothing</h4>
+    <p>Allow them cameras in <b>Settings → Users</b>.</p>`],
+  sk: ['Keď niečo nefunguje', `
+    <h4>Nejde obraz či zvuk, alebo to seká</h4>
+    <p>Zvoľte <b>⋮ pri kamere → Stav kamery</b>. Prejde cestu obrazu od kamery cez go2rtc a NVR až do vášho zariadenia a povie, kde je problém a čo pomôže.</p>
+    <h4>Niekto prešiel a klip nie je</h4>
+    <p>Otvorte <b>⋮ pri kamere → Stav kamery</b> a prejdite sa pred kamerou. Ak pásik pri položke <b>Pohyb</b> nedôjde k značke, znížte kamere prah. Ak sa nehýbe vôbec, zvoľte <b>Pohyb podľa snímok</b>. Pozrite aj, či kamera nie je nastavená na <b>Iba naživo</b>.</p>
+    <h4>Nie je počuť zvuk</h4>
+    <p>Skontrolujte tlačidlo reproduktora. <b>Stav kamery</b> ukáže, či vôbec nejaký posiela. Kamera musí zvuk do go2rtc posielať a staršie klipy nahrané bez neho zostanú tiché.</p>
+    <h4>Živý obraz mešká alebo seká</h4>
+    <p>Doma sa prehliadač spojí priamo s go2rtc, na to treba jeho port 8555. Mimo domu ide obraz cez NVR a záleží na vašom pripojení, pomôže <b>Nastavenia → Vzhľad → Šetriť dáta</b>.</p>
+    <h4>Chýba tlačidlo mikrofónu</h4>
+    <p>go2rtc nevie o reproduktore tejto kamery, alebo nemáte právo <b>Pozerať a ovládať</b>. NVR hľadá reproduktory každých 5 minút a iba vtedy, keď je kamera pripojená.</p>
+    <h4>Chýbajú šípky na otáčanie</h4>
+    <p>V nastavení kamery ju vyberte v časti <b>Časozber, rozprávanie a otáčanie</b>. Rozšírenie musí v Home Assistante fungovať.</p>
+    <h4>Chýba klip z Tapo kamery</h4>
+    <p>Rozšírenie sťahuje klipy postupne a chvíľu to trvá. Pozrite v Home Assistante, či synchronizácia kamery beží.</p>
+    <h4>Iný používateľ nič nevidí</h4>
+    <p>Povoľte mu kamery v časti <b>Nastavenia → Používatelia</b>.</p>`] },
+];
+
+// "zaznam" finds "záznam", too.
+const plain = text => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+
+/** Opens the guide at the topic about a view. */
+export function openHelp(view) {
+  const sk = lang() === 'sk';
+  const topics = TOPICS.filter(topic => topic.show?.() ?? true).map(topic => {
+    const [title, text] = topic[sk ? 'sk' : 'en'];
+    const box = h('details', {}, h('summary', {}, icon(topic.icon), title), h('div', { innerHTML: text }));
+    return { view: topic.view, box, words: plain(box.textContent) };
+  });
+  const first = topics.find(topic => topic.view === view);
+  const none = h('p', { class: 'hint', hidden: true }, t('help_none'));
+  const input = h('input', { type: 'search', placeholder: t('help_search'), 'aria-label': t('help_search') });
+  const search = () => {
+    const words = plain(input.value).split(/\s+/).filter(Boolean);
+    const found = topics.filter(topic => words.every(word => topic.words.includes(word)));
+    for (const topic of topics) {
+      topic.box.hidden = !found.includes(topic);
+      topic.box.open = words.length ? found.length <= 2 && found.includes(topic) : topic === first;
+    }
+    none.hidden = found.length > 0;
+  };
+  input.oninput = search;
+  search();
+  const dialog = openDialog({ title: t('help'), body: h('div', { class: 'help' }, h('label', { class: 'search' }, icon('search'), input), topics.map(topic => topic.box), none, h('button', { type: 'button', class: 'btn plain', onclick: () => { dialog.close(); openNews(); } }, icon('star'), t('news'))) });
+}

@@ -60,9 +60,11 @@ The NVR keeps one connection per camera and shares it between recording, motion 
 
 **Playback**
 - Several cameras in sync, 0.5× to 16×. Enlarge one of them without losing the moment.
+- A state of every camera that says whether a problem is in the camera, go2rtc, the NVR or the network.
 - Zoom into the picture with the wheel or two fingers, live and recorded.
 - One button from a recording to the live picture of the same camera and back.
-- Recordings of Tapo cameras that Home Assistant copies from their SD cards, in the same timeline.
+- Recordings of Tapo cameras that Home Assistant copies from their SD cards, in the same timeline. Lock one and it stays for good.
+- Timelapse from one picture an hour: a week, a month or a year of a camera, also as a video file.
 - A slider for the current recording, and a timeline from days to minutes, with scrubbing, thumbnails and filters. Time without recordings is skipped.
 - A picture preview above the slider, before you jump there.
 - Fullscreen with controls. The layout scales with the window, from a phone to a large monitor.
@@ -72,11 +74,15 @@ The NVR keeps one connection per camera and shares it between recording, motion 
 **Recording**
 - A few seconds before the event are always saved with it.
 - The oldest clips make room for new ones by size, by age, and when something else fills the disk.
-- Locked clips are never deleted. An accidental delete can be undone, and one button clears the disk.
+- Locked clips are never deleted. Deleted ones wait in a bin for 24 hours, and one button clears the disk.
+- An estimate of how many days the disk lasts, and which camera takes the most.
 - Clips interrupted by a power cut are repaired on the next start. Stalled streams reconnect by themselves.
 
 **Live view and events**
 - Light SD streams in the grid, HD for a single camera. Nothing is streamed into a hidden page.
+- Talk through cameras with two-way audio in go2rtc, and turn Tapo cameras, with saved positions.
+- Follow motion on a tablet on the wall: the camera with motion gets large.
+- A card for the dashboards of Home Assistant with a live camera and its latest events.
 - Messages with a picture to your phone through [ntfy](https://ntfy.sh), also without Home Assistant.
 - Less data on a mobile connection: the live view switches to the smaller stream.
 - Manual recording, sound, snapshots, picture in picture, a camera wall and your own order of cameras.
@@ -90,6 +96,7 @@ The NVR keeps one connection per camera and shares it between recording, motion 
 - Rights for each user and camera, from live only to deleting recordings.
 - Any number of go2rtc servers, with a login or a self-signed certificate. Cameras are found automatically.
 - Local folders, the network storage of Home Assistant, or an SMB share.
+- Backup of all settings in one file.
 - History of outages, errors and deleted recordings, and of who changed what.
 - English, with Slovak as a second language.
 
@@ -199,6 +206,8 @@ If a camera records too much, mark the needless clips as **false alarms** and ap
 | `,` / `.` | One frame back / forward |
 | `1`–`9` / `0` | Choose a camera / all of them |
 | `N` | Live picture of the camera |
+| `T` | Hold to talk through the live camera |
+| Arrows | Turn the live camera, if it can |
 | `X` | Mark or unmark a false alarm |
 | `I` / `O` | Start / end of the section to export |
 | `S` | Save the picture |

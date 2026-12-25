@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NVR</title>
+<style>
+  * { box-sizing: border-box; margin: 0; }
+  html { color-scheme: light dark; }
+  body { font: 14px/1.4 var(--ha-font-family-body, Roboto, sans-serif); color: var(--primary-text-color, #212121); background: transparent; overflow: hidden; -webkit-tap-highlight-color: transparent; }
+  button { font: inherit; color: inherit; border: 0; background: none; padding: 0; cursor: pointer; text-align: left; }
+  :focus-visible { outline: 2px solid var(--primary-color, #03a9f4); outline-offset: -2px; }
+  [hidden] { display: none !important; }
+  #view { position: relative; display: block; width: 100%; aspect-ratio: 16 / 9; background: #000; overflow: hidden; }
+  video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+  #name { position: absolute; inset: auto 0 0; padding: 28px 16px 10px; font-size: 16px; font-weight: 500; color: #fff; background: linear-gradient(transparent, rgba(0, 0, 0, .65)); pointer-events: none; }
+  #note { position: absolute; inset: 0; display: grid; place-content: center; padding: 16px; text-align: center; color: #ccc; }
+  #badges { position: absolute; top: 8px; right: 8px; display: flex; gap: 4px; }
+  #badges span { font-size: 12px; font-weight: 500; line-height: 24px; padding: 0 10px; border-radius: 12px; background: rgba(0, 0, 0, .55); color: #fff; }
+  #badges span::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 6px; border-radius: 50%; background: var(--c); }
+  .row { display: flex; gap: 8px; padding: 8px; overflow-x: auto; scrollbar-width: none; }
+  #cams button { flex: none; height: 32px; padding: 0 12px; border: 1px solid var(--divider-color, #ccc); border-radius: 8px; }
+  #cams [aria-pressed="true"] { border-color: transparent; background: var(--primary-color, #03a9f4); color: var(--text-primary-color, #fff); }
+  #events button { flex: 1 0 104px; max-width: 160px; font-size: 12px; }
+  #events .shot { position: relative; display: block; aspect-ratio: 16 / 9; border-radius: 8px; overflow: hidden; background: #111; }
+  #events img { display: block; width: 100%; height: 100%; object-fit: cover; }
+  #events .when { display: block; padding-top: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--secondary-text-color, #727272); }
+</style>
+</head>
+<body>
+<button id="view" type="button"><video muted autoplay playsinline></video><span id="note"></span><span id="badges"></span><span id="name"></span></button>
+<div id="cams" class="row" hidden></div>
+<div id="events" class="row" hidden></div>
+<script type="module" src="js/card.js"></script>
+</body>
+</html>

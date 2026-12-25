@@ -3,6 +3,7 @@ package web
 import (
 	"net/http"
 	"slices"
+	"strings"
 
 	"go2rtc-nvr/internal/config"
 	"go2rtc-nvr/internal/nvr"
@@ -147,7 +148,7 @@ func (s *Server) cameraSnapshot(w http.ResponseWriter, r *http.Request) error {
 	if r.URL.Query().Get("quality") == "hd" {
 		stream = st.Stream
 	}
-	jpeg, err := s.client.Snapshot(r.Context(), srv, stream)
+	jpeg, err := s.client.Snapshot(r.Context(), srv, stream, 0)
 	if err != nil {
 		return badGateway(from(r).explain(err))
 	}
@@ -164,4 +165,28 @@ func (s *Server) cameraTuning(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	return ok(w, tuning)
+}
+
+// timelapse lists the pictures taken every hour, by their local time.
+func (s *Server) timelapse(w http.ResponseWriter, r *http.Request) error {
+	return ok(w, map[string]any{"pictures": s.store.Timelapse(r.PathValue("id"))})
+}
+
+func (s *Server) timelapsePicture(w http.ResponseWriter, r *http.Request) {
+	name, found := s.store.TimelapsePath(r.PathValue("id"), strings.TrimSuffix(r.PathValue("picture"), ".jpg"))
+	if !found {
+		http.NotFound(w, r)
+		return
+	}
+	w.Header().Set("Cache-Control", "private, max-age=604800, immutable")
+	http.ServeFile(w, r, name)
+}
+
+// cameraStream tells where the picture of a camera gets stuck.
+func (s *Server) cameraStream(w http.ResponseWriter, r *http.Request) error {
+	st, err := s.mgr.StreamState(r.Context(), r.PathValue("id"))
+	if err != nil {
+		return err
+	}
+	return ok(w, st)
 }

@@ -174,27 +174,24 @@ func (s *Server) storageLocations(w http.ResponseWriter, r *http.Request) error 
 	})
 }
 
-func (s *Server) testStorage(w http.ResponseWriter, r *http.Request) error {
-	var in struct {
-		DataDir string `json:"data_dir"`
+// storageUsage estimates for how many days the space for recordings lasts.
+func (s *Server) storageUsage(w http.ResponseWriter, r *http.Request) error {
+	snap := s.cfg.Snapshot()
+	cameras, perDay := s.store.Usage(time.Now())
+	st := s.store.Stats()
+	resp := map[string]any{"cameras": cameras, "per_day": perDay}
+	free, total, found := nvr.DiskSpace(snap.DataDir)
+	room, limit := int64(-1), ""
+	if found {
+		room, limit = st.TotalBytes-st.LockedBytes+st.BinBytes+max(0, int64(free)-int64(nvr.Reserve(total))), "disk"
 	}
-	if err := readJSON(r, &in); err != nil {
-		return err
+	if quota := int64(snap.Defaults.MaxStorageGB * (1 << 30)); quota > 0 && (room < 0 || quota < room) {
+		room, limit = quota, "quota"
 	}
-	dir := strings.TrimSpace(in.DataDir)
-	if dir == "" {
-		return fmt.Errorf("storage path is required: %w", config.ErrInvalid)
+	if perDay > 0 && room >= 0 {
+		resp["days"], resp["limit"] = float64(room)/float64(perDay), limit
 	}
-	if err := nvr.CheckWritable(dir); err != nil {
-		return statusError{http.StatusBadRequest, err}
-	}
-	free, total, _ := nvr.DiskSpace(dir)
-	return ok(w, map[string]any{"ok": true, "data_dir": dir, "free_bytes": free, "total_bytes": total})
-}
-
-func (s *Server) rotateStorage(w http.ResponseWriter, r *http.Request) error {
-	deleted := s.mgr.RunRetention()
-	return ok(w, map[string]any{"deleted": deleted, "stats": s.store.Stats()})
+	return ok(w, resp)
 }
 
 // clearStorage deletes all recordings that are not locked, of one camera or, for

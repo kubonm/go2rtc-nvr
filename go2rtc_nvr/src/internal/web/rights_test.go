@@ -2,6 +2,7 @@ package web
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -301,5 +302,104 @@ func TestNotifyTokenStaysWithItsTopic(t *testing.T) {
 	}
 	for _, bad := range []string{"", "ntfy.sh/a", "https://ntfy.sh", "https://ntfy.sh/", "ftp://ntfy.sh/a", "https://u:p@ntfy.sh/a"} {
 		put(`{"enabled":true,"url":"`+bad+`"}`, 400)
+	}
+}
+
+func TestTimelapseAndKeepingNeedRights(t *testing.T) {
+	t.Parallel()
+	i := newIngress(t)
+	data := i.cfg.Snapshot().DataDir
+	at := time.Now().Add(-2 * time.Hour).Unix()
+	videos := filepath.Join(t.TempDir(), "tapo", "videos")
+	picture := filepath.Join(data, "timelapse", "yard", "2026-06-15")
+	for _, dir := range []string{videos, picture} {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for name, content := range map[string]string{
+		filepath.Join(videos, fmt.Sprintf("%d-%d.mp4", at, at+30)): "video", filepath.Join(picture, "12.jpg"): "picture",
+	} {
+		if err := os.WriteFile(name, []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	boss := "system-admin"
+	i.want("boss", boss, "PUT", "/api/users/ann", `{"name":"Ann","level":"none","cameras":{"yard":"view","cellar":"live"}}`, 200)
+	folder, _ := json.Marshal(map[string]string{"id": "yard", "path": filepath.Dir(videos)})
+	i.want("boss", boss, "POST", "/api/folders", string(folder), 200)
+
+	if out := i.want("ann", users, "GET", "/api/cameras/yard/timelapse", "", 200); !strings.Contains(out, "2026-06-15T12") {
+		t.Errorf("pictures = %s", out)
+	}
+	if out := i.want("ann", users, "GET", "/api/cameras/yard/timelapse/2026-06-15T12.jpg", "", 200); out != "picture" {
+		t.Errorf("picture = %q", out)
+	}
+	i.want("ann", users, "GET", "/api/cameras/yard/timelapse/2026-06-15T13.jpg", "", 404)
+	i.want("ann", users, "GET", "/api/cameras/yard/timelapse/..%2f..%2fx", "", 404)
+	i.want("ann", users, "GET", "/api/cameras/cellar/timelapse", "", 403)
+	i.want("ann", users, "GET", "/api/cameras/yard/talk", "", 403)
+
+	id := fmt.Sprintf("/api/recordings/tapo__yard__%d-%d", at, at+30)
+	i.want("ann", users, "PUT", id, `{"locked":true}`, 403)
+	i.want("boss", boss, "PUT", id, `{"false_alarm":true}`, 409)
+	out := i.want("boss", boss, "PUT", id, `{"locked":true}`, 200)
+	if !strings.Contains(out, `"locked":true`) || strings.Contains(out, `"external"`) || strings.Contains(out, `"id":"tapo__`) {
+		t.Errorf("kept = %s", out)
+	}
+}
+
+func TestBinNeedsRights(t *testing.T) {
+	t.Parallel()
+	i := newIngress(t)
+	boss := "system-admin"
+	i.want("boss", boss, "PUT", "/api/users/ann", `{"name":"Ann","level":"control","cameras":{"yard":"delete","hall":"none"}}`, 200)
+	i.want("boss", boss, "POST", "/api/recordings/bulk-delete", `{"ids":["clip_yard","clip_cellar","clip_hall"]}`, 200)
+
+	bin := func(id, groups string) []string {
+		return names(t, i.want(id, groups, "GET", "/api/bin", "", 200), "recordings", "id")
+	}
+	if got := bin("ann", users); !slices.Equal(got, []string{"clip_yard"}) {
+		t.Errorf("Ann sees %v", got)
+	}
+	i.want("ann", users, "POST", "/api/bin/restore", `{"ids":["clip_cellar","clip_hall"]}`, 404)
+	i.want("ann", users, "GET", "/api/bin/clip_hall/thumb.jpg", "", 404)
+	i.want("ann", users, "POST", "/api/bin/restore", `{"ids":["clip_yard"]}`, 200)
+	i.want("ann", users, "GET", "/api/recordings/clip_yard/video.mp4", "", 200)
+	i.want("ann", users, "POST", "/api/bin/empty", "", 200)
+	if got := bin("boss", boss); !slices.Equal(got, []string{"clip_cellar", "clip_hall"}) {
+		t.Errorf("Ann emptied the bin of others, left %v", got)
+	}
+	i.want("boss", boss, "POST", "/api/bin/empty", "", 200)
+	if got := bin("boss", boss); len(got) != 0 {
+		t.Errorf("left %v", got)
+	}
+}
+
+func TestBackupOverHTTP(t *testing.T) {
+	t.Parallel()
+	i := newIngress(t)
+	boss := "system-admin"
+	file := i.want("boss", boss, "GET", "/api/backup", "", 200)
+	i.want("boss", boss, "DELETE", "/api/cameras/hall", "", 200)
+	i.want("boss", boss, "POST", "/api/backup", `{"cameras":[]}`, 400)
+	i.want("boss", boss, "POST", "/api/backup", file, 200)
+	if got := names(t, i.want("boss", boss, "GET", "/api/cameras", "", 200), "cameras", "id"); !slices.Equal(got, []string{"cellar", "hall", "yard"}) {
+		t.Errorf("cameras = %v", got)
+	}
+	if out := i.want("boss", boss, "GET", "/api/storage/usage", "", 200); !strings.Contains(out, `"per_day":0`) {
+		t.Errorf("usage = %s", out)
+	}
+}
+
+// The state of a stream says what is wrong even when go2rtc is not there.
+func TestStreamState(t *testing.T) {
+	t.Parallel()
+	i := newIngress(t)
+	i.want("boss", "system-admin", "PUT", "/api/users/full", `{"name":"Full","level":"delete"}`, 200)
+	i.want("full", "system-users", "GET", "/api/cameras/yard/stream", "", 403)
+	i.want("boss", "system-admin", "GET", "/api/cameras/unknown/stream", "", 404)
+	if s := i.want("boss", "system-admin", "GET", "/api/cameras/yard/stream", "", 200); !strings.Contains(s, `"error":`) || !strings.Contains(s, `"found":false`) {
+		t.Errorf("state = %s", s)
 	}
 }

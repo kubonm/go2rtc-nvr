@@ -206,7 +206,7 @@ func TestCrossSiteRequestsAreRejected(t *testing.T) {
 		"ingress":          {map[string]string{"Origin": "http://ha.local:8123", "X-Ingress-Path": "/api/x"}, 200},
 		"ingress 2026.12+": {map[string]string{"Origin": "http://ha.local:8123", "X-Forwarded-Prefix": "/api/x"}, 200},
 	} {
-		req, _ := http.NewRequest("POST", r.url+"/api/storage/rotate", nil)
+		req, _ := http.NewRequest("POST", r.url+"/api/bin/empty", nil)
 		for k, v := range tc.header {
 			req.Header.Set(k, v)
 		}
@@ -358,5 +358,38 @@ func TestNewCamerasAreOnlyListed(t *testing.T) {
 	r.call("POST", "/api/cameras", map[string]any{"stream": before[0], "server_id": r.cfg.Snapshot().Servers[0].ID}, 201)
 	if after := names(); len(after) != len(before)-1 {
 		t.Errorf("offered %v after adding one of %v", after, before)
+	}
+}
+
+// The microphone goes to the stream that takes sound, not to the one that is watched.
+func TestTalkSignaling(t *testing.T) {
+	t.Parallel()
+	r := newRig(t)
+	r.call("POST", "/api/cameras", map[string]any{"stream": "yard_hd", "enabled": true, "motion_mode": "live"}, 201)
+	talks := func() bool {
+		return r.call("GET", "/api/cameras", nil, 200)["cameras"].([]any)[0].(map[string]any)["talk"].(bool)
+	}
+	waitFor(t, "the speaker to be found", talks)
+	address := "ws" + strings.TrimPrefix(r.url, "http") + "/api/cameras/yard_hd/talk"
+	conn, _, err := websocket.DefaultDialer.Dial(address, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = conn.SetReadDeadline(time.Now().Add(10 * time.Second))
+	_ = conn.WriteJSON(go2rtc.Message{Type: "webrtc/offer", Value: "sdp"})
+	var msg go2rtc.Message
+	if err := conn.ReadJSON(&msg); err != nil || msg.Type != "webrtc/answer" || msg.Value != "yard_mic:sdp" {
+		t.Errorf("answer = %+v, %v", msg, err)
+	}
+	conn.Close()
+	waitFor(t, "go2rtc to be released", func() bool { return r.fake.Signals.Load() == 0 })
+
+	r.call("PUT", "/api/cameras/yard_hd", map[string]any{"talk_stream": "off"}, 200)
+	if talks() {
+		t.Error("talking was not turned off")
+	}
+	if conn, _, err := websocket.DefaultDialer.Dial(address, nil); err == nil {
+		conn.Close()
+		t.Error("a camera without a speaker accepted a microphone")
 	}
 }

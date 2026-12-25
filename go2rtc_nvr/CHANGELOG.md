@@ -1,5 +1,38 @@
 # Changelog
 
+## [2.5.0] - 2026-12-25
+- **State of the camera** (⋮ of a camera, for administrators): follows the picture from the camera through go2rtc and the NVR to your device and says where it got stuck. It shows codecs, sound, data rate, who is watching, losses on the way and the size of motion, which replaces Motion diagnostics.
+- **Tidier settings**: every part opens with a tap and tells its state even when closed, so the page fits on about one screen of a phone. The settings of a camera and of motion show only what applies to the chosen mode.
+- **Shorter menus**: the menu of a camera in the overview went from 14 items to 5 or 6. The rest is there after opening the camera, in Settings, or at one place instead of three.
+- Limits of the storage apply as soon as they are saved, and a new folder is checked by itself, so their buttons are gone.
+- The NVR tells go2rtc its name, so you can recognize it among the viewers there.
+
+## [2.4.1] - 2026-12-25
+- Removed: the return of a Tapo camera to a position after 10 minutes, which came with 2.4.0. With it the add-on no longer has access to the API of Home Assistant. Turning and saved positions work as before.
+
+## [2.4.0] - 2026-12-25
+- **Bin**: deleted recordings can be brought back for 24 hours, in Events or Playback → ⋮ → Bin. When the quota or the disk is full, the bin makes room first.
+- **Preview in Events**: hold a picture, or leave the mouse on it, and the clip plays right there.
+- **Swipe** over a large live picture to get to the next camera.
+- **Follow motion** for a tablet on the wall: the camera with motion gets large by itself and goes back when it is quiet. Live → ⋮ → Follow motion.
+- **Timelapse as a video**: the arrow at the top of the timelapse saves it as an MP4 file. The browser makes it, without any load for the NVR.
+- **More controls of Tapo cameras** in the ⋮ menu of the live view: privacy mode, night vision, light and siren, as far as the camera has them.
+- **Return to a position**: a Tapo camera that was turned in the NVR goes back to a saved position after 10 minutes. It is off until you choose the position in the settings of the camera. The add-on may now use the API of Home Assistant, and does so only for this.
+- **How long the disk lasts** and which camera takes the most, in Settings → Storage.
+- **Backup of settings** into a file and back. Passwords are included only on request.
+- **What is new** is shown once after an update.
+
+## [2.3.1] - 2026-12-25
+- **New guide** in the panel (⋮ → Guide): short topics with a search, opened at the view that you are in, and a part about what to do when something does not work.
+- The documentation is sorted by what you want to do, with first steps at the beginning and solutions of common problems.
+
+## [2.3.0] - 2026-12-25
+- **Talk through a camera**: hold the microphone below the live picture and speak. It works with cameras whose two-way audio go2rtc supports, which the NVR finds by itself. It needs https and a direct connection to go2rtc, at home or over a VPN.
+- **Turn Tapo cameras** from the live view: arrows, saved positions and the size of a step. The integration “Tapo: Cameras Control” does the turning, with the rights of the Home Assistant user.
+- **Keep a Tapo recording for good**: the lock now also works for recordings of Tapo folders. It copies the clip into the NVR, where it stays after the integration deletes the original.
+- **Timelapse**: the NVR takes one picture an hour of every camera and plays them as a week, a month or a year, for example always at noon. It is in the ⋮ menu of a camera; a year takes about 400 MB per camera and can be turned off in its settings.
+- **Card for a dashboard** of Home Assistant with a live camera and its latest events. A tap opens the recording in the NVR. Add it in Live → ⋮ → Card for a dashboard.
+
 ## [2.2.6] - 2026-12-25
 - On a phone the controls of playback are never shown twice while scrolling. Once they appear in the picture, those below it are hidden.
 

@@ -46,6 +46,8 @@ type Recording struct {
 	Locked      bool      `json:"locked,omitempty"`      // kept until it is unlocked
 	FalseAlarm  bool      `json:"false_alarm,omitempty"` // marked by the user, see Tuning
 	External    bool      `json:"external,omitempty"`    // from a Tapo folder, see tapo.go
+	Source      string    `json:"source,omitempty"`      // the external clip this is a copy of, see Keep
+	DeletedAt   time.Time `json:"deleted_at,omitzero"`   // only in the bin
 
 	// The strongest motion of the clip, as far as it was measured.
 	MotionSize  float64    `json:"motion_size,omitempty"`  // largest moving thing in percent of the picture
@@ -65,6 +67,8 @@ type StorageStats struct {
 	TotalRecordings int   `json:"total_recordings"`
 	TotalBytes      int64 `json:"total_bytes"`
 	LockedBytes     int64 `json:"locked_bytes"` // not limited by the quota
+	BinBytes        int64 `json:"bin_bytes"`    // of deleted clips that can be restored
+	BinClips        int   `json:"bin_clips"`
 }
 
 // RecordingFilter selects recordings; zero fields match everything.
@@ -93,8 +97,13 @@ type Store struct {
 	byID  map[string]*Recording
 	bytes int64
 
+	bin   []*Recording // deleted ones, see bin.go
+	binMu sync.Mutex   // one change of the bin at a time
+
 	foreign     []*Recording // from Tapo folders, newest first; never changed or deleted
 	foreignByID map[string]*Recording
+	kept        map[string]string // foreign clips with a copy in items, and its ID
+	keeping     sync.Mutex        // one copy at a time
 
 	interrupted []string   // stems of clips cut off by a crash, found on start
 	indexing    sync.Mutex // serializes adding seek indexes to old clips
@@ -127,14 +136,19 @@ func (s *Store) open(dataDir string) (interrupted []string, err error) {
 	if err != nil {
 		return nil, err
 	}
+	bin := openBin(base)
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.base, s.items = base, items
+	s.base, s.items, s.bin = base, items, bin
 	s.byID = make(map[string]*Recording, len(items))
+	s.kept = make(map[string]string)
 	s.bytes = 0
 	for _, r := range items {
 		s.byID[r.ID] = r
 		s.bytes += r.SizeBytes
+		if r.Source != "" {
+			s.kept[r.Source] = r.ID
+		}
 	}
 	return interrupted, nil
 }
@@ -163,6 +177,9 @@ func scan(base string) (items []*Recording, interrupted []string, err error) {
 		for name, e := range files {
 			if stem, ok := strings.CutSuffix(name, extTemp); ok {
 				interrupted = append(interrupted, path.Join(rel, stem))
+				continue
+			}
+			if removeCopy(filepath.Join(base, filepath.FromSlash(rel), name)) {
 				continue
 			}
 			stem, ok := strings.CutSuffix(name, extVideo)
@@ -249,6 +266,9 @@ func (s *Store) addFrom(base string, rec Recording) {
 	s.items = slices.Insert(s.items, at, &rec)
 	s.byID[rec.ID] = &rec
 	s.bytes += rec.SizeBytes
+	if rec.Source != "" {
+		s.kept[rec.Source] = rec.ID
+	}
 }
 
 // Marks are what a user can note on a clip; nil leaves a mark as it is.
@@ -421,13 +441,22 @@ func (s *Store) Stats() StorageStats {
 			st.LockedBytes += r.SizeBytes
 		}
 	}
+	for _, r := range s.bin {
+		st.BinBytes += r.SizeBytes
+		st.BinClips++
+	}
 	return st
 }
 
 // Delete removes clips from disk and index and returns how many are gone. Locked
 // clips are refused. A clip whose video cannot be removed stays listed, so it
 // keeps counting to the quota.
-func (s *Store) Delete(ids ...string) (int, error) {
+func (s *Store) Delete(ids ...string) (int, error) { return s.take(ids, unlink) }
+
+// take removes clips from the index once "remove" has taken their files away.
+func (s *Store) take(ids []string, remove func(base string, rec Recording) error) (int, error) {
+	s.binMu.Lock()
+	defer s.binMu.Unlock()
 	s.mu.RLock()
 	base := s.base
 	var victims []Recording
@@ -445,14 +474,10 @@ func (s *Store) Delete(ids ...string) (int, error) {
 
 	gone := make(map[string]bool, len(victims))
 	for _, rec := range victims {
-		video := stemPath(base, rec.Stem, extVideo)
-		if err := os.Remove(video); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		if err := remove(base, rec); err != nil {
 			errs = append(errs, err)
 			continue
 		}
-		_ = os.Remove(stemPath(base, rec.Stem, extThumb))
-		_ = os.Remove(stemPath(base, rec.Stem, extMeta))
-		_ = os.Remove(filepath.Dir(video)) // succeeds only once the day is empty
 		gone[rec.ID] = true
 	}
 
@@ -464,6 +489,7 @@ func (s *Store) Delete(ids ...string) (int, error) {
 				return false
 			}
 			delete(s.byID, r.ID)
+			delete(s.kept, r.Source)
 			s.bytes -= r.SizeBytes
 			return true
 		})
@@ -500,8 +526,9 @@ type Limits struct {
 const needKeeps = 24 * time.Hour
 
 // EnforceRetention deletes the oldest clips above the limits, but never locked
-// ones. Runs must not overlap.
+// ones. The bin goes first. Runs must not overlap.
 func (s *Store) EnforceRetention(l Limits) int {
+	l.Need = max(0, l.Need-s.trimBin(l))
 	now := time.Now()
 	cutoff := now.AddDate(0, 0, -l.Days)
 

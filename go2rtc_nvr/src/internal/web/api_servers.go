@@ -126,11 +126,6 @@ func (s *Server) serverStreams(w http.ResponseWriter, r *http.Request) error {
 	return ok(w, map[string]any{"streams": streams})
 }
 
-func (s *Server) discoverServer(w http.ResponseWriter, r *http.Request) error {
-	added, err := s.mgr.Discover(r.Context(), r.PathValue("id"), false)
-	return s.discovered(w, added, err)
-}
-
 func (s *Server) discoverAll(w http.ResponseWriter, r *http.Request) error {
 	added, err := s.mgr.DiscoverAll(r.Context(), false)
 	return s.discovered(w, added, err)

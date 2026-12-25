@@ -103,24 +103,10 @@ func (s *Server) cameraLive(w http.ResponseWriter, r *http.Request) {
 	}()
 
 	a := from(r)
-	if !a.admin() || a.user.ID != "" {
-		go func() {
-			ticker := time.NewTicker(recheckRights)
-			defer ticker.Stop()
-			for {
-				select {
-				case <-ctx.Done():
-					return
-				case <-ticker.C:
-					if !s.access(r).allows(st.ID, config.LevelLive) {
-						cancel()
-						conn.Close() // also ends a write or a read that is waiting
-						return
-					}
-				}
-			}
-		}()
-	}
+	go s.watchRights(ctx, r, st.ID, config.LevelLive, func() {
+		cancel()
+		conn.Close() // also ends a write or a read that is waiting
+	})
 
 	err = srvErr
 	var sub *nvr.LiveSub
@@ -150,6 +136,67 @@ func (s *Server) cameraLive(w http.ResponseWriter, r *http.Request) {
 		conn.keepOpen(ctx)
 	} else if err != nil {
 		_ = conn.sendJSON("error", a.explain(err).Error())
+	}
+}
+
+// watchRights calls stop when the user loses the rights for the camera.
+func (s *Server) watchRights(ctx context.Context, r *http.Request, cameraID string, need config.Level, stop func()) {
+	if a := from(r); a.admin() && a.user.ID == "" {
+		return // nobody else has access here
+	}
+	ticker := time.NewTicker(recheckRights)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			if !s.access(r).allows(cameraID, need) {
+				stop()
+				return
+			}
+		}
+	}
+}
+
+// cameraTalk helps the page to connect its microphone to the speaker of a camera.
+// The sound flows straight from the browser to go2rtc.
+func (s *Server) cameraTalk(w http.ResponseWriter, r *http.Request) {
+	worker, err := s.mgr.Worker(r.PathValue("id"))
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusNotFound)
+		return
+	}
+	st, stream := worker.Status(), worker.TalkStream()
+	srv, err := s.cfg.Server(st.ServerID)
+	if stream == "" || err != nil {
+		http.Error(w, "the camera has no speaker", http.StatusNotFound)
+		return
+	}
+	ws, err := upgrader.Upgrade(w, r, nil)
+	if err != nil {
+		return // Upgrade has already replied
+	}
+	conn := &liveConn{Conn: ws}
+	defer conn.Close()
+	conn.SetReadLimit(maxSignal)
+	ctx, cancel := context.WithCancel(r.Context())
+	defer cancel()
+	offers := make(chan go2rtc.Message, 32)
+	go s.signal(ctx, conn, srv, stream, offers)
+	go s.watchRights(ctx, r, st.ID, config.LevelControl, func() { conn.Close() })
+	go conn.keepOpen(ctx)
+	for {
+		var msg go2rtc.Message
+		if conn.ReadJSON(&msg) != nil {
+			return
+		}
+		if msg.Type == "webrtc/offer" || msg.Type == "webrtc/candidate" {
+			select {
+			case offers <- msg:
+			default:
+			}
+		}
 	}
 }
 

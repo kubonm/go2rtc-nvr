@@ -21,6 +21,8 @@ const (
 	ModeContinuous = "continuous" // 24/7 segmented recording
 	ModeOff        = "off"        // live view and manual recording only
 	ModeLive       = "live"       // live view only; connected just while somebody watches
+
+	TalkOff = "off" // of Camera.TalkStream: no talking
 )
 
 const (
@@ -87,6 +89,9 @@ type Camera struct {
 	JPEGAreaPercent    float64 `json:"jpeg_area_percent,omitempty"`
 	MinMotionPercent   float64 `json:"min_motion_percent,omitempty"` // smaller objects are ignored
 	Zones              []Zone  `json:"zones,omitempty"`
+	Timelapse          *bool   `json:"timelapse,omitempty"`   // nil = when there are recordings of it
+	TalkStream         string  `json:"talk_stream,omitempty"` // takes sound for the speaker; "" = found by itself
+	PTZ                string  `json:"ptz,omitempty"`         // entities in Home Assistant that turn it, see ptz.js
 }
 
 // EffectiveCamera is a Camera with every default filled in, plus its server.
@@ -96,6 +101,7 @@ type EffectiveCamera struct {
 	MaxClipSeconds int
 	JPEGIntervalMS int
 	JPEGThreshold  int
+	TakesPictures  bool // for the timelapse
 }
 
 // HAOptions remembers the Home Assistant add-on options applied last, so that
@@ -383,6 +389,11 @@ func (d *Data) Effective(cam Camera) EffectiveCamera {
 	setIfZero(&eff.BitrateMinBytes, def.BitrateMinBytes)
 	setIfZero(&eff.BitrateConsecutive, def.BitrateConsecutive)
 	setIfZero(&eff.JPEGAreaPercent, def.JPEGAreaPercent)
+	if cam.Timelapse != nil {
+		eff.TakesPictures = *cam.Timelapse
+	} else {
+		eff.TakesPictures = eff.MotionMode != ModeLive || slices.ContainsFunc(d.Folders, func(f Folder) bool { return f.ID == cam.ID })
+	}
 	return eff
 }
 

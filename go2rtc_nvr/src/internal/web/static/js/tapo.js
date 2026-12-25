@@ -4,7 +4,7 @@ import { api, attempt, bytes, clockShort, copyText, dateShort, h, icon, iconButt
 import { t } from './i18n.js';
 import { openMenu } from './menu.js';
 import { state } from './state.js';
-import { confirmDialog, field, openDialog, select } from './dialogs.js';
+import { confirmDialog, field, openDialog, select, section } from './dialogs.js';
 
 const button = (label, onclick, cls = '') => h('button', { type: 'button', class: 'btn ' + cls, onclick }, label);
 const path = id => 'api/folders/' + encodeURIComponent(id);
@@ -119,8 +119,9 @@ export async function tapoCard(onChange) {
   const prepare = (nothing = false) => {
     const name = h('input', { type: 'text', required: true, maxLength: 64, autocomplete: 'off', spellcheck: false, placeholder: 'garden' });
     const made = h('div', { class: 'list' });
-    openDialog({
+    const dialog = openDialog({
       title: t('tapo_make'), submit: t('tapo_make_do'),
+      extra: button(t('tapo_by_hand'), () => { dialog.close(); edit(null); }, 'plain'),
       body: [nothing && h('p', { style: 'padding-bottom:12px' }, t('tapo_none')),
         h('ol', { class: 'steps' }, [1, 2, 3].map(n => h('li', {}, t('tapo_step' + n)))),
         h('div', { style: 'padding-top:16px' }, field(t('tapo_make_name'), name, t('tapo_make_hint'))), made],
@@ -169,7 +170,6 @@ export async function tapoCard(onChange) {
 
   const row = f => {
     const more = iconButton('dots', t('more'), () => openMenu(more, [
-      { icon: 'pencil', label: t('edit'), run: () => edit(f) }, '-',
       { icon: 'delete', label: t('tapo_remove'), danger: true, run: () => remove(f) },
     ]));
     const live = state.cameras.some(c => c.id === f.id);
@@ -177,8 +177,9 @@ export async function tapoCard(onChange) {
     return h('div', { class: 'list-row' + (f.error ? ' problem' : '') }, icon(f.error ? 'alert' : 'video'),
       h('button', { type: 'button', class: 'list-main', onclick: () => edit(f) }, h('strong', {}, f.name), h('small', {}, text), h('small', {}, f.path)), more);
   };
-  return h('section', { class: 'card' }, h('h2', { class: 'card-header' }, t('tapo_title')),
+  const broken = folders.find(f => f.error);
+  return section('tapo', 'video', t('tapo_title'), broken ? `${broken.name}: ${broken.error}` : folders.map(f => f.name).join(', ') || t('tapo_off'),
     h('p', { class: 'card-content muted' }, t('tapo_hint')),
     folders.length > 0 && h('div', { class: 'list' }, folders.map(row)),
-    h('div', { class: 'card-actions' }, button(t('tapo_make'), () => prepare(), 'plain'), button(t('tapo_add'), () => edit(null), 'plain'), button(t('tapo_find'), find, 'plain')));
+    h('div', { class: 'card-actions' }, button(t('tapo_make') + '…', () => prepare(), 'plain'), button(t('tapo_find'), find, 'plain')));
 }

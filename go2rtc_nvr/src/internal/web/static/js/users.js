@@ -5,7 +5,7 @@ import { t } from './i18n.js';
 import { haUsers } from './ha.js';
 import { openMenu } from './menu.js';
 import { LEVELS, state } from './state.js';
-import { confirmDialog, field, openDialog, select, toggle } from './dialogs.js';
+import { confirmDialog, field, openDialog, select, toggle, section } from './dialogs.js';
 
 const path = id => 'api/users/' + encodeURIComponent(id);
 const button = (label, onclick, cls = '') => h('button', { type: 'button', class: 'btn ' + cls, onclick }, label);
@@ -53,14 +53,12 @@ export async function usersCard(onChange) {
     if (user.fixed) return h('div', { class: 'list-row' }, icon('account'), h('div', { class: 'list-main' }, text));
     const edit = () => userDialog(user, ha, onChange);
     const more = iconButton('dots', t('more'), () => openMenu(more, [
-      { icon: 'pencil', label: t('edit'), run: edit },
-      stored.has(user.id) && '-',
       stored.has(user.id) && { icon: 'delete', label: t(ha ? 'user_revoke' : 'delete'), danger: true, run: () => remove(user) },
     ]));
     const none = !user.admin && ![user.level, ...Object.values(user.cameras || {})].some(level => level && level !== 'none');
-    return h('div', { class: 'list-row' + (none ? ' off' : '') }, icon('account'), h('button', { type: 'button', class: 'list-main', onclick: edit }, text), more);
+    return h('div', { class: 'list-row' + (none ? ' off' : '') }, icon('account'), h('button', { type: 'button', class: 'list-main', onclick: edit }, text), stored.has(user.id) && more);
   };
-  return h('section', { class: 'card' }, h('h2', { class: 'card-header' }, t('users')),
+  return section('users', 'account', t('users'), direct ? t('users_direct') : t('users_n', { n: list.length }),
     h('p', { class: 'card-content muted' }, t(ha ? 'users_hint_ha' : 'users_hint')),
     direct && h('div', { class: 'card-content' }, h('div', { class: 'alert' }, icon('alert'), h('span', {}, t('users_direct')))),
     !known && h('p', { class: 'card-content muted' }, t('users_unknown')),

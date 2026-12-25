@@ -105,7 +105,8 @@ func (s *Server) recordingThumb(w http.ResponseWriter, r *http.Request) {
 	http.ServeFile(w, r, path)
 }
 
-// updateRecording locks or unlocks a clip or marks it as a false alarm.
+// updateRecording locks or unlocks a clip or marks it as a false alarm. Locking a
+// clip of a Tapo folder answers with its copy, which has another ID.
 func (s *Server) updateRecording(w http.ResponseWriter, r *http.Request) error {
 	var in nvr.Marks
 	if err := readJSON(r, &in); err != nil {
@@ -114,7 +115,18 @@ func (s *Server) updateRecording(w http.ResponseWriter, r *http.Request) error {
 	if in == (nvr.Marks{}) {
 		return fmt.Errorf("locked or false_alarm is required: %w", config.ErrInvalid)
 	}
-	rec, err := s.store.SetMarks(r.PathValue("id"), in)
+	id := r.PathValue("id")
+	if _, rec, found := s.store.VideoPath(id); found && rec.External && in.Locked != nil && *in.Locked {
+		// Only a copy can be protected from the integration that owns the clip.
+		if rec, err := s.store.Keep(id); err != nil {
+			return err
+		} else if in.FalseAlarm == nil {
+			return ok(w, rec)
+		} else {
+			id = rec.ID
+		}
+	}
+	rec, err := s.store.SetMarks(id, in)
 	if err != nil {
 		return err
 	}

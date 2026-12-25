@@ -1,4 +1,4 @@
-import { h, iconButton, toastBar } from './util.js';
+import { h, icon, iconButton, pref, toastBar } from './util.js';
 import { t } from './i18n.js';
 
 /**
@@ -54,6 +54,20 @@ export function confirmDialog(title, text, submit = title) {
       onClose: () => resolve(answer),
     });
   });
+}
+
+/** A part of the settings. Closed it tells its state in a line; what was open stays so on this device. */
+export function section(id, symbol, title, state, ...content) {
+  const open = new Set(pref.get('settings.open', ['cameras']));
+  return h('details', {
+    class: 'card section', open: open.has(id),
+    ontoggle: e => {
+      if (e.target !== e.currentTarget) return; // of a part inside
+      const now = new Set(pref.get('settings.open', ['cameras']));
+      if (e.target.open) now.add(id); else now.delete(id);
+      pref.set('settings.open', [...now]);
+    },
+  }, h('summary', {}, icon(symbol), h('div', {}, h('h2', {}, title), state && h('small', {}, state))), h('div', { class: 'section-body' }, content));
 }
 
 export const field = (label, input, hint) =>

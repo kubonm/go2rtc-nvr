@@ -2,9 +2,202 @@
 
 Lightweight NVR that records go2rtc streams without transcoding, detects motion and plays all cameras in sync in the Home Assistant sidebar.
 
-## Configuration
+**Contents:** [First steps](#first-steps) · [Live view](#live-view) · [Playback](#playback) · [Events](#events) · [Locking and exporting](#locking-and-exporting) · [Talking through a camera](#talking-through-a-camera) · [Turning and controlling Tapo cameras](#turning-and-controlling-tapo-cameras) · [Timelapse](#timelapse) · [Card for a dashboard](#card-for-a-dashboard) · [Recordings of Tapo cameras](#recordings-of-tapo-cameras) · [Tuning motion detection](#tuning-motion-detection) · [Disk space](#disk-space) · [Users](#users) · [Notifications](#notifications) · [Backup of settings](#backup-of-settings) · [History](#history) · [When something does not work](#when-something-does-not-work) · [Options of the add-on](#options-of-the-add-on) · [Notes for updates](#notes-for-updates)
 
-### Options
+## First steps
+
+1. Install and start the add-on, then open **NVR (go2rtc)** in the sidebar.
+2. **Settings → go2rtc servers**: the NVR takes all pictures from [go2rtc](https://github.com/AlexxIT/go2rtc). **Test connection** shows whether it answers. The default address fits a go2rtc add-on on the same machine.
+3. **Settings → Cameras**: turn on the cameras that you want to record. One that you only want to look at gets **Live view only** in its settings.
+4. **Settings → Storage**: choose the folder, the quota and how many days recordings stay.
+5. Walk past a camera. Within a minute its clip is in **Events**.
+
+The same guide in short, with a search, is in the panel under **⋮ → Guide**.
+
+## Live view
+
+- **Click a camera** in the live view to see it in HD, with recording, sound and its latest clips. The **⋮** menu on a camera shows its state and opens its settings.
+- **Order of cameras** (**⋮** in Live): drag the cameras into the order in which everybody sees them, live and in playback. With a keyboard use the arrow keys.
+- **Only watch** (**⋮** of an open camera, or the button on a camera that is off): nothing is recorded and the stream is open only while somebody watches it.
+- **Next camera**: swipe over a large picture on a phone or tablet.
+- **Follow motion** (**⋮** in Live), for a tablet on the wall: the page fills the screen and the camera with motion gets large by itself, until 10 seconds after the motion ends. It works for cameras that the NVR records by motion. The choice is kept on the device, also after a restart.
+- **Zoom** into any picture with the wheel or two fingers and drag it to move. The number in the corner shows the whole picture again. Scrolling the page over a picture does not zoom it: point at the picture first.
+- **Delay of the live view**: the picture starts through the NVR and changes to WebRTC when the browser can reach go2rtc directly, usually at home (port 8555 of go2rtc, UDP or TCP). Away from home it stays with the NVR and needs no open port. WebRTC cannot carry AAC sound, so a camera with it goes through the NVR while its sound is on. **⋮ → Motion diagnostics** tells which way is used. The NVR checks the rights before it lets a browser connect; a browser that is connected learns the address of go2rtc.
+- **Save data** (**Settings → Appearance**): on mobile data the live view uses the detection stream, also for a single camera. HD can be turned on in the **⋮** menu of the camera. An iPhone does not tell the kind of connection, so choose **Always** there if you need it. Recordings exist in full quality only.
+- **Theme and language** follow Home Assistant. You can choose others for one device under **Settings → Appearance**.
+
+## Playback
+
+- **Move within a recording** with the slider in the picture (below it on a phone), which shows a preview of the place under the cursor or finger, through the day with the timeline below it. A click on the picture or on the clip that plays in the list pauses it. On a phone the picture stays at the top while you scroll and gets the controls once the player is out of sight.
+- **Timeline**: a click plays that moment, or the closest clip when there is none. While something plays, the timeline goes along with it, but once you move it away it stays there until you choose a clip, skip or bring the playhead back into view.
+- **Live** in the player leaves the recording and shows the same camera live.
+- **Sound** is recorded when the camera sends AAC, G.711 (PCMA, PCMU) or PCM. The choice of sound on or off is remembered on each device. With several cameras you hear the first one that has a recording with sound at that moment.
+- **Copy link to this moment** (**⋮** in Playback) gives an address that you can send to another user of your Home Assistant or use in a dashboard. `/playback/<camera_id>` after the address of the panel opens the latest recording of a camera, `/live/<camera_id>` its live video.
+
+## Events
+
+- **Events**: clips less than a minute apart are listed as one event, also from different cameras. The arrow next to it shows all of them. The files stay separate.
+- **Preview**: hold a picture, or leave the mouse on it, and the clip plays right there at double speed.
+- **A deleted recording** waits in the bin for 24 hours, see [Disk space](#disk-space).
+- The number on **Events** counts recordings of motion since your last visit on this device.
+- **Length of clips**: 6 seconds before the motion and 25 seconds after it. Both can be changed under **Settings → Recording and motion**, or for a single camera.
+
+## Locking and exporting
+
+- **Lock** a clip in Playback or Events and it is never deleted, neither automatically nor by hand, until you unlock it.
+- **Export**: click the scissors above the timeline, drag the ends of the section (or press `I` and `O`) and download one MP4 per camera. Up to 3 hours, joined without the gaps and without loss of quality. The file may start a few seconds earlier, at the nearest keyframe. Nothing is stored on the disk of the NVR.
+
+## Talking through a camera
+
+Open one camera in **Live**, hold the microphone button (or the key `T`) and speak. The camera is muted while you talk, so that it does not hear itself. Nothing is sent after you let go.
+
+- go2rtc has to support two-way audio of the camera. The NVR finds such cameras by itself: those that offer it in their stream, and those with a second stream called `…_mic`, which is usual for Tapo cameras (`tapo://…`). Another stream can be chosen in the settings of the camera, under **Timelapse, talking and turning**.
+- The browser allows the microphone only on pages with `https`.
+- The sound goes by WebRTC straight from the browser to go2rtc. That works at home or over a VPN; from elsewhere port 8555 of go2rtc would have to be reachable.
+- Users need at least the right **Watch and control**.
+
+## Turning and controlling Tapo cameras
+
+When Home Assistant has the integration [Tapo: Cameras Control](https://github.com/JurajNyiri/HomeAssistant-Tapo-Control), the live view of a camera that can turn shows arrows. The star holds the positions saved in the camera, saving the current one, and the size of a step. The arrow keys work, too.
+
+The **⋮** menu of the camera has its privacy mode, night vision, light and siren, as far as the camera has them. The siren asks first and stops after 30 seconds.
+
+The page asks Home Assistant itself, with the rights of the user who is signed in, so the add-on needs no additional permission. None of this is available in Docker without Home Assistant. If the camera was not recognized by its name, choose it in its settings under **Timelapse, talking and turning**.
+
+## Timelapse
+
+The NVR takes a picture of every camera each hour and stores it in the folder `timelapse` next to the recordings. **⋮ → Timelapse** of a camera plays them. Choose a period and either the whole day or always the same hour, which is calmer over a longer time.
+
+- **The arrow at the top** saves the chosen pictures as an MP4 video with their time in the corner. Your browser makes it, so it is no load for the NVR. On a page without `https` this takes as long as playing it.
+- After 30 days every third picture stays, after three years all are deleted. A year of one camera takes about 400 MB. This does not count to the quota of the recordings, and **Clear disk** does not delete it.
+- Cameras that are only watched take no pictures unless you turn it on in their settings. No picture is taken while the disk is full.
+
+## Card for a dashboard
+
+**Live → ⋮ → Card for a dashboard** adds a card to Home Assistant, which administrators can do. It shows a live camera with its latest events; a tap opens the camera or the recording in the NVR. The picture is streamed only while the card is on the screen, and everybody sees only the cameras that they may see in the NVR.
+
+It adds one entry to the resources of your dashboards, and the same dialog removes it. If your dashboards are managed in YAML mode, Home Assistant does not allow that.
+
+## Recordings of Tapo cameras
+
+Tapo cameras that record to their own SD card do not have to be recorded a second time. The integration [Tapo: Cameras Control](https://github.com/JurajNyiri/HomeAssistant-Tapo-Control) can copy their recordings to Home Assistant, and the NVR shows them in the same timeline as its own clips.
+
+1. In the NVR open **Settings → Recordings of Tapo cameras → Create a folder** and create one for each camera, for example `/media/tapo_control/garden`. The integration accepts only a folder that already exists. Beware of the File editor: its `homeassistant/media` is a different folder, inside the configuration, which add-ons cannot see.
+2. In Home Assistant open **Settings → Devices & services → Tapo: Cameras Control → Configure → Configure media** for the camera. Put the path into **Cold storage path** and set the number of hours to synchronize. The integration moves its existing files by itself.
+3. Choose **Find folders** in the NVR and the go2rtc camera for each folder. Folders that are still empty are listed as well. The live view then comes from go2rtc and the recordings from the folder. A camera that was off, or that the NVR did not have yet, is turned on in the mode **Live view only**.
+
+- The NVR never changes or deletes these files, and they do not count to its limits. How long they stay is set in the integration. Deleting and false alarms are therefore not available for them; downloading and export are.
+- **Lock** such a recording to keep it for good. The NVR copies it to its own storage, and the copy stays when the integration deletes the original. Once unlocked, it is treated like any other clip of the NVR.
+- New recordings appear within a minute after the integration has downloaded them, which can be some time after they were made.
+- Rights of users apply to them like to any other recordings of the camera.
+- Outside of Home Assistant, give the container read access to the folder and add its path by hand.
+
+## Tuning motion detection
+
+The easiest way: open the menu of a needless clip and mark it as a **false alarm** (`X` in Playback). When you have marked a few, choose **Settings → Cameras → ⋮ → Suggestions from false alarms**. The NVR compares them with the other clips of that camera and shows which size of motion, threshold or zone would have avoided them, and how many other clips it would have cost. Nothing changes until you apply it. Clips from versions before 2.0 contain no measurements.
+
+To set it by hand, open **⋮ → State of the camera** and walk past the camera. The bar at **Motion** shows the current frame size, the mark the threshold.
+
+- **Alarms without motion**: use `hybrid`, or raise the threshold (for example from 1.85 to 2.2) for that camera in the settings of the camera under **Advanced**.
+- **Missed motion**: lower the threshold (for example to 1.5). If the bar does not move even when somebody walks by, the camera has a constant bitrate: switch it to VBR, or use `jpeg` for it.
+- **Cats and other small animals**: set the smallest size of motion under **Settings → Cameras → Zones and size of motion**. A dashed box shows it in the picture. Close to the camera even a cat is large.
+- **Only part of the picture matters**: draw detection zones in the same place.
+
+Zones and the size work in the `hybrid` and `jpeg` modes, which compare pictures.
+
+## Disk space
+
+### When the disk is running full
+
+The quota limits only the recordings. If something else fills the disk, the NVR frees space by itself: it keeps 2 % of the disk free (at least 1 GB and at most 10 GB, on small disks 10 %).
+
+- The oldest recordings are deleted first. Those from the last 24 hours and locked ones always stay.
+- If that is not enough and only half of the reserve is left, no new recordings start until there is room again, so that Home Assistant can keep running.
+- If deleting does not free any space, for example because the NAS moves files to a recycle bin, the NVR waits an hour before it tries again. Turn off the recycle bin for the recordings folder.
+
+### How long it lasts
+
+**Settings → Storage** estimates for how many days the space is enough, from the recordings of the last week, and lists what each camera takes. It needs at least one day of recordings.
+
+### Bin
+
+What a user deletes stays in the bin for 24 hours: **⋮ → Bin** in Events and Playback. There it can be brought back or deleted for good. The bin counts to the quota, but makes room before any other recording is deleted. It is the folder `recordings-bin` next to the recordings. What the limits delete does not go there.
+
+### Clearing the disk
+
+**Settings → Storage → Clear disk** deletes all recordings, or those of one camera, including cameras that you have removed. It shows how much that is and asks first, because these do not go to the bin and the bin is emptied, too. Locked recordings and other files on the disk stay. To delete only the oldest, lower the quota or the number of days: it applies as soon as you save.
+
+## Users
+
+Administrators of Home Assistant may do everything. All other users see the panel, but nothing in it until you allow them something in **Settings → Users**. Each user has one level for all cameras, including those added later, and any camera can have a level of its own:
+
+| Level | What it allows |
+| :--- | :--- |
+| No access | The user does not even see the name of the camera |
+| Live only | Live picture and snapshots |
+| Live and recordings | Also play, download and export recordings |
+| Watch and control | Also record by hand, lock clips and mark false alarms |
+| Control and delete | Also delete recordings |
+
+**Administrator of the NVR** adds all settings and users. A change applies within seconds, also to a page that is open.
+
+- **The panel is missing for other users** after the update from an older version: Home Assistant remembers the old setting. Open the add-on and turn **Show in sidebar** off and on again, or restart Home Assistant.
+- The rights need **Supervisor 2026.10.4** or newer. Older versions do not tell the NVR who is an administrator, so it lets nobody in through the sidebar.
+- The rights apply to the NVR. Camera entities of Home Assistant and go2rtc itself have their own.
+
+## Notifications
+
+The NVR can send a message with a picture to your phone when something moves. It uses [ntfy](https://ntfy.sh) and needs nothing from Home Assistant.
+
+1. Install the app **ntfy** on your phone.
+2. Turn on **Settings → Notifications** and subscribe to the topic shown there in the app.
+3. Press **Send a test** and save.
+
+- **Pictures leave your home** when you use a topic on ntfy.sh, and whoever knows its name can see them. Keep the random name, or use a server of your own with an access token (`tk_…` or `user:password`).
+- There is at most one message per camera within the pause, 5 minutes by default. Cameras can be left out.
+- **Address of this NVR** is what a tap on the message opens. It has to work on the phone, also outside of your home if you need it there. While the clip is still being recorded, it shows the live picture.
+- A server without support for attachments gets the text only. A message that could not be sent appears in the history.
+
+## Backup of settings
+
+**Settings → Backup of settings** saves cameras, zones, servers, limits, users, Tapo folders and notifications into one file, and takes them back from it, also on another device.
+
+- Passwords, the token and the topic of ntfy are left out unless you ask for them. When you restore a file without them, those of the same servers and users stay.
+- The folder for recordings and the password of the owner are never included, and neither are the recordings.
+- A backup of a newer version cannot be restored in an older one.
+
+## History
+
+**Settings → History** shows when a camera was unreachable and for how long, failed recordings, a full disk and deleted recordings. For everything that a user deleted or changed it shows who it was. The log of the add-on has the details.
+
+## State of the camera
+
+**⋮ → State of the camera**, for administrators, follows the picture from the camera to your device and says in one sentence where the problem is. It updates every 2 seconds while it is open.
+
+- **Camera**: its streams in go2rtc with the codec, sound and data rate, and who is watching them. "The camera sends none" at Sound means that sound is off in the camera, or go2rtc does not take it.
+- **go2rtc**: whether it answers, how fast, and its version.
+- **NVR**: when it records, what it receives, the last error and the size of motion.
+- **This device**: whether the picture comes straight from go2rtc (WebRTC) or through the NVR, its size and how much was lost on the way. Only when opened from the live view.
+
+go2rtc connects to a camera only when somebody needs it, so a camera that is not recorded may rest. Addresses and logins of cameras are never shown.
+
+## When something does not work
+
+| What you see | What to do |
+| :--- | :--- |
+| No picture or sound, or it stutters | **⋮ → State of the camera** says where the problem is, see [State of the camera](#state-of-the-camera). The NVR tries again by itself; **Settings → History** shows since when. |
+| Somebody walked by and there is no clip | Open **⋮ → State of the camera**, walk past the camera and see [Tuning motion detection](#tuning-motion-detection). Check that the camera is not set to **Live view only**. |
+| Too many needless clips | Mark a few as a **false alarm** and let the NVR suggest a setting, see [Tuning motion detection](#tuning-motion-detection). |
+| No sound | The camera has to send sound to go2rtc as AAC, G.711 or PCM. Clips made without it stay silent. |
+| The live picture is delayed or stutters | At home the browser needs port 8555 of go2rtc for the direct connection. Away from home try **Settings → Appearance → Save data**. |
+| The microphone button is missing | go2rtc does not know a speaker of the camera, or the user has less than **Watch and control**. The NVR looks for speakers every 5 minutes, and a camera reports its speaker only while it is connected. |
+| The arrows for turning are missing | Choose the camera in its settings under **Timelapse, talking and turning**. |
+| A Tapo recording is missing | The integration downloads them one after another. Check in Home Assistant that the synchronization of the camera runs and that its entity for it is not disabled. |
+| The integration refuses the storage path | The folder has to exist: **Settings → Recordings of Tapo cameras → Create a folder**. |
+| The card is not in the list of cards | Reload Home Assistant on that device, in the app by closing it completely. |
+| Another user sees nothing | Allow them cameras in **Settings → Users**. |
+
+## Options of the add-on
 
 The name, storage folder, motion mode, retention and quota can also be changed in the web UI. An option from this page is applied on the first start and then whenever you change it here, so it does not overwrite your settings from the web UI on every restart.
 
@@ -39,114 +232,19 @@ The name, storage folder, motion mode, retention and quota can also be changed i
 - **`enable_active`** (`bool`, default: `false`):
   Automatically enable cameras that already have active producers during initial discovery.
 
-## When the disk is running full
+## Notes for updates
 
-The quota limits only the recordings. If something else fills the disk, the NVR frees space by itself: it keeps 2 % of the disk free (at least 1 GB and at most 10 GB, on small disks 10 %).
-
-- The oldest recordings are deleted first. Those from the last 24 hours and locked ones always stay.
-- If that is not enough and only half of the reserve is left, no new recordings start until there is room again, so that Home Assistant can keep running.
-- If deleting does not free any space, for example because the NAS moves files to a recycle bin, the NVR waits an hour before it tries again. Turn off the recycle bin for the recordings folder.
-
-## Locking and exporting
-
-- **Lock** a clip in Playback or Events and it is never deleted, neither automatically nor by hand, until you unlock it.
-- **Export**: click the scissors above the timeline, drag the ends of the section (or press `I` and `O`) and download one MP4 per camera. Up to 3 hours, joined without the gaps and without loss of quality. The file may start a few seconds earlier, at the nearest keyframe. Nothing is stored on the disk of the NVR.
-
-## Recordings of Tapo cameras
-
-Tapo cameras that record to their own SD card do not have to be recorded a second time. The integration [Tapo: Cameras Control](https://github.com/JurajNyiri/HomeAssistant-Tapo-Control) can copy their recordings to Home Assistant, and the NVR shows them in the same timeline as its own clips.
-
-1. In the NVR open **Settings → Recordings of Tapo cameras → Create a folder** and create one for each camera, for example `/media/tapo_control/garden`. The integration accepts only a folder that already exists. Beware of the File editor: its `homeassistant/media` is a different folder, inside the configuration, which add-ons cannot see.
-2. In Home Assistant open **Settings → Devices & services → Tapo: Cameras Control → Configure → Configure media** for the camera. Put the path into **Cold storage path** and set the number of hours to synchronize. The integration moves its existing files by itself.
-3. Choose **Find folders** in the NVR and the go2rtc camera for each folder. Folders that are still empty are listed as well. The live view then comes from go2rtc and the recordings from the folder. A camera that was off, or that the NVR did not have yet, is turned on in the mode **Live view only**.
-
-- The NVR never changes or deletes these files, and they do not count to its limits. How long they stay is set in the integration. Locking, deleting and false alarms are therefore not available for them; downloading and export are.
-- New recordings appear within a minute after the integration has downloaded them, which can be some time after they were made.
-- Rights of users apply to them like to any other recordings of the camera.
-- Outside of Home Assistant, give the container read access to the folder and add its path by hand.
-
-## Everyday use
-
-- **Click a camera** in the live view to see it in HD, with recording, sound and its latest clips. The **⋮** menu on a camera changes its position, edits or disables it.
-- **Order of cameras** (**⋮** in Live, or Settings → Cameras): drag the cameras into the order in which everybody sees them, live and in playback. With a keyboard use the arrow keys.
-- **Only watch** (**⋮** on a camera, or the button on a camera that is off): nothing is recorded and the stream is open only while somebody watches it.
-- **Delay of the live view**: the picture starts through the NVR and changes to WebRTC when the browser can reach go2rtc directly, usually at home (port 8555 of go2rtc, UDP or TCP). Away from home it stays with the NVR and needs no open port. WebRTC cannot carry AAC sound, so a camera with it goes through the NVR while its sound is on. **⋮ → Motion diagnostics** tells which way is used. The NVR checks the rights before it lets a browser connect; a browser that is connected learns the address of go2rtc.
-- **Live** in the player leaves the recording and shows the same camera live.
-- **Zoom** into any picture with the wheel or two fingers and drag it to move. The number in the corner shows the whole picture again. Scrolling the page over a picture does not zoom it: point at the picture first.
-- **Sound** is recorded when the camera sends AAC, G.711 (PCMA, PCMU) or PCM. The choice of sound on or off is remembered on each device. With several cameras you hear the first one that has a recording with sound at that moment.
-- **Events**: clips less than a minute apart are listed as one event, also from different cameras. The arrow next to it shows all of them. The files stay separate.
-- **Move within a recording** with the slider in the picture (below it on a phone), which shows a preview of the place under the cursor or finger, through the day with the timeline below it. A click on the picture or on the clip that plays in the list pauses it. On a phone the picture stays at the top while you scroll and gets the controls once the player is out of sight.
-- **Timeline**: a click plays that moment, or the closest clip when there is none. While something plays, the timeline goes along with it, but once you move it away it stays there until you choose a clip, skip or bring the playhead back into view.
-- **Length of clips**: 6 seconds before the motion and 25 seconds after it. Both can be changed under **Settings → Recording and motion**, or for a single camera.
-- **Copy link to this moment** (**⋮** in Playback) gives an address that you can send to another user of your Home Assistant or use in a dashboard. `/playback/<camera_id>` after the address of the panel opens the latest recording of a camera, `/live/<camera_id>` its live video.
-- **A deleted recording** can be brought back for 7 seconds. After that the file is gone.
-- The number on **Events** counts recordings of motion since your last visit on this device.
-- **Save data** (**Settings → Appearance**): on mobile data the live view uses the detection stream, also for a single camera. HD can be turned on in the **⋮** menu of the camera. An iPhone does not tell the kind of connection, so choose **Always** there if you need it. Recordings exist in full quality only.
-- **Theme and language** follow Home Assistant. You can choose others for one device under **Settings → Appearance**.
-
-## Tuning motion detection
-
-The easiest way: open the menu of a needless clip and mark it as a **false alarm** (`X` in Playback). When you have marked a few, choose **Settings → Cameras → ⋮ → Suggestions from false alarms**. The NVR compares them with the other clips of that camera and shows which size of motion, threshold or zone would have avoided them, and how many other clips it would have cost. Nothing changes until you apply it. Clips from versions before 2.0 contain no measurements.
-
-To set it by hand, turn on **⋮ → Motion diagnostics** in the live view. The bar shows the current frame size, the mark the threshold.
-
-- **Alarms without motion**: use `hybrid`, or raise the threshold (for example from 1.85 to 2.2) for that camera under **Settings → Cameras → Advanced**.
-- **Missed motion**: lower the threshold (for example to 1.5). If the bar does not move even when somebody walks by, the camera has a constant bitrate: switch it to VBR, or use `jpeg` for it.
-- **Cats and other small animals**: set the smallest size of motion under **Settings → Cameras → Zones and size of motion**. A dashed box shows it in the picture. Close to the camera even a cat is large.
-- **Only part of the picture matters**: draw detection zones in the same place.
-
-Zones and the size work in the `hybrid` and `jpeg` modes, which compare pictures.
-
-## Clearing the disk
-
-**Settings → Storage → Clear disk** deletes all recordings, or those of one camera, including cameras that you have removed. It shows how much that is and asks first. Locked recordings and other files on the disk stay. **Apply limits now** deletes only what is over the quota or too old.
-
-## Users
-
-Administrators of Home Assistant may do everything. All other users see the panel, but nothing in it until you allow them something in **Settings → Users**. Each user has one level for all cameras, including those added later, and any camera can have a level of its own:
-
-| Level | What it allows |
-| :--- | :--- |
-| No access | The user does not even see the name of the camera |
-| Live only | Live picture and snapshots |
-| Live and recordings | Also play, download and export recordings |
-| Watch and control | Also record by hand, lock clips and mark false alarms |
-| Control and delete | Also delete recordings |
-
-**Administrator of the NVR** adds all settings and users. A change applies within seconds, also to a page that is open.
-
-- **The panel is missing for other users** after the update from an older version: Home Assistant remembers the old setting. Open the add-on and turn **Show in sidebar** off and on again, or restart Home Assistant.
-- The rights need **Supervisor 2026.10.4** or newer. Older versions do not tell the NVR who is an administrator, so it lets nobody in through the sidebar.
-- The rights apply to the NVR. Camera entities of Home Assistant and go2rtc itself have their own.
-
-## Notifications
-
-The NVR can send a message with a picture to your phone when something moves. It uses [ntfy](https://ntfy.sh) and needs nothing from Home Assistant.
-
-1. Install the app **ntfy** on your phone.
-2. Turn on **Settings → Notifications** and subscribe to the topic shown there in the app.
-3. Press **Send a test** and save.
-
-- **Pictures leave your home** when you use a topic on ntfy.sh, and whoever knows its name can see them. Keep the random name, or use a server of your own with an access token (`tk_…` or `user:password`).
-- There is at most one message per camera within the pause, 5 minutes by default. Cameras can be left out.
-- **Address of this NVR** is what a tap on the message opens. It has to work on the phone, also outside of your home if you need it there. While the clip is still being recorded, it shows the live picture.
-- A server without support for attachments gets the text only. A message that could not be sent appears in the history.
-
-## History
-
-**Settings → History** shows when a camera was unreachable and for how long, failed recordings, a full disk and deleted recordings. For everything that a user deleted or changed it shows who it was. The log of the add-on has the details.
-
-## Updating from 2.0
+### From 2.0
 
 - Users who are not administrators of Home Assistant can now get access, see **Users**. Until you allow it, nothing changes for them.
 
-## Updating from 1.9
+### From 1.9
 
 - The add-on is now called **NVR (go2rtc)**. Settings, recordings and the address of the panel stay. A name that you have chosen yourself stays as well.
 - In Playback `←` and `→` skip 10 seconds, `↑` and `↓` change the clip.
 - Outside of Home Assistant the NVR now asks for a password, see `-no-login` in the [README](https://github.com/kubonm/go2rtc-nvr#run-without-docker).
 
-## Updating from 1.5
+### From 1.5
 
 - 32-bit ARM (`armv7`) is no longer supported because Home Assistant dropped it.
 - Old recordings stay where they are. Each gets a seek index inside its file when it is first played.

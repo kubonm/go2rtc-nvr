@@ -45,6 +45,9 @@ type CameraPatch struct {
 	JPEGAreaPercent    *float64 `json:"jpeg_area_percent"`
 	MinMotionPercent   *float64 `json:"min_motion_percent"`
 	Zones              *[]Zone  `json:"zones"`
+	Timelapse          *bool    `json:"timelapse"`
+	TalkStream         *string  `json:"talk_stream"`
+	PTZ                *string  `json:"ptz"`
 }
 
 func (p CameraPatch) Apply(c *Camera) {
@@ -62,6 +65,11 @@ func (p CameraPatch) Apply(c *Camera) {
 	set(&c.JPEGAreaPercent, p.JPEGAreaPercent)
 	set(&c.MinMotionPercent, p.MinMotionPercent)
 	set(&c.Zones, p.Zones)
+	set(&c.TalkStream, p.TalkStream)
+	set(&c.PTZ, p.PTZ)
+	if p.Timelapse != nil {
+		c.Timelapse = p.Timelapse
+	}
 }
 
 func set[T any](dst *T, v *T) {

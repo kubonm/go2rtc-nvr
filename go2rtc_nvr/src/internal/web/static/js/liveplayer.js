@@ -190,6 +190,16 @@ export class LivePlayer {
     this.onState('playing');
   }
 
+  /** How the picture arrives, as counters since the start: see status.js. */
+  async stats() {
+    const { video } = this, quality = video.getVideoPlaybackQuality?.() || {};
+    const out = { at: performance.now(), mode: this.mode, width: video.videoWidth, height: video.videoHeight, frames: quality.totalVideoFrames || 0, dropped: quality.droppedVideoFrames || 0, lost: 0, received: 0 };
+    if (this.mode === 'WebRTC') {
+      (await this.#pc?.getStats())?.forEach(s => { if (s.type === 'inbound-rtp' && s.kind === 'video') { out.lost = s.packetsLost || 0; out.received = s.packetsReceived || 0; } });
+    }
+    return out;
+  }
+
   #closeRTC() {
     clearTimeout(this.#rtcTimer);
     this.onsignal = null;

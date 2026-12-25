@@ -1,14 +1,16 @@
 import { connectPanel, panelPath, setPanelPath, toggleMenu } from './ha.js';
 import { $, api, attempt, h, hideToast, icon, toast } from './util.js';
-import { helpHTML, t, translate } from './i18n.js';
-import { openDialog } from './dialogs.js';
+import { t, translate } from './i18n.js';
+import { openHelp } from './help.js';
 import { openMenu } from './menu.js';
 import { can, connectEvents, loadCameras, loadHealth, loadMe, state } from './state.js';
 import { initLive, liveView } from './live.js';
 import { initPlayback, playbackView } from './playback.js';
 import { eventsView, initEvents } from './events.js';
+import { clips } from './clips.js';
 import { settingsView } from './settings.js';
 import { openWizard } from './wizard.js';
+import { showNews } from './news.js';
 
 const views = { live: liveView, playback: playbackView, events: eventsView, settings: settingsView };
 const each = (method, ...args) => Object.values(views).forEach(view => view[method]?.(...args));
@@ -86,14 +88,16 @@ $('btn-menu').onclick = toggleMenu;
 $('btn-more').onclick = () => {
   const items = views[current]?.menu?.() || [];
   openMenu($('btn-more'), [...items, items.length > 0 && '-',
-    { icon: 'help', label: t('help'), run: () => openDialog({ title: t('help'), body: h('div', { class: 'help', innerHTML: helpHTML() }) }) }]);
+    { icon: 'help', label: t('help'), run: () => openHelp(current) }]);
 };
 addEventListener('hashchange', route);
 // The browser cannot point at an invalid field inside a collapsed section.
-document.addEventListener('invalid', e => { const box = e.target.closest('details'); if (box) box.open = true; }, true);
+document.addEventListener('invalid', e => { for (let box = e.target.closest('details'); box; box = box.parentElement.closest('details')) box.open = true; }, true);
 document.addEventListener('lang', () => { renderActions(); each('relabel'); });
 document.addEventListener('tuned', () => each('tuned'));
 document.addEventListener('cameras', () => each('camerasChanged'));
+document.addEventListener('deleted', e => clips.remove(e.detail));
+for (const name of ['restored', 'recordings']) document.addEventListener(name, () => each('recordingsChanged'));
 document.addEventListener('health', () => { renderHeader(); each('healthChanged'); });
 document.addEventListener('fresh', e => {
   const badge = document.querySelector('[data-tab=events] .tab-badge');
@@ -115,5 +119,6 @@ ready = true;
 route();
 // A fresh installation outside of Home Assistant starts with the wizard.
 if (state.me.login && state.me.admin && !state.cameras.some(c => c.enabled)) attempt(openWizard);
+else showNews();
 connectEvents({ onRecording: rec => each('recordingSaved', rec), onLink: showLink });
 setInterval(() => { if (!document.hidden) loadHealth().catch(() => {}); }, 30000);

@@ -6,7 +6,9 @@ const T = {
   nav_playback: ['Playback', 'Záznamy'],
   nav_events: ['Events', 'Udalosti'],
   nav_settings: ['Settings', 'Nastavenia'],
-  help: ['Help', 'Pomocník'],
+  help: ['Guide', 'Návod'],
+  help_search: ['Search the guide', 'Hľadať v návode'],
+  help_none: ['Nothing found. Try another word.', 'Nič sa nenašlo. Skúste iné slovo.'],
   error: ['Something went wrong', 'Niečo sa nepodarilo'],
   offline: ['Connection to the NVR lost, reconnecting…', 'Spojenie s NVR sa prerušilo, pripájam…'],
   close: ['Close', 'Zavrieť'],
@@ -32,7 +34,6 @@ const T = {
 
   search_cameras: ['Search camera', 'Hľadať kameru'],
   show_disabled: ['Show disabled cameras', 'Zobraziť aj vypnuté kamery'],
-  show_diag: ['Motion diagnostics', 'Diagnostika pohybu'],
   cols_auto: ['Automatic layout', 'Automatické rozloženie'],
   cols_1: ['1 camera per row', '1 kamera v riadku'],
   cols_2: ['2 cameras per row', '2 kamery v riadku'],
@@ -49,13 +50,10 @@ const T = {
   cam_removed: ['Removed camera, recordings kept', 'Odstránená kamera, záznamy ostali'],
   cam_disabled: ['Camera is disabled', 'Kamera je vypnutá'],
   enable: ['Enable camera', 'Zapnúť kameru'],
-  disable: ['Disable camera', 'Vypnúť kameru'],
   order: ['Order of cameras', 'Poradie kamier'],
   order_hint: ['Drag the cameras into the order in which everybody sees them, live and in playback.', 'Presuňte kamery do poradia, v akom ich uvidia všetci, naživo aj v záznamoch.'],
   order_grip: ['Move', 'Presunúť'],
   order_name: ['By name', 'Podľa názvu'],
-  move_before: ['Move forward', 'Posunúť dopredu'],
-  move_after: ['Move back', 'Posunúť dozadu'],
   preview: ['Preview', 'Náhľad'],
   connecting: ['Connecting…', 'Pripájam…'],
   unsupported: ['This browser cannot play {codec}. Recording is not affected.', 'Tento prehliadač nevie prehrať {codec}. Nahrávania sa to netýka.'],
@@ -72,7 +70,6 @@ const T = {
   quality: ['Always in HD', 'Vždy v HD'],
   diag_gop: ['P-frame {last} B, limit {limit} B', 'P-snímka {last} B, prah {limit} B'],
   diag_jpeg: ['Changed area {n} %', 'Zmena plochy {n} %'],
-  diag_none: ['Detection is off', 'Detekcia je vypnutá'],
 
   day_prev: ['Previous day', 'Predchádzajúci deň'],
   day_next: ['Next day', 'Nasledujúci deň'],
@@ -117,7 +114,66 @@ const T = {
   lock: ['Lock: never delete automatically', 'Zamknúť: nikdy nemazať automaticky'],
   unlock: ['Unlock', 'Odomknúť'],
   locked: ['Locked', 'Zamknuté'],
-  is_external: ['Recordings of Tapo cameras are managed by their integration.', 'Nahrávky Tapo kamier spravuje ich rozšírenie.'],
+  keep: ['Keep for good: copies it into the NVR', 'Uložiť natrvalo: skopíruje sa do NVR'],
+  keeping: ['Copying the recording…', 'Kopírujem záznam…'],
+  kept: ['Kept for good in the NVR', 'Záznam je natrvalo uložený v NVR'],
+  auto: ['Automatic', 'Automaticky'],
+  extras: ['Timelapse, talking and turning', 'Časozber, rozprávanie a otáčanie'],
+  timelapse: ['Timelapse', 'Časozber'],
+  tl_take: ['Take a picture every hour', 'Každú hodinu odložiť obrázok'],
+  tl_take_hint: ['For the timelapse. A year of one camera takes about 400 MB.', 'Pre časozber. Rok jednej kamery zaberie asi 400 MB.'],
+  tl_none: ['No pictures yet. One is taken every hour.', 'Zatiaľ tu nie sú žiadne obrázky. Pribúda jeden za hodinu.'],
+  tl_nothing: ['No pictures for this choice', 'Pre tento výber nie sú obrázky'],
+  tl_when: ['Moment', 'Okamih'],
+  tl_range: ['Period', 'Obdobie'],
+  tl_week: ['Last week', 'Posledný týždeň'],
+  tl_month: ['Last month', 'Posledný mesiac'],
+  tl_year: ['Last year', 'Posledný rok'],
+  tl_all: ['Everything', 'Všetko'],
+  tl_hour: ['Time of day', 'Čas dňa'],
+  tl_all_day: ['The whole day', 'Celý deň'],
+  tl_speed: ['Speed', 'Rýchlosť'],
+  tl_slow: ['Slow', 'Pomaly'],
+  tl_normal: ['Normal', 'Bežne'],
+  tl_fast: ['Fast', 'Rýchlo'],
+  play: ['Play', 'Prehrať'],
+  pause: ['Pause', 'Pozastaviť'],
+  talk: ['Hold to talk', 'Podržte a hovorte'],
+  talk_ready: ['Connected. Hold the button and talk.', 'Spojené. Podržte tlačidlo a hovorte.'],
+  talk_https: ['The browser gives the microphone only to pages with https.', 'Prehliadač povolí mikrofón iba na stránke s https.'],
+  talk_no_mic: ['No microphone was found', 'Nenašiel sa žiadny mikrofón'],
+  talk_denied: ['The microphone is not allowed for this page', 'Mikrofón nie je pre túto stránku povolený'],
+  talk_failed: ['Cannot connect to the speaker. It needs a direct connection to go2rtc: at home or over a VPN.', 'K reproduktoru sa nedá pripojiť. Treba priame spojenie s go2rtc: doma alebo cez VPN.'],
+  talk_stream: ['Stream for talking', 'Stream na rozprávanie'],
+  talk_stream_hint: ['Automatic finds cameras with two-way audio in go2rtc.', 'Automaticky nájde kamery s obojsmerným zvukom v go2rtc.'],
+  talk_none: ['No talking', 'Bez rozprávania'],
+  ptz: ['Turn the camera', 'Otáčať kameru'],
+  ptz_up: ['Up', 'Hore'],
+  ptz_down: ['Down', 'Dole'],
+  ptz_left: ['Left', 'Doľava'],
+  ptz_right: ['Right', 'Doprava'],
+  ptz_positions: ['Saved positions', 'Uložené polohy'],
+  ptz_save: ['Save this position', 'Uložiť túto polohu'],
+  ptz_save_hint: ['The camera remembers it, also for the Tapo app.', 'Zapamätá si ju kamera, aj pre aplikáciu Tapo.'],
+  ptz_name: ['Name of the position', 'Názov polohy'],
+  ptz_delete: ['Delete a position', 'Zmazať polohu'],
+  ptz_delete_text: ['Delete the position {name} from the camera?', 'Zmazať z kamery polohu {name}?'],
+  ptz_step: ['Step of {n}°', 'Krok {n}°'],
+  ptz_off: ['The camera cannot turn now. It is offline or in privacy mode.', 'Kamera sa teraz nedá otáčať. Je nedostupná alebo v režime súkromia.'],
+  ptz_from: ['Turning from Home Assistant', 'Otáčanie z Home Assistanta'],
+  ptz_none: ['No turning', 'Bez otáčania'],
+  card_title: ['Card for a dashboard', 'Karta na dashboard'],
+  card_intro: ['Shows a live camera and its latest events on a dashboard of Home Assistant. A tap opens the recording here.', 'Ukáže na dashboarde Home Assistanta živú kameru a posledné udalosti. Ťuknutie otvorí záznam tu.'],
+  card_what: ['One entry is added to the resources of your dashboards. It can be removed here again.', 'Do zdrojov vašich dashboardov pribudne jedna položka. Dá sa tu zase odstrániť.'],
+  card_install: ['Add the card to Home Assistant', 'Pridať kartu do Home Assistanta'],
+  card_step1: ['Open a dashboard and choose the pencil at the top right.', 'Otvorte dashboard a vpravo hore zvoľte ceruzku.'],
+  card_step2: ['Choose Add card and find “NVR (go2rtc)” at the end of the list.', 'Zvoľte Pridať kartu a na konci zoznamu nájdite „NVR (go2rtc)“.'],
+  card_step3: ['Choose the camera and save. On other devices reload Home Assistant first.', 'Vyberte kameru a uložte. Na iných zariadeniach najprv obnovte Home Assistant.'],
+  card_yaml: ['Or as YAML:', 'Alebo ako YAML:'],
+  card_copy: ['Copy YAML', 'Kopírovať YAML'],
+  card_copied: ['Copied', 'Skopírované'],
+  card_remove: ['Remove the card', 'Odstrániť kartu'],
+  card_gone: ['This camera is not in the NVR, or you may not see it.', 'Táto kamera v NVR nie je, alebo ju nemáte povolenú.'],
   tapo_title: ['Recordings of Tapo cameras', 'Nahrávky Tapo kamier'],
   tapo_hint: ['Shows recordings that the integration “Tapo: Cameras Control” copies from SD cards. The NVR only reads them, it never deletes or changes them.', 'Ukáže záznamy, ktoré rozšírenie „Tapo: Cameras Control“ kopíruje z SD kariet. NVR ich iba číta, nikdy ich nemaže ani nemení.'],
   tapo_find: ['Find folders', 'Nájsť priečinky'],
@@ -163,9 +219,93 @@ const T = {
   select_clips: ['Select clips', 'Vybrať klipy'],
   select_all: ['All', 'Všetky'],
   delete_n: ['Delete ({n})', 'Zmazať ({n})'],
-  confirm_del_clips: ['Delete {n} recording(s)? This cannot be undone.', 'Zmazať nahrávky ({n})? Nedá sa to vrátiť späť.'],
-  delete_title: ['Delete recordings?', 'Zmazať nahrávky?'],
-  deleted_one: ['Recording deleted', 'Nahrávka je zmazaná'],
+  layout: ['Layout', 'Rozloženie'],
+  status: ['State of the camera', 'Stav kamery'],
+  st_camera: ['Camera', 'Kamera'],
+  st_device: ['This device', 'Toto zariadenie'],
+  st_ok: ['Everything works, all the way to this device.', 'Všetko funguje, od kamery až sem.'],
+  st_asleep: ['The camera rests. go2rtc connects to it when somebody watches.', 'Kamera oddychuje. go2rtc sa k nej pripojí, až keď ju niekto sleduje.'],
+  st_disabled: ['The camera is turned off in the NVR.', 'Kamera je v NVR vypnutá.'],
+  st_no_go2rtc: ['The NVR cannot reach go2rtc “{server}”: {error}', 'NVR sa nedostane ku go2rtc „{server}“: {error}'],
+  st_no_stream: ['go2rtc has no stream “{name}”. Check its name in the settings of the camera.', 'go2rtc nemá stream „{name}“. Skontrolujte jeho názov v nastavení kamery.'],
+  st_no_camera: ['The problem is between the camera and go2rtc: the camera does not answer. Check its power, network and login in go2rtc.', 'Problém je medzi kamerou a go2rtc: kamera neodpovedá. Skontrolujte jej napájanie, sieť a prihlásenie v go2rtc.'],
+  st_frozen: ['The camera is connected, but sends nothing. Restarting the camera usually helps.', 'Kamera je pripojená, ale nič neposiela. Zvyčajne pomôže reštart kamery.'],
+  st_no_nvr: ['go2rtc has the picture, but the NVR does not get it: {error}', 'go2rtc obraz má, ale do NVR sa nedostane: {error}'],
+  st_problem: ['The picture flows, but there is a problem: {error}', 'Obraz ide, ale je tu problém: {error}'],
+  st_lossy: ['The way to this device loses {n} % of the picture. The cause is usually a weak Wi-Fi or mobile signal.', 'Cestou do tohto zariadenia sa stráca {n} % obrazu. Príčinou býva slabá Wi-Fi alebo mobilný signál.'],
+  st_slow: ['This device cannot keep up with the picture. Lower quality helps: Settings → Appearance → Save data.', 'Toto zariadenie nestíha prehrávať obraz. Pomôže nižšia kvalita: Nastavenia → Vzhľad → Šetriť dáta.'],
+  st_use_main: ['Main stream', 'Hlavný stream'],
+  st_use_detect: ['Detection stream', 'Stream na detekciu'],
+  st_use_talk: ['Talking', 'Rozprávanie'],
+  st_missing: ['Not in go2rtc', 'V go2rtc nie je'],
+  st_asleep_short: ['Not connected now', 'Teraz nepripojený'],
+  st_state: ['State', 'Stav'],
+  st_unknown: ['Unknown', 'Neznámy'],
+  st_video: ['Picture', 'Obraz'],
+  st_no_sound: ['The camera sends none', 'Kamera žiadny neposiela'],
+  st_viewers: ['Watched by', 'Odoberá'],
+  st_browser: ['browser', 'prehliadač'],
+  st_version: ['version {version}', 'verzia {version}'],
+  st_error: ['Error', 'Chyba'],
+  st_direct: ['straight from go2rtc', 'priamo z go2rtc'],
+  st_through: ['through the NVR', 'cez NVR'],
+  st_picture: ['Size', 'Rozmer'],
+  st_lost: ['Lost on the way', 'Stratené cestou'],
+  storage_line: ['{used} of recordings, {free} free', 'Nahrávky {used}, voľné {free}'],
+  lasts_short: ['about {n} days', 'asi na {n} dní'],
+  cameras_on: ['{n} of {all} turned on', 'Zapnuté: {n} z {all}'],
+  cameras_bad: ['Problem: {names}', 'Problém: {names}'],
+  hist_quiet: ['No problem now', 'Teraz bez problémov'],
+  users_n: ['Users: {n}', 'Používatelia: {n}'],
+  tapo_off: ['Not used', 'Nepoužíva sa'],
+  tapo_by_hand: ['I have a folder', 'Priečinok už mám'],
+  sensitivity_hint: ['Lower is more sensitive. It adapts to the noise of the camera.', 'Nižší je citlivejší. Prispôsobuje sa šumu kamery.'],
+  restore: ['Restore', 'Obnoviť'],
+  restore_all: ['Restore all', 'Obnoviť všetko'],
+  restored_n: ['Restored recordings: {n}', 'Obnovené nahrávky: {n}'],
+  bin: ['Bin', 'Kôš'],
+  bin_hint: ['Deleted recordings stay here for 24 hours. When the disk or the quota is full, the bin makes room first.', 'Zmazané nahrávky tu zostanú 24 hodín. Keď je plný disk alebo kvóta, ako prvý uvoľní miesto kôš.'],
+  bin_left: ['{n} h left', 'zostáva {n} h'],
+  bin_empty: ['The bin is empty', 'Kôš je prázdny'],
+  bin_clear: ['Empty the bin', 'Vysypať kôš'],
+  bin_clear_text: ['The recordings in the bin will be gone for good. Continue?', 'Nahrávky v koši sa už nebudú dať vrátiť. Pokračovať?'],
+  bin_cleared: ['The bin is empty, freed {size}', 'Kôš je prázdny, uvoľnené {size}'],
+  did_restored: ['Recordings brought back from the bin: {name}', 'Nahrávky obnovené z koša: {name}'],
+  did_backup: ['Settings restored from a backup', 'Nastavenia obnovené zo zálohy'],
+  news: ["What's new", 'Čo je nové'],
+  lasts: ['At this pace ({size} a day) the space lasts for about {n} days.', 'Pri tomto tempe ({size} za deň) miesto vystačí asi na {n} dní.'],
+  lasts_long: ['At this pace ({size} a day) the space lasts for years.', 'Pri tomto tempe ({size} za deň) miesto vystačí na roky.'],
+  lasts_age: ['Recordings are deleted after {n} days anyway.', 'Nahrávky sa aj tak mažú po {n} dňoch.'],
+  lasts_unknown: ['How long the space lasts will be known after a day of recording.', 'Na koľko dní miesto vystačí, sa ukáže po dni nahrávania.'],
+  takes_most: ['What takes the most', 'Čo zaberá najviac'],
+  per_day: ['{size} a day', '{size} za deň'],
+  backup: ['Backup of settings', 'Záloha nastavení'],
+  backup_hint: ['Cameras, zones, servers, users and other settings in one file, also for moving to another device. Recordings and the folder for them are not included.', 'Kamery, zóny, servery, používatelia a ďalšie nastavenia v jednom súbore, aj na prenos na iné zariadenie. Nahrávky ani priečinok pre ne v ňom nie sú.'],
+  backup_save: ['Save to a file', 'Uložiť do súboru'],
+  backup_secrets: ['Include passwords', 'Vrátane hesiel'],
+  backup_secrets_hint: ['Passwords of go2rtc, users and ntfy, readable for everybody who gets the file. Without them they have to be entered again on another device.', 'Heslá go2rtc, používateľov a ntfy, čitateľné pre každého, kto súbor získa. Bez nich ich treba na inom zariadení zadať znova.'],
+  backup_restore: ['Restore from a file', 'Obnoviť zo súboru'],
+  backup_replace: ['Replace settings', 'Nahradiť nastavenia'],
+  backup_from: ['Backup from {date}. Cameras: {cameras}, servers: {servers}, users: {users}.', 'Záloha: {date}. Kamery: {cameras}, servery: {servers}, používatelia: {users}.'],
+  backup_replaces: ['The current settings will be replaced. Recordings stay.', 'Súčasné nastavenia sa nahradia. Nahrávky zostanú.'],
+  backup_no_secrets: ['The file has no passwords. Those that belong to the same servers and users stay.', 'V súbore nie sú heslá. Tie, ktoré patria rovnakým serverom a používateľom, zostanú.'],
+  backup_wrong: ['This file is not a backup of the NVR', 'Tento súbor nie je záloha NVR'],
+  backup_done: ['Settings are restored', 'Nastavenia sú obnovené'],
+  tl_save: ['Save as a video', 'Uložiť ako video'],
+  tl_saving: ['Picture {n} of {all}', 'Obrázok {n} z {all}'],
+  tl_cannot: ['This browser cannot make videos', 'Tento prehliadač nevie vytvoriť video'],
+  follow: ['Follow motion', 'Sledovať pohyb'],
+  follow_hint: ['The camera with motion gets large by itself', 'Kamera s pohybom sa sama zväčší'],
+  privacy: ['Privacy mode', 'Súkromný režim'],
+  night_vision: ['Night vision', 'Nočné videnie'],
+  light: ['Light', 'Svetlo'],
+  siren: ['Siren', 'Siréna'],
+  siren_stop: ['Stop the siren', 'Vypnúť sirénu'],
+  siren_start: ['Start', 'Spustiť'],
+  siren_text: ['{name} will sound a loud alarm for 30 seconds.', '{name} spustí na 30 sekúnd hlasný alarm.'],
+  state_on: ['On', 'Zapnuté'],
+  state_off: ['Off', 'Vypnuté'],
+  deleted_one: ['Recording moved to the bin', 'Nahrávka je v koši'],
   deleted_n: ['Deleted recordings: {n}', 'Zmazané nahrávky: {n}'],
   all_cameras: ['All cameras', 'Všetky kamery'],
   all_days: ['All days', 'Všetky dni'],
@@ -194,10 +334,7 @@ const T = {
   bar_free: ['Free', 'Voľné'],
   quota_line: ['Quota: {used} of {max}', 'Kvóta: {used} z {max}'],
   low_space: ['Only {free} left on the disk. The NVR is deleting its oldest recordings, but keeps the last day and locked ones. Something else is probably filling the disk.', 'Na disku zostáva už len {free}. NVR maže svoje najstaršie nahrávky, posledný deň a zamknuté však ponechá. Disk zrejme zapĺňa niečo iné.'],
-  test_write: ['Test folder', 'Otestovať priečinok'],
-  write_ok: ['Folder is writable, {free} free', 'Do priečinka sa dá zapisovať, voľných {free}'],
   storage_hint_docker: ['In Docker this must be a folder mounted into the container. Existing recordings stay in the old folder.', 'V Dockeri to musí byť priečinok pripojený do kontajnera. Existujúce nahrávky zostanú v starom priečinku.'],
-  apply_limits: ['Apply limits now', 'Uplatniť limity'],
   clear_disk: ['Clear disk', 'Vyčistiť disk'],
   clear_n: ['Recordings to be deleted: {n} ({size}).', 'Zmaže sa nahrávok: {n} ({size}).'],
   clear_locked: ['Locked recordings that stay: {n}.', 'Zamknuté záznamy, ktoré zostanú: {n}.'],
@@ -367,7 +504,7 @@ const T = {
   max_clip: ['Longest clip (s)', 'Najdlhší klip (s)'],
   advanced: ['Fine tuning', 'Jemné ladenie'],
   zero_default: ['0 = general setting', '0 = spoločné nastavenie'],
-  sensitivity: ['Bitrate threshold (×, lower = more sensitive; adapts to the noise of the camera)', 'Prah bitrate (×, nižší = citlivejší; prispôsobuje sa šumu kamery)'],
+  sensitivity: ['Bitrate threshold (×)', 'Prah bitrate (×)'],
   min_bytes: ['Smallest P-frame (B)', 'Najmenšia P-snímka (B)'],
   consecutive: ['Frames above the threshold', 'Snímok nad prahom'],
   jpeg_interval: ['Snapshot interval (ms)', 'Interval snímok (ms)'],
@@ -375,69 +512,11 @@ const T = {
   jpeg_area: ['Changed area (%)', 'Zmenená plocha (%)'],
 };
 
-const HELP = {
-  en: `
-    <h3>Playback</h3>
-    <ul>
-      <li><b>One camera</b> shows a single camera in full size, <b>Together</b> plays several cameras at the same moment.</li>
-      <li>The slider of the player moves within the current recording, the timeline through the whole day.</li>
-      <li>Click the timeline to play from there, or the closest clip. Drag it to move, use the wheel or two fingers to zoom. Drag the time ruler to scrub.</li>
-      <li><kbd>I</kbd> and <kbd>O</kbd> mark the start and end of a section to <b>export</b> as one file. <b>Locked</b> clips are never deleted automatically.</li>
-      <li>Zoom into the picture with the wheel or two fingers and drag it to move, also in the live view. While the page scrolls, the wheel does not zoom: move the pointer on the picture first.</li>
-      <li>Clips close to each other are listed as one <b>event</b>; the arrow next to it shows all of them.</li>
-      <li>In Together click <kbd>⤢</kbd> on a camera to enlarge it and keep the time. On a phone, double-tap the side of the picture to skip 10 s.</li>
-    </ul>
-    <h3>Keyboard</h3>
-    <ul>
-      <li><kbd>Space</kbd> or a click on the picture: play or pause</li>
-      <li><kbd>←</kbd> <kbd>→</kbd> back and forward 10 s, <kbd>↑</kbd> <kbd>↓</kbd> newer and older clip, <kbd>,</kbd> <kbd>.</kbd> frame by frame</li>
-      <li><kbd>N</kbd> live picture, <kbd>X</kbd> false alarm, <kbd>+</kbd> <kbd>−</kbd> zoom the timeline, <kbd>F</kbd> fullscreen, <kbd>M</kbd> sound</li>
-      <li><kbd>1</kbd>–<kbd>9</kbd> choose a camera, <kbd>0</kbd> all of them, <kbd>S</kbd> save the picture; also in the live view</li>
-    </ul>
-    <h3>When to record</h3>
-    <ul>
-      <li><b>By bitrate</b>: a moving object makes compressed frames larger. Nothing is decoded, so there is no load. The threshold adapts to the noise of each camera; see <b>Motion diagnostics</b> in the live view.</li>
-      <li><b>Verified by snapshot</b>: a jump in bitrate is confirmed by comparing two snapshots from go2rtc. Fewer false alarms and support for zones.</li>
-      <li><b>By snapshots</b>: for cameras with a strictly constant bitrate.</li>
-      <li>Mark needless recordings as a <b>false alarm</b>. The NVR then suggests a better setting for that camera.</li>
-    </ul>
-    <h3>Storage</h3>
-    <ul><li>When the quota or the number of days is exceeded, the oldest clips are deleted automatically, and also when the disk itself is running full. Locked clips stay.</li></ul>`,
-  sk: `
-    <h3>Prehrávanie</h3>
-    <ul>
-      <li><b>Jedna kamera</b> ukáže jednu kameru na celú plochu, <b>Spolu</b> prehráva viac kamier v tom istom okamihu.</li>
-      <li>Posuvník prehrávača posúva v práve prehrávanom zázname, časová os v celom dni.</li>
-      <li>Kliknutím na časovú os spustíte daný čas alebo najbližší klip. Ťahaním ju posúvate, kolieskom alebo dvoma prstami približujete. Ťahaním po pravítku s časom prechádzate záznamom.</li>
-      <li><kbd>I</kbd> a <kbd>O</kbd> označia začiatok a koniec úseku, ktorý sa dá <b>exportovať</b> ako jeden súbor. <b>Zamknuté</b> klipy sa nikdy nezmažú samé.</li>
-      <li>Obraz priblížite kolieskom alebo dvoma prstami a ťahaním ho posúvate, aj v živom pohľade. Kým sa stránka posúva, koliesko nepribližuje: najprv ukážte myšou na obraz.</li>
-      <li>Klipy tesne po sebe sú v zozname ako jedna <b>udalosť</b>, šípka pri nej ukáže všetky.</li>
-      <li>V režime Spolu kameru zväčšíte tlačidlom <kbd>⤢</kbd>, čas zostane zachovaný. V telefóne dvojitým ťuknutím na okraj obrazu preskočíte 10 s.</li>
-    </ul>
-    <h3>Klávesnica</h3>
-    <ul>
-      <li><kbd>medzerník</kbd> alebo kliknutie na obraz: prehrať alebo pozastaviť</li>
-      <li><kbd>←</kbd> <kbd>→</kbd> o 10 s dozadu a dopredu, <kbd>↑</kbd> <kbd>↓</kbd> novší a starší klip, <kbd>,</kbd> <kbd>.</kbd> po snímkach</li>
-      <li><kbd>N</kbd> živý obraz, <kbd>X</kbd> falošný poplach, <kbd>+</kbd> <kbd>−</kbd> priblíženie časovej osi, <kbd>F</kbd> celá obrazovka, <kbd>M</kbd> zvuk</li>
-      <li><kbd>1</kbd> až <kbd>9</kbd> výber kamery, <kbd>0</kbd> všetky, <kbd>S</kbd> uložiť obrázok; aj v živom pohľade</li>
-    </ul>
-    <h3>Kedy nahrávať</h3>
-    <ul>
-      <li><b>Podľa bitrate</b>: pohyb v obraze zväčší komprimované snímky. Nič sa nedekóduje, takže bez záťaže. Prah sa prispôsobuje šumu kamery, sledovať ho môžete v živom pohľade cez menu <b>⋮ → Diagnostika pohybu</b>.</li>
-      <li><b>Overený snímkou</b>: skok bitrate potvrdí porovnanie dvoch snímok z go2rtc. Menej falošných poplachov a možnosť zón.</li>
-      <li><b>Podľa snímok</b>: pre kamery s prísne konštantným bitrate.</li>
-      <li>Zbytočné záznamy označte ako <b>falošný poplach</b>. NVR potom navrhne lepšie nastavenie danej kamery.</li>
-    </ul>
-    <h3>Úložisko</h3>
-    <ul><li>Po prekročení kvóty alebo počtu dní sa najstaršie klipy mažú samé, a takisto keď dochádza miesto na disku. Zamknuté klipy zostávajú.</li></ul>`,
-};
-
 export const langMode = () => localStorage.getItem('nvr_lang') || 'auto';
 const choose = () => (/^(sk|cs)/.test(langMode() !== 'auto' ? langMode() : haLanguage() || navigator.language) ? 'sk' : 'en');
 let current = choose();
 
 export const lang = () => current;
-export const helpHTML = () => HELP[current];
 
 export function t(key, vars) {
   let text = T[key]?.[current === 'sk' ? 1 : 0] ?? key;

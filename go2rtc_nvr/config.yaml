@@ -1,5 +1,5 @@
 name: "NVR (go2rtc)"
-version: "2.2.6"
+version: "2.5.0"
 slug: "go2rtc_nvr"
 description: "Lightweight NVR for go2rtc: records streams without transcoding, detects motion and plays all cameras in sync"
 url: "https://github.com/kubonm/go2rtc-nvr"

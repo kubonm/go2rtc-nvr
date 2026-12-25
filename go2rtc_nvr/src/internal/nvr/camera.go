@@ -53,6 +53,9 @@ type CameraStatus struct {
 	RecordingSec       float64   `json:"recording_sec,omitempty"`
 	ManualHold         bool      `json:"manual_hold"`
 	LastMotionAt       time.Time `json:"last_motion_at,omitzero"`
+	Timelapse          bool      `json:"timelapse"` // takes a picture every hour
+	Talk               bool      `json:"talk"`      // has a speaker
+	PTZ                string    `json:"ptz,omitempty"`
 }
 
 // CameraWorker keeps one camera connected, detects motion and records clips.
@@ -79,6 +82,8 @@ type CameraWorker struct {
 	streamErr string
 	detectErr string
 	recordErr string
+
+	speaker string // stream that takes sound, see findSpeakers
 
 	recorder    *clipRecorder
 	recordRetry time.Time
@@ -240,6 +245,9 @@ func (w *CameraWorker) statusLocked() CameraStatus {
 		MotionActive:       w.motionActive,
 		ManualHold:         w.manualHold,
 		LastMotionAt:       w.lastMotionAt,
+		Timelapse:          w.cfg.TakesPictures,
+		Talk:               w.talkStreamLocked() != "",
+		PTZ:                w.cfg.PTZ,
 	}
 	for _, msg := range []string{w.streamErr, w.recordErr, w.detectErr} {
 		if msg != "" {
@@ -486,7 +494,7 @@ func (w *CameraWorker) SetManualRecording(active bool) error {
 
 func (w *CameraWorker) fetchJPEG(ctx context.Context) ([]byte, error) {
 	cfg := w.config()
-	return w.client.Snapshot(ctx, cfg.Server, cfg.DetectStream)
+	return w.client.Snapshot(ctx, cfg.Server, cfg.DetectStream, 0)
 }
 
 func seconds(n int) time.Duration { return time.Duration(n) * time.Second }

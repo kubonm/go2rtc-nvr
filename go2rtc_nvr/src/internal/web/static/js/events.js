@@ -7,6 +7,8 @@ import { openCalendar } from './calendar.js';
 import { clipCard } from './live.js';
 import { clips, groupEvents } from './clips.js';
 import { deleteClips, openRecording, toggleLock } from './playback.js';
+import { binItem } from './bin.js';
+import { peek } from './peek.js';
 import { markFalse } from './tuning.js';
 
 const PAGE = 60;
@@ -80,21 +82,22 @@ function pickDate() {
   openCalendar($('ev-date'), { day: list[0]?.start || Date.now(), dates: new Set(dates), onPick: ms => pick(dayKey(ms)) });
 }
 
+const gone = new Map(); // clips deleted here, by id
 const opened = new Set(); // events shown with all their clips, by the id of the first one
 
 function clipMenu(anchor, event) {
   const [clip] = event, one = event.length === 1, motion = event.filter(c => c.trigger === 'motion');
-  const all = need => event.every(c => can(need, c.camera_id) && !c.external);
+  const all = need => event.every(c => can(need, c.camera_id)), foreign = event.some(c => c.external);
   const marked = motion.length > 0 && motion.every(c => c.false_alarm), locked = event.every(c => c.locked);
   openMenu(anchor, [
     one && { icon: 'download', label: t('download'), href: videoURL(clip, true) },
-    all('control') && { icon: locked ? 'lock-open' : 'lock', label: t(locked ? 'unlock' : 'lock'), run: async () => {
+    all('control') && { icon: locked ? 'lock-open' : 'lock', label: t(locked ? 'unlock' : foreign ? 'keep' : 'lock'), run: async () => {
       for (const c of event) if (!!c.locked === locked) await toggleLock(c);
       render();
     } },
     motion.length > 0 && all('control') && { icon: 'false-alarm', label: t('false_alarm'), checked: marked, run: async () => { await markFalse(motion, !marked); render(); } },
     '-',
-    all('delete') && { icon: 'delete', label: t('delete'), danger: true, disabled: locked, run: () => deleteClips(event.map(c => c.id)) },
+    all('delete') && !foreign && { icon: 'delete', label: t('delete'), danger: true, disabled: locked, run: () => deleteClips(event.map(c => c.id)) },
   ]);
 }
 
@@ -108,17 +111,19 @@ function render() {
     const [first] = event, many = event.length > 1, cams = [...new Set(event.map(c => c.camera_id))];
     const shown = !many ? first : { ...first, count: event.length, duration_sec: (Math.max(...event.map(c => c.end)) - first.start) / 1000 };
     const more = iconButton('dots', t('more'), () => clipMenu(more, event));
+    const picture = clipCard({ ...shown, camera_name: [...new Set(event.map(name))].join(', ') }, () => openRecording(cams, first.start));
+    peek(picture, picture.querySelector('.shot'), event);
     return h('div', { class: 'event', data: { clip: (many ? 'event ' : '') + first.id } },
-      clipCard({ ...shown, camera_name: [...new Set(event.map(name))].join(', ') }, () => openRecording(cams, first.start)),
+      picture,
       h('div', { class: 'marks' },
         marked && event.some(c => c.start > marked) && h('span', { class: 'new' }, t('new')),
         event.some(c => c.locked) && icon('lock'),
         event.every(c => c.false_alarm) && icon('false-alarm')),
       many && iconButton('down', t('expand_event'), () => { opened.add(first.id); render(); }, 'expand'),
-      (!many || (can('control') && !event.every(c => c.external))) && more);
+      (!many || can('control')) && more);
   };
 
-  for (const event of groupEvents(list.filter(c => !clips.hidden.has(c.id)))) {
+  for (const event of groupEvents(list)) {
     const [first] = event;
     if (dayStart(first.start) !== day) {
       day = dayStart(first.start);
@@ -143,6 +148,18 @@ export function initEvents() {
   $('ev-date').onclick = pickDate;
   $('ev-more').onclick = () => attempt(() => load(true));
   clips.addEventListener('change', () => { if (active) render(); });
+  document.addEventListener('deleted', ({ detail: ids }) => {
+    for (const clip of list) if (ids.includes(clip.id)) gone.set(clip.id, clip);
+    list = list.filter(c => !ids.includes(c.id));
+    if (active) render();
+  });
+  // Brought back right away, a clip returns to its place without moving the list.
+  document.addEventListener('restored', ({ detail: ids }) => {
+    const back = ids.map(id => gone.get(id)).filter(clip => clip && !list.includes(clip));
+    list = [...list, ...back].sort((a, b) => b.start - a.start);
+    if (back.length < ids.length) refresh();
+    if (active) render();
+  });
   addEventListener('scroll', catchUp, { passive: true });
   countFresh().catch(() => {});
 }
@@ -159,6 +176,7 @@ export const eventsView = {
     requestAnimationFrame(catchUp);
   },
   hide() { active = false; markSeen(); },
+  menu: () => [binItem()].filter(Boolean),
   relabel() { renderFilters(); if (active) attempt(load); },
   camerasChanged() { if (active) renderFilters(); },
   recordingSaved(rec) {
@@ -166,5 +184,6 @@ export const eventsView = {
     else if (!rec) countFresh().catch(() => {});
     else if (rec.trigger === 'motion') setFresh(fresh + 1);
   },
+  recordingsChanged: refresh,
   reload: refresh,
 };

@@ -30,7 +30,7 @@ func (c *Client) Signaling(ctx context.Context, srv config.Server, stream string
 	if !ok {
 		return nil, errors.New("invalid server URL")
 	}
-	header := http.Header{}
+	header := http.Header{"User-Agent": {userAgent}}
 	if srv.Username != "" || srv.Password != "" {
 		header.Set("Authorization", "Basic "+base64.StdEncoding.EncodeToString([]byte(srv.Username+":"+srv.Password)))
 	}

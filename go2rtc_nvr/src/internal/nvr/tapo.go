@@ -203,10 +203,15 @@ func (s *Store) setForeign(items []*Recording) {
 }
 
 // everything yields the clips of this program and the foreign ones, newest first.
+// Of a clip that was kept it yields only the copy.
 func (s *Store) everything() iter.Seq[*Recording] {
 	return func(yield func(*Recording) bool) {
 		own, foreign := s.items, s.foreign
 		for len(own) > 0 || len(foreign) > 0 {
+			if len(foreign) > 0 && s.kept[foreign[0].ID] != "" {
+				foreign = foreign[1:] // its copy is among the own ones
+				continue
+			}
 			from := &own
 			if len(own) == 0 || (len(foreign) > 0 && foreign[0].StartTime.After(own[0].StartTime)) {
 				from = &foreign
@@ -275,6 +280,7 @@ func (m *Manager) RemoveFolder(id string) error {
 	if err := m.cfg.Update(func(d *config.Data) error { return d.RemoveFolder(id) }); err != nil {
 		return err
 	}
+	m.SyncCameras()
 	m.ScanFolders()
 	return nil
 }

@@ -34,6 +34,10 @@ const haRoot = app?.ownerDocument.documentElement;
 
 export const haLanguage = () => haRoot?.lang || '';
 
+/** State and services of Home Assistant for the user who is signed in there. */
+export const hass = () => app?.hass;
+export const haWindow = () => app.ownerDocument.defaultView;
+
 /** The accounts of Home Assistant; it gives them only to administrators. */
 export const haUsers = async () => app.hass.callWS({ type: 'config/auth/list' });
 
@@ -88,6 +92,9 @@ export const toggleMenu = () => send('toggle-menu');
 
 /** Address of a view below the panel, e.g. "/playback/garage/2026-12-24T10:00:00". */
 export const panelPath = () => panel?.route?.path || '';
+
+/** Address of the panel itself, e.g. "/abc_go2rtc_nvr". */
+export const panelPrefix = () => panel?.route?.prefix || '';
 
 export function setPanelPath(path) {
   if (panel?.route?.prefix && panel.route.path !== path) send('navigate', { path: panel.route.prefix + path, options: { replace: true } });

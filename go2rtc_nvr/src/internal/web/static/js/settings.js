@@ -4,13 +4,15 @@ import { langMode, setLang, t } from './i18n.js';
 import { applyTheme, embedded, themeMode } from './ha.js';
 import { openMenu } from './menu.js';
 import { state, loadCameras, loadHealth } from './state.js';
-import { confirmDialog, field, openDialog, select, toggle } from './dialogs.js';
+import { confirmDialog, field, openDialog, section, select, toggle } from './dialogs.js';
 import { zoneEditor } from './zones.js';
 import { openTuning } from './tuning.js';
 import { usersCard } from './users.js';
 import { notifyCard } from './notify.js';
-import { openOrder } from './order.js';
+import { openStatus } from './status.js';
 import { tapoCard } from './tapo.js';
+import { turnable, turnables } from './ptz.js';
+import { backupCard } from './backup.js';
 
 let active = false;
 let config = null;
@@ -18,7 +20,6 @@ let config = null;
 const number = (value, min, max, step = 1) => h('input', { type: 'number', value, min, max, step, required: true, inputMode: 'decimal' });
 const text = (value = '', props = {}) => h('input', { type: 'text', value, autocomplete: 'off', spellcheck: false, ...props });
 const button = (label, onclick, cls = '') => h('button', { type: 'button', class: 'btn ' + cls, onclick }, label);
-const card = (title, ...content) => h('section', { class: 'card' }, h('h2', { class: 'card-header' }, title), ...content);
 const row = (label, control, hint) => h('label', { class: 'setting' }, h('span', {}, label, hint && h('small', {}, hint)), control);
 const path = (kind, id, rest = '') => `api/${kind}/${encodeURIComponent(id)}${rest}`;
 
@@ -53,18 +54,18 @@ function appearanceCard() {
     row(t('saver'), box([['auto', t('saver_auto')], ['on', t('saver_on')], ['off', t('saver_off')]], saverMode(), setSaver), t('saver_hint')),
     h('p', { class: 'hint', style: 'padding:0 0 16px' }, t('device_hint')),
   ];
-  if (!state.me.admin) return card(t('appearance'), h('div', { class: 'card-content' }, own));
+  if (!state.me.admin) return section('look', 'palette', t('appearance'), '', h('div', { class: 'card-content' }, own));
   const name = text(config.server_name, { required: true });
-  return card(t('appearance'), form([...own, field(t('nvr_name'), name)], () => api.put('api/config', { server_name: name.value })));
+  return section('look', 'palette', t('appearance'), '', form([...own, field(t('nvr_name'), name)], () => api.put('api/config', { server_name: name.value })));
 }
 
 /** What fills the disk, like in the storage settings of Home Assistant. */
 function diskUsage(health) {
-  const locked = health.stats.locked_bytes, recordings = health.stats.total_bytes - locked;
+  const locked = health.stats.locked_bytes, bin = health.stats.bin_bytes, recordings = health.stats.total_bytes - locked;
   const total = health.total_bytes, free = health.free_bytes;
   const parts = [
-    ['bar_rec', recordings, 'var(--primary-color)'], ['bar_locked', locked, 'var(--accent-color)'],
-    ['bar_other', Math.max(0, total - free - recordings - locked), 'var(--secondary-text-color)'],
+    ['bar_rec', recordings, 'var(--primary-color)'], ['bar_locked', locked, 'var(--accent-color)'], ['bin', bin, 'var(--warning-color)'],
+    ['bar_other', Math.max(0, total - free - recordings - locked - bin), 'var(--secondary-text-color)'],
   ].filter(([, size]) => size > 0);
   return [
     total > 0 && h('div', { class: 'bar' }, parts.map(([, size, color]) => h('i', { style: `width:${size / total * 100}%;--c:${color}` }))),
@@ -73,35 +74,44 @@ function diskUsage(health) {
   ];
 }
 
+/** For how long the space lasts and which camera takes the most. */
+function lasting(usage, retention) {
+  if (!usage) return null;
+  const days = Math.floor(usage.days ?? -1), most = Math.max(1, ...usage.cameras.map(c => c.bytes));
+  const names = new Map(state.cameras.map(c => [c.id, c.name]));
+  const text = days < 0 ? t('lasts_unknown') : [
+    t(days > 999 ? 'lasts_long' : 'lasts', { n: days, size: bytes(usage.per_day) }),
+    retention > 0 && days > retention && t('lasts_age', { n: retention }),
+  ].filter(Boolean).join(' ');
+  return h('div', { class: 'lasting' }, h('p', {}, text),
+    usage.cameras.length > 0 && h('details', {}, h('summary', {}, t('takes_most')), usage.cameras.map(c => h('div', { class: 'takes' },
+      h('span', {}, names.get(c.id) || c.name), h('span', { class: 'muted' }, [bytes(c.bytes), c.per_day > 0 && t('per_day', { size: bytes(c.per_day) })].filter(Boolean).join(' · ')),
+      h('div', { class: 'bar' }, h('i', { style: `width:${c.bytes / most * 100}%;--c:var(--primary-color)` }))))));
+}
+
 async function storageCard() {
   const def = config.defaults, health = state.health;
   const dir = text(config.data_dir, { required: true });
   const quota = number(def.max_storage_gb, 0, 1e6, 'any'), days = number(def.retention_days, 0, 3650);
   const max = def.max_storage_gb * 1024 ** 3;
-  const { locations } = await api.get('api/storage/locations').catch(() => ({ locations: [] }));
+  const [{ locations }, usage] = await Promise.all([api.get('api/storage/locations').catch(() => ({ locations: [] })), api.get('api/storage/usage').catch(() => null)]);
   const chips = locations.map(loc => h('button', {
     type: 'button', class: 'chip', title: loc.path, 'aria-pressed': String(loc.path === config.data_dir),
     onclick: e => { dir.value = loc.path; for (const c of e.currentTarget.parentElement.children) c.setAttribute('aria-pressed', String(c === e.currentTarget)); },
   }, icon('harddisk'), `${loc.label} (${bytes(loc.free_bytes)})`));
   // The NVR frees space by itself, so this means that it has nothing left to delete.
   const low = health.free_bytes < health.reserve_bytes;
-  return card(t('storage'), form([
+  const line = low ? t('low_space', { free: bytes(health.free_bytes) }) : [t('storage_line', { used: bytes(health.stats.total_bytes), free: bytes(health.free_bytes) }), usage?.days > 0 && usage.days < 1000 && t('lasts_short', { n: Math.floor(usage.days) })].filter(Boolean).join(' · ');
+  return section('storage', 'harddisk', t('storage'), line, form([
     low && h('div', { class: 'alert' }, icon('alert'), h('span', {}, t('low_space', { free: bytes(health.free_bytes) }))),
     diskUsage(health),
+    lasting(usage, def.retention_days),
     h('div', { class: 'form' },
-      field(t('quota'), quota, max > 0 && t('quota_line', { used: bytes(health.stats.total_bytes - health.stats.locked_bytes), max: bytes(max) })), field(t('retention'), days),
+      field(t('quota'), quota, max > 0 && t('quota_line', { used: bytes(health.stats.total_bytes - health.stats.locked_bytes), max: bytes(max) })), field(t('retention'), days)),
+    h('details', {}, h('summary', {}, t('storage_path')), h('div', { class: 'form' },
       h('div', { class: 'full' }, field(t('storage_path'), dir, t(embedded ? 'storage_hint' : 'storage_hint_docker'))),
-      h('div', { class: 'chips full' }, chips)),
+      h('div', { class: 'chips full' }, chips))),
   ], () => api.put('api/config', { data_dir: dir.value, defaults: { max_storage_gb: Number(quota.value), retention_days: Number(days.value) } }),
-  button(t('test_write'), () => attempt(async () => {
-    const res = await api.post('api/storage/test', { data_dir: dir.value });
-    toast(t('write_ok', { free: bytes(res.free_bytes) }));
-  }), 'plain'),
-  button(t('apply_limits'), () => attempt(async () => {
-    const res = await api.post('api/storage/rotate');
-    toast(t('deleted_n', { n: res.deleted }));
-    await reload();
-  }), 'plain'),
   button(t('clear_disk') + '…', clearDisk, 'plain danger-text')));
 }
 
@@ -139,23 +149,28 @@ const HISTORY_ICONS = { started: 'play', offline: 'video-off', snapshot: 'image'
 const HISTORY_SHOWN = 6;
 let allHistory = false;
 
+function historyTitle(e) {
+  const title = e.kind === 'changed' ? t('did_' + e.what, { name: e.text || '' }) : e.kind === 'deleted' ? t('hist_deleted', { n: e.count, size: bytes(e.bytes || 0) }) : t('hist_' + e.kind);
+  return e.camera_name ? `${e.camera_name}: ${title}` : title;
+}
+
 function historyRow(e) {
   const start = Date.parse(e.start), end = e.end ? Date.parse(e.end) : null;
   const lasting = ['offline', 'snapshot', 'disk_full'].includes(e.kind);
-  const title = e.kind === 'changed' ? t('did_' + e.what, { name: e.text || '' }) : e.kind === 'deleted' ? t('hist_deleted', { n: e.count, size: bytes(e.bytes || 0) }) : t('hist_' + e.kind);
   const span = lasting && (e.open ? t('hist_still') : end ? t('hist_for', { time: duration((end - start) / 1000) }) : '');
   const details = [
     span, e.count > 1 && e.kind !== 'deleted' && `${e.count}×`, e.kind === 'deleted' && !e.user && t('hist_by_' + e.reason), e.user, e.kind !== 'changed' && e.text,
   ].filter(Boolean).join(' · ');
   return h('div', { class: 'list-row' + (e.open ? ' problem' : '') }, icon(HISTORY_ICONS[e.kind] || 'info'),
-    h('div', { class: 'list-main' }, h('strong', {}, e.camera_name ? `${e.camera_name}: ${title}` : title), details && h('small', {}, details)),
+    h('div', { class: 'list-main' }, h('strong', {}, historyTitle(e)), details && h('small', {}, details)),
     h('time', {}, `${dateShort(start)} ${clockShort(start)}`));
 }
 
 async function historyCard() {
   const { entries } = await api.get('api/history').catch(() => ({ entries: [] }));
   const shown = allHistory ? entries : entries.slice(0, HISTORY_SHOWN);
-  return card(t('history'),
+  const open = entries.find(e => e.open);
+  return section('history', 'history', t('history'), open ? historyTitle(open) : t('hist_quiet'),
     h('div', { class: 'list history' }, shown.length ? shown.map(historyRow) : h('p', { class: 'card-content muted' }, t('hist_none'))),
     entries.length > HISTORY_SHOWN && h('div', { class: 'card-actions' },
       button(t(allHistory ? 'show_less' : 'show_all'), () => { allHistory = !allHistory; attempt(render); }, 'plain')));
@@ -164,7 +179,7 @@ async function historyCard() {
 // --- Access, only outside of Home Assistant ---
 
 function accessCard() {
-  return card(t('access'), h('p', { class: 'card-content muted' }, t('access_hint', { name: state.me.name })),
+  return section('access', 'lock', t('access'), state.me.name, h('p', { class: 'card-content muted' }, t('access_hint', { name: state.me.name })),
     h('div', { class: 'card-actions' },
       button(t('sign_out'), () => attempt(async () => { await api.post('api/logout'); location.reload(); }), 'plain'),
       button(t('change_password'), passwordDialog, 'plain')));
@@ -201,18 +216,18 @@ function defaultsCard() {
     jpeg_threshold: number(d.jpeg_threshold, 1, 255),
     jpeg_area_percent: number(d.jpeg_area_percent, .1, 100, 'any'),
   };
-  return card(t('defaults'), form([
+  return section('record', 'record', t('defaults'), t('mode_' + d.motion_mode), form([
       h('div', { class: 'form' },
         h('div', { class: 'full' }, field(t('mode'), inputs.motion_mode, t('mode_hint'))),
         field(t('pre_buffer'), inputs.pre_buffer_seconds), field(t('post_record'), inputs.post_record_seconds), field(t('max_clip'), inputs.max_clip_seconds)),
       h('details', {}, h('summary', {}, t('advanced')), h('div', { class: 'form' },
-        field(t('sensitivity'), inputs.bitrate_sensitivity), field(t('min_bytes'), inputs.bitrate_min_bytes), field(t('consecutive'), inputs.bitrate_consecutive),
+        field(t('sensitivity'), inputs.bitrate_sensitivity, t('sensitivity_hint')), field(t('min_bytes'), inputs.bitrate_min_bytes), field(t('consecutive'), inputs.bitrate_consecutive),
         field(t('jpeg_interval'), inputs.jpeg_interval_ms), field(t('jpeg_threshold'), inputs.jpeg_threshold), field(t('jpeg_area'), inputs.jpeg_area_percent))),
     ], () => api.put('api/config', { defaults: values(inputs) })));
 }
 
-const discover = (request) => attempt(async () => {
-  const { added } = await api.post(request);
+const discover = () => attempt(async () => {
+  const { added } = await api.post('api/go2rtc/discover');
   toast(t('discovered', { n: added }));
   await reload();
 });
@@ -236,12 +251,10 @@ function listRow(name, title, hint, open, control, menu, cls = '') {
 }
 
 function serversCard() {
-  return card(t('servers'),
+  return section('servers', 'server', t('servers'), config.servers.map(s => s.name).join(', ') || t('no_servers'),
     h('div', { class: 'list' }, config.servers.length
       ? config.servers.map(s => listRow('server', s.name, `${s.url} · ${t('cameras_n', { n: s.camera_count })}`, () => serverDialog(s), null, [
-        { icon: 'pencil', label: t('edit'), run: () => serverDialog(s) },
         { icon: 'pulse', label: t('test'), run: () => testServer(s) },
-        { icon: 'refresh', label: t('discover_cams'), run: () => discover(path('servers', s.id, '/discover')) },
         '-',
         { icon: 'delete', label: t('delete'), danger: true, run: () => removeServer(s) },
       ]))
@@ -295,16 +308,16 @@ function camerasCard() {
       checked: c.enabled, title: t('cam_enabled'), 'aria-label': `${t('cam_enabled')}: ${c.name}`,
       onchange: e => attempt(async () => { await api.post(path('cameras', c.id, '/enable'), { enabled: e.target.checked }); await reload(); }),
     }), [
-      { icon: 'pencil', label: t('edit'), run: () => edit(c) },
+      { icon: 'pulse', label: t('status'), run: () => openStatus(state.cameras.find(x => x.id === c.id) || c) },
       { icon: 'tune', label: t('tuning'), run: () => attempt(() => openTuning(c.id, c.name)) },
       '-',
       { icon: 'delete', label: t('delete'), danger: true, run: () => removeCamera(c) },
     ], c.enabled ? '' : 'off');
-  return card(t('cameras'),
+  const bad = state.cameras.filter(c => c.enabled && c.last_error);
+  return section('cameras', 'live', t('cameras'), bad.length ? t('cameras_bad', { names: bad.map(c => c.name).join(', ') }) : t('cameras_on', { n: list.filter(c => c.enabled).length, all: list.length }),
     h('div', { class: 'list' }, list.length ? list.map(cameraRow) : h('p', { class: 'card-content muted' }, t('no_cameras'))),
     h('div', { class: 'card-actions' },
-      list.filter(c => c.enabled).length > 1 && button(t('order'), openOrder, 'plain'),
-      button(t('discover_cams'), () => discover('api/go2rtc/discover'), 'plain'),
+      button(t('discover_cams'), discover, 'plain'),
       button(t('add_camera'), () => attempt(() => editCamera(null)), 'plain')));
 }
 
@@ -326,10 +339,29 @@ export async function editCamera(id) {
     bitrate_min_bytes: number(c.bitrate_min_bytes || 0, 0, 1e6),
     bitrate_consecutive: number(c.bitrate_consecutive || 0, 0, 15),
     jpeg_area_percent: number(c.jpeg_area_percent || 0, 0, 100, 'any'),
+    talk_stream: h('select'),
   };
+  const status = state.cameras.find(x => x.id === id);
+  const taken = c.timelapse ?? status?.timelapse ?? true;
+  const pictures = toggle(t('tl_take'), { checked: taken });
+  // Only Home Assistant knows what can turn; without it the choice stays as it is.
+  const motors = turnables();
+  if (motors.length) {
+    const found = turnable({ ...c, ptz: '' });
+    inputs.ptz = select([['', found ? `${t('auto')} (${found.name})` : t('auto')], ['off', t('ptz_none')], ...motors.map(m => [m.key, m.name])], c.ptz || '');
+  }
   const enabled = toggle(t('cam_enabled'), { checked: c.enabled });
+  const talking = field(t('talk_stream'), inputs.talk_stream, t('talk_stream_hint'));
   const listStreams = () => api.get(path('servers', inputs.server_id.value, '/streams'))
-    .then(res => streams.replaceChildren(...res.streams.map(s => h('option', { value: s.name })))).catch(() => {});
+    .then(res => res.streams, () => [])
+    .then(all => {
+      streams.replaceChildren(...all.map(s => h('option', { value: s.name })));
+      const names = all.toSorted((a, b) => b.two_way - a.two_way).map(s => s.name), chosen = inputs.talk_stream.value || c.talk_stream || '';
+      if (chosen && chosen !== 'off' && !names.includes(chosen)) names.unshift(chosen);
+      inputs.talk_stream.replaceChildren(...[['', t('auto')], ['off', t('talk_none')], ...names.map(n => [n, n])].map(([value, label]) => h('option', { value }, label)));
+      inputs.talk_stream.value = chosen;
+      talking.hidden = !chosen && !all.some(s => s.two_way);
+    });
   inputs.server_id.onchange = listStreams;
   listStreams();
 
@@ -338,21 +370,39 @@ export async function editCamera(id) {
     ontoggle: e => { if (e.target.open && !zones) { zones = zoneEditor(id, c.zones, c.min_motion_percent); e.target.append(zones.el); } },
   }, h('summary', {}, t('zones') + (c.zones?.length ? ` (${c.zones.length})` : '')));
 
+  // Settings that do nothing in the chosen mode would only confuse.
+  const byMotion = [field(t('pre_buffer'), inputs.pre_buffer_seconds), field(t('post_record'), inputs.post_record_seconds)];
+  const bySize = [field(t('sensitivity'), inputs.bitrate_sensitivity, t('sensitivity_hint')), field(t('min_bytes'), inputs.bitrate_min_bytes), field(t('consecutive'), inputs.bitrate_consecutive)];
+  const byPicture = [field(t('jpeg_area'), inputs.jpeg_area_percent)];
+  const fine = h('details', {}, h('summary', {}, t('advanced')), h('p', { class: 'muted', style: 'padding-bottom:16px' }, t('zero_default')), h('div', { class: 'form' }, byMotion, bySize, byPicture));
+  const sort = () => {
+    const mode = inputs.motion_mode.value || config.defaults.motion_mode, size = ['hybrid', 'bitrate'].includes(mode), picture = ['hybrid', 'jpeg'].includes(mode);
+    for (const el of bySize) el.hidden = !size;
+    for (const el of byPicture) el.hidden = !picture;
+    fine.hidden = !size && !picture;
+    if (zoneDetails) zoneDetails.hidden = !picture;
+  };
+  inputs.motion_mode.onchange = sort;
+  sort();
+
   openDialog({
     title: c.name || t('add_camera'),
     submit: t('save'),
     body: [streams, h('div', { class: 'form' },
       h('div', { class: 'full' }, enabled),
-      field(t('name'), inputs.name), field(t('server'), inputs.server_id),
+      field(t('name'), inputs.name), config.servers.length > 1 && field(t('server'), inputs.server_id),
       field(t('main_stream'), inputs.stream), field(t('detect_stream'), inputs.detect_stream),
       h('div', { class: 'full' }, field(t('mode'), inputs.motion_mode))),
     zoneDetails,
-    h('details', {}, h('summary', {}, t('advanced')), h('p', { class: 'muted', style: 'padding-bottom:16px' }, t('zero_default')), h('div', { class: 'form' },
-      field(t('pre_buffer'), inputs.pre_buffer_seconds), field(t('post_record'), inputs.post_record_seconds),
-      field(t('sensitivity'), inputs.bitrate_sensitivity), field(t('min_bytes'), inputs.bitrate_min_bytes),
-      field(t('consecutive'), inputs.bitrate_consecutive), field(t('jpeg_area'), inputs.jpeg_area_percent)))],
+    h('details', {}, h('summary', {}, t('extras')), h('div', { class: 'form' },
+      h('div', { class: 'full' }, pictures, h('small', { class: 'hint', style: 'padding-left:64px' }, t('tl_take_hint'))),
+      talking,
+      inputs.ptz && field(t('ptz_from'), inputs.ptz))),
+    fine],
     onSubmit: () => attempt(async () => {
       const body = { ...values(inputs), enabled: enabled.firstChild.checked };
+      // What nobody touched keeps following the way the camera is used.
+      if (pictures.firstChild.checked !== taken) body.timelapse = pictures.firstChild.checked;
       if (zones) Object.assign(body, { zones: zones.value(), min_motion_percent: zones.size() });
       if (id) await api.put(path('cameras', id), body); else await api.post('api/cameras', body);
       toast(t('saved'));
@@ -370,7 +420,7 @@ async function render() {
   if (!config) return;
   const [storage, history, users, notify, tapo] = await Promise.all([storageCard(), historyCard(), usersCard(reload), notifyCard(reload), tapoCard(reload)]);
   const { health } = state;
-  $('tab-settings').replaceChildren(camerasCard(), tapo, defaultsCard(), notify, storage, serversCard(), users, history, ...(health.login ? [accessCard()] : []), appearanceCard(),
+  $('tab-settings').replaceChildren(camerasCard(), defaultsCard(), storage, notify, tapo, users, ...(health.login ? [accessCard()] : []), serversCard(), appearanceCard(), backupCard(), history,
     h('p', { class: 'about' }, `NVR (go2rtc) ${health.version} · ${t('about_line', { n: health.stats.total_recordings, mb: health.sys_mb.toFixed(0) })}`, h('br'), 'made by ',
       h('a', { href: 'https://kjubounmedia.com/', target: '_blank', rel: 'noopener' }, 'kjubounmedia'), ' & AI'));
 }

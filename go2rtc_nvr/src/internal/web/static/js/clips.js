@@ -25,7 +25,7 @@ export function groupEvents(list) {
   const events = [];
   let open = null, end = 0;
   for (const clip of list.toSorted(byStart)) {
-    if (clip.trigger === 'continuous' || (clip.external && clip.end - clip.start > LONG)) {
+    if (clip.trigger === 'continuous' || (clip.trigger === 'tapo' && clip.end - clip.start > LONG)) {
       events.push([clip]);
     } else if (open && clip.start - end <= EVENT_GAP) {
       open.push(clip);
@@ -43,7 +43,6 @@ export class ClipIndex extends EventTarget {
   #cams = new Map(); // camera id -> clips sorted by start
   #ids = new Map();
   generation = 0;
-  hidden = new Set(); // ids being deleted, while it can still be undone
 
   /** Loads all days touching [from, to]. */
   async ensure(from, to) {
@@ -79,7 +78,7 @@ export class ClipIndex extends EventTarget {
   }
 
   #insert(clip) {
-    if (this.#ids.has(clip.id) || this.hidden.has(clip.id)) return;
+    if (this.#ids.has(clip.id)) return;
     this.#ids.set(clip.id, clip);
     if (!this.#cams.has(clip.camera_id)) this.#cams.set(clip.camera_id, []);
     const list = this.#cams.get(clip.camera_id);
@@ -90,25 +89,19 @@ export class ClipIndex extends EventTarget {
 
   add(clip) { this.#insert(clip); this.#changed(); }
 
-  /** Takes over changed marks. */
-  update(rec) {
-    const clip = this.#ids.get(rec.id);
+  /** Takes over changed marks. A kept Tapo clip becomes a copy with another id. */
+  update(rec, id = rec.id) {
+    const clip = this.#ids.get(id);
     if (!clip) return;
+    if (id !== rec.id) {
+      this.#ids.delete(id);
+      this.#ids.set(rec.id, clip);
+      clip.id = rec.id;
+      clip.external = false;
+    }
     clip.locked = rec.locked;
     clip.false_alarm = rec.false_alarm;
     this.#changed();
-  }
-
-  /** Hides clips at once and returns a function that brings them back. */
-  hide(ids) {
-    const taken = ids.map(id => this.#ids.get(id)).filter(Boolean);
-    ids.forEach(id => this.hidden.add(id));
-    this.remove(ids);
-    return () => {
-      ids.forEach(id => this.hidden.delete(id));
-      taken.forEach(clip => this.#insert(clip));
-      this.#changed();
-    };
   }
 
   get(id) { return this.#ids.get(id); }

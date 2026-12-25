@@ -11,7 +11,9 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -69,6 +71,7 @@ func (c *Client) get(ctx context.Context, srv config.Server, path string, query 
 	if err != nil {
 		return nil, errors.New("invalid server URL")
 	}
+	req.Header.Set("User-Agent", userAgent)
 	if srv.Username != "" || srv.Password != "" {
 		req.SetBasicAuth(srv.Username, srv.Password)
 	}
@@ -132,6 +135,9 @@ func (c *Client) Streams(ctx context.Context, srv config.Server) ([]config.Strea
 				s.URL = p.URL
 			}
 			s.Active = s.Active || len(p.Medias) > 0
+			// From the view of go2rtc: it receives video and may send sound.
+			s.TwoWay = s.TwoWay || strings.HasPrefix(p.URL, "tapo://") ||
+				slices.ContainsFunc(p.Medias, func(m string) bool { return strings.HasPrefix(m, "audio, send") })
 		}
 		out = append(out, s)
 	}
@@ -139,11 +145,16 @@ func (c *Client) Streams(ctx context.Context, srv config.Server) ([]config.Strea
 	return out, nil
 }
 
-// Snapshot returns the current frame of a stream as JPEG.
-func (c *Client) Snapshot(ctx context.Context, srv config.Server, stream string) ([]byte, error) {
+// Snapshot returns the current frame of a stream as JPEG, scaled to a width
+// unless that is 0.
+func (c *Client) Snapshot(ctx context.Context, srv config.Server, stream string, width int) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(ctx, apiTimeout)
 	defer cancel()
-	resp, err := c.get(ctx, srv, "/api/frame.jpeg", url.Values{"src": {stream}})
+	query := url.Values{"src": {stream}}
+	if width > 0 {
+		query.Set("width", strconv.Itoa(width))
+	}
+	resp, err := c.get(ctx, srv, "/api/frame.jpeg", query)
 	if err != nil {
 		return nil, err
 	}

@@ -37,6 +37,8 @@ type Manager struct {
 	cancel  context.CancelFunc
 	cleanup chan struct{} // requests a retention run
 
+	talkCheck chan struct{} // requests a look for speakers
+
 	retention sync.Mutex // guards space and serializes retention runs
 	space     spaceGuard
 }
@@ -55,6 +57,8 @@ func NewManager(cfg *config.Config, store *Store, client *go2rtc.Client) *Manage
 		ctx:     ctx,
 		cancel:  cancel,
 		cleanup: make(chan struct{}, 1),
+
+		talkCheck: make(chan struct{}, 1),
 	}
 }
 
@@ -66,7 +70,7 @@ func (m *Manager) Notifier() *Notifier { return m.notify }
 // Changed remembers what a user changed in the settings.
 func (m *Manager) Changed(user, what, name string) { m.history.changed(user, what, name) }
 
-// DeleteRecordings deletes clips on behalf of a user and returns how many.
+// DeleteRecordings moves clips to the bin on behalf of a user and returns how many.
 func (m *Manager) DeleteRecordings(user string, ids ...string) (int, error) {
 	var sizes int64
 	for _, id := range ids {
@@ -74,7 +78,7 @@ func (m *Manager) DeleteRecordings(user string, ids ...string) (int, error) {
 			sizes += rec.SizeBytes
 		}
 	}
-	n, err := m.store.Delete(ids...)
+	n, err := m.store.Discard(ids...)
 	m.history.deleted("user", user, n, sizes)
 	return n, err
 }
@@ -84,6 +88,8 @@ func (m *Manager) Start() {
 	m.SyncCameras()
 	go m.retentionLoop()
 	go m.folderLoop()
+	go m.timelapseLoop()
+	go m.talkLoop()
 	go m.statusLoop()
 	go func() {
 		if m.store.RecoverInterrupted() > 0 {
@@ -153,6 +159,10 @@ func (m *Manager) SyncCameras() {
 		go func() { defer wg.Done(); w.UpdateConfig(eff) }()
 	}
 	wg.Wait()
+	select {
+	case m.talkCheck <- struct{}{}:
+	default:
+	}
 }
 
 // SetDataDir moves recording to another directory. Existing clips stay behind.
@@ -364,6 +374,7 @@ func (m *Manager) ClearRecordings(user, cameraID string) (count int, freed int64
 	before := m.store.Stats().TotalBytes
 	count, err = m.store.Clear(cameraID)
 	freed = max(before-m.store.Stats().TotalBytes, 0)
+	freed += m.store.EmptyBin(func(r Recording) bool { return cameraID == "" || r.CameraID == cameraID })
 	if count > 0 {
 		log.Printf("[store] the user deleted %d recording(s), %d MB", count, freed>>20)
 		m.history.deleted("user", user, count, freed)

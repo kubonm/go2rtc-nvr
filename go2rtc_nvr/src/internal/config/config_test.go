@@ -129,8 +129,8 @@ func TestAddCameraSanitizesID(t *testing.T) {
 
 func TestMergeStreams(t *testing.T) {
 	streams := []Stream{
-		{Name: "camera.tb_kamera_garaz_hd_stream", HasURL: true},
-		{Name: "camera.tb_kamera_garaz_sd_stream", HasURL: true, Active: true},
+		{Name: "camera.tb_kamera_garage_hd_stream", HasURL: true},
+		{Name: "camera.tb_kamera_garage_sd_stream", HasURL: true, Active: true},
 		{Name: "yard_hd", HasURL: true}, {Name: "yard_sd", HasURL: true},
 		{Name: "yard_mic", HasURL: true},
 		{Name: "tapo", HasURL: true, URL: "tapo://x"},
@@ -142,7 +142,7 @@ func TestMergeStreams(t *testing.T) {
 		t.Fatalf("added %d cameras: %+v", n, d.Cameras)
 	}
 	garage := d.Cameras[0]
-	if garage.Name != "Garaz" || garage.DetectStream != streams[1].Name || !garage.Enabled {
+	if garage.Name != "Garage" || garage.DetectStream != streams[1].Name || !garage.Enabled {
 		t.Errorf("garage = %+v", garage)
 	}
 	if d.Cameras[2].Name != "Čierna Ulica" {

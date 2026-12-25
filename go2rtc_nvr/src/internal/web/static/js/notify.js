@@ -3,7 +3,7 @@ import { api, attempt, h, icon, toast } from './util.js';
 import { lang, t } from './i18n.js';
 import { linkTo } from './ha.js';
 import { state } from './state.js';
-import { field, toggle } from './dialogs.js';
+import { field, section, toggle } from './dialogs.js';
 
 /** A topic of ntfy.sh is open to everybody who knows its name, so nobody may guess it. */
 const newTopic = () => 'https://ntfy.sh/nvr-' + Array.from(crypto.getRandomValues(new Uint8Array(12)), n => (n % 36).toString(36)).join('');
@@ -41,7 +41,7 @@ export async function notifyCard(onChange) {
   };
   on.firstChild.onchange();
 
-  return h('section', { class: 'card' }, h('h2', { class: 'card-header' }, t('notify')), h('form', {
+  return section('notify', 'bell', t('notify'), t(saved.enabled ? 'state_on' : 'state_off'), h('form', {
     onsubmit: e => {
       e.preventDefault();
       attempt(async () => { await api.put('api/notify', values()); toast(t('saved')); await onChange(); });

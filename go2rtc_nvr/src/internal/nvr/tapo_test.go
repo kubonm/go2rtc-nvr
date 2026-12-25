@@ -307,3 +307,80 @@ func TestTapoSearchSkipsArchives(t *testing.T) {
 		t.Error("a cancelled search claims to be complete")
 	}
 }
+
+func TestKeepTapoClip(t *testing.T) {
+	r := newTapoRig(t)
+	at := time.Now().Add(-time.Hour).Truncate(time.Second)
+	name := fmt.Sprintf("%d-%d", at.Unix(), at.Unix()+40)
+	r.write(t, "videos/"+name+".mp4")
+	r.write(t, "thumbs/"+name+".jpg")
+	if _, err := r.SetFolder("", config.Folder{ID: "garden", Path: r.dir}); err != nil {
+		t.Fatal(err)
+	}
+	before := r.files(t)
+	source := r.store.List(RecordingFilter{})[0]
+
+	rec, err := r.store.Keep(source.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	again, err := r.store.Keep(source.ID)
+	if err != nil || again.ID != rec.ID {
+		t.Errorf("keeping it twice: %q and %q, %v", rec.ID, again.ID, err)
+	}
+	check := func(when string) {
+		t.Helper()
+		all := r.store.List(RecordingFilter{Locked: true})
+		if len(all) != 1 || len(r.store.List(RecordingFilter{})) != 1 || all[0].ID != rec.ID || all[0].External || !all[0].HasThumb || !all[0].StartTime.Equal(at) {
+			t.Fatalf("%s: clips = %+v", when, all)
+		}
+		video, _, _ := r.store.VideoPath(rec.ID)
+		if raw, err := os.ReadFile(video); err != nil || string(raw) != "video" {
+			t.Errorf("%s: copy = %q, %v", when, raw, err)
+		}
+	}
+	check("kept")
+	if !slices.Equal(before, r.files(t)) {
+		t.Error("the originals changed")
+	}
+
+	// An unfinished copy of a crash goes away, everything else survives a restart.
+	leftover := stemPath(r.store.BaseDir(), "garden/x", extVideo+extCopy)
+	if err := os.WriteFile(leftover, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	_ = os.Chtimes(leftover, at.Add(-time.Hour), at.Add(-time.Hour))
+	if err := r.store.SetDataDir(filepath.Dir(r.store.BaseDir())); err != nil {
+		t.Fatal(err)
+	}
+	check("restarted")
+	if exists(leftover) {
+		t.Error("the unfinished copy is still there")
+	}
+
+	// The integration deletes the original, the copy stays.
+	for _, f := range []string{"videos/" + name + ".mp4", "thumbs/" + name + ".jpg"} {
+		if err := os.Remove(filepath.Join(r.dir, f)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	r.ScanFolders()
+	check("original deleted")
+
+	// A deleted copy gives way to the original.
+	r.write(t, "videos/"+name+".mp4")
+	r.ScanFolders()
+	no := false
+	if _, err := r.store.SetMarks(rec.ID, Marks{Locked: &no}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.store.Delete(rec.ID); err != nil {
+		t.Fatal(err)
+	}
+	if all := r.store.List(RecordingFilter{}); len(all) != 1 || all[0].ID != source.ID || !all[0].External {
+		t.Errorf("after deleting the copy: %+v", all)
+	}
+	if _, err := r.store.Keep("tapo__garden__1-2"); !errors.Is(err, config.ErrNotFound) {
+		t.Errorf("keeping nothing: %v", err)
+	}
+}
