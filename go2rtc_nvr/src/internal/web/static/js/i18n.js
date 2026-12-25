@@ -50,6 +50,10 @@ const T = {
   cam_disabled: ['Camera is disabled', 'Kamera je vypnutá'],
   enable: ['Enable camera', 'Zapnúť kameru'],
   disable: ['Disable camera', 'Vypnúť kameru'],
+  order: ['Order of cameras', 'Poradie kamier'],
+  order_hint: ['Drag the cameras into the order in which everybody sees them, live and in playback.', 'Presuňte kamery do poradia, v akom ich uvidia všetci, naživo aj v záznamoch.'],
+  order_grip: ['Move', 'Presunúť'],
+  order_name: ['By name', 'Podľa názvu'],
   move_before: ['Move forward', 'Posunúť dopredu'],
   move_after: ['Move back', 'Posunúť dozadu'],
   preview: ['Preview', 'Náhľad'],
@@ -131,6 +135,9 @@ const T = {
   tapo_remove: ['Do not show', 'Nezobrazovať'],
   tapo_remove_text: ['The recordings of {name} disappear from the NVR. The files stay where they are.', 'Nahrávky {name} zmiznú z NVR. Súbory ostanú, kde sú.'],
   tapo_none: ['No new recordings of Tapo cameras in /media and /share yet.', 'V /media a /share nie sú žiadne ďalšie nahrávky Tapo kamier.'],
+  tapo_searching: ['Searching /media and /share…', 'Prehľadávam /media a /share…'],
+  tapo_searched: ['{n} folders so far', 'Priečinkov zatiaľ: {n}'],
+  tapo_incomplete: ['The search took too long and was not finished. A missing folder can be added by hand.', 'Hľadanie trvalo pridlho a nedokončilo sa. Chýbajúci priečinok môžete pridať ručne.'],
   tapo_make: ['Create a folder', 'Vytvoriť priečinok'],
   tapo_make_do: ['Create', 'Vytvoriť'],
   tapo_make_name: ['Name of the camera', 'Názov kamery'],
@@ -376,7 +383,7 @@ const HELP = {
       <li>The slider of the player moves within the current recording, the timeline through the whole day.</li>
       <li>Click the timeline to play from there, or the closest clip. Drag it to move, use the wheel or two fingers to zoom. Drag the time ruler to scrub.</li>
       <li><kbd>I</kbd> and <kbd>O</kbd> mark the start and end of a section to <b>export</b> as one file. <b>Locked</b> clips are never deleted automatically.</li>
-      <li>Zoom into the picture with the wheel or two fingers and drag it to move, also in the live view.</li>
+      <li>Zoom into the picture with the wheel or two fingers and drag it to move, also in the live view. While the page scrolls, the wheel does not zoom: move the pointer on the picture first.</li>
       <li>Clips close to each other are listed as one <b>event</b>; the arrow next to it shows all of them.</li>
       <li>In Together click <kbd>⤢</kbd> on a camera to enlarge it and keep the time. On a phone, double-tap the side of the picture to skip 10 s.</li>
     </ul>
@@ -403,7 +410,7 @@ const HELP = {
       <li>Posuvník prehrávača posúva v práve prehrávanom zázname, časová os v celom dni.</li>
       <li>Kliknutím na časovú os spustíte daný čas alebo najbližší klip. Ťahaním ju posúvate, kolieskom alebo dvoma prstami približujete. Ťahaním po pravítku s časom prechádzate záznamom.</li>
       <li><kbd>I</kbd> a <kbd>O</kbd> označia začiatok a koniec úseku, ktorý sa dá <b>exportovať</b> ako jeden súbor. <b>Zamknuté</b> klipy sa nikdy nezmažú samé.</li>
-      <li>Obraz priblížite kolieskom alebo dvoma prstami a ťahaním ho posúvate, aj v živom pohľade.</li>
+      <li>Obraz priblížite kolieskom alebo dvoma prstami a ťahaním ho posúvate, aj v živom pohľade. Kým sa stránka posúva, koliesko nepribližuje: najprv ukážte myšou na obraz.</li>
       <li>Klipy tesne po sebe sú v zozname ako jedna <b>udalosť</b>, šípka pri nej ukáže všetky.</li>
       <li>V režime Spolu kameru zväčšíte tlačidlom <kbd>⤢</kbd>, čas zostane zachovaný. V telefóne dvojitým ťuknutím na okraj obrazu preskočíte 10 s.</li>
     </ul>

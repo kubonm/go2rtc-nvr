@@ -69,6 +69,7 @@ func (s *Server) Handler() http.Handler {
 	admin("GET /api/folders", s.listFolders)
 	admin("POST /api/folders", s.createFolder)
 	admin("POST /api/folders/find", s.findFolders)
+	admin("GET /api/folders/find", s.searchProgress)
 	admin("POST /api/folders/make", s.makeFolder)
 	admin("GET /api/go2rtc/new", s.newCameras)
 	admin("PUT /api/folders/{id}", s.updateFolder)

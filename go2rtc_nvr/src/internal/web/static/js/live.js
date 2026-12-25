@@ -14,6 +14,7 @@ import { openRecording } from './playback.js';
 import { editCamera } from './settings.js';
 import { openWizard } from './wizard.js';
 import { groupEvents } from './clips.js';
+import { openOrder } from './order.js';
 import { Stage, arrange, oneColumn } from './stage.js';
 import { Zoom } from './zoom.js';
 import { sound, unlock } from './sound.js';
@@ -430,6 +431,7 @@ export const liveView = {
     !solo && '-',
     { icon: 'video-off', label: t('show_disabled'), checked: showDisabled, run: setting(() => { showDisabled = !showDisabled; }) },
     { icon: 'pulse', label: t('show_diag'), checked: diagnostics, run: setting(() => { diagnostics = !diagnostics; }) },
+    state.me.admin && state.cameras.filter(c => c.enabled).length > 1 && { icon: 'sort', label: t('order'), run: openOrder },
     state.me.admin && { icon: 'refresh', label: t('discover_cams'), run: discover },
   ],
   relabel() { for (const card of cards.values()) { card.el.remove(); card.play(null); } cards.clear(); if (active) { render(); loadRecent(); } },

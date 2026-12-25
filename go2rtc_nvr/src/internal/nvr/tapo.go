@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"iter"
 	"os"
@@ -164,8 +165,13 @@ func readFolder(f config.Folder, known map[string]*Recording) (clips map[string]
 // isEmptyDir reports a folder that waits for the first recordings. With clips
 // known before it is rather a drive that is not mounted.
 func isEmptyDir(dir string) bool {
-	entries, err := os.ReadDir(dir)
-	return err == nil && len(entries) == 0
+	f, err := os.Open(dir)
+	if err != nil {
+		return false
+	}
+	defer f.Close()
+	_, err = f.Readdirnames(1)
+	return errors.Is(err, io.EOF)
 }
 
 func (a *tapoArchive) statuses() []FolderStatus {
@@ -291,15 +297,6 @@ func makeFolder(root, name string) (string, error) {
 	return dir, nil
 }
 
-// FoundFolder is a folder for Tapo recordings that is not used yet. It may
-// still be empty.
-type FoundFolder struct {
-	Path   string    `json:"path"`
-	Child  string    `json:"child,omitempty"`
-	Clips  int       `json:"clips"`
-	Newest time.Time `json:"newest,omitzero"`
-}
-
 // NewCameras lists cameras that go2rtc offers and the NVR does not have, ready to
 // be added. Servers that do not answer are left out.
 func (m *Manager) NewCameras(ctx context.Context) []config.Camera {
@@ -311,63 +308,4 @@ func (m *Manager) NewCameras(ctx context.Context) []config.Camera {
 		}
 	}
 	return append([]config.Camera{}, snap.Cameras[known:]...)
-}
-
-// FindFolders searches the folders that Home Assistant shares with add-ons.
-func (m *Manager) FindFolders() []FoundFolder { return m.findFolders("/media", "/share") }
-
-func (m *Manager) findFolders(roots ...string) []FoundFolder {
-	used := m.cfg.Snapshot().Folders
-	own := m.store.BaseDir()
-	found := []FoundFolder{}
-	var search func(dir string, depth int)
-	search = func(dir string, depth int) {
-		if dir == own {
-			return
-		}
-		if entries, err := os.ReadDir(filepath.Join(dir, tapoVideos)); err == nil {
-			found = append(found, tapoIn(dir, entries, used)...)
-		}
-		entries, _ := os.ReadDir(dir)
-		waiting := len(entries) == 0 && strings.Contains(strings.ToLower(dir), "tapo")
-		if waiting && !slices.ContainsFunc(used, func(f config.Folder) bool { return f.Path == dir }) {
-			found = append(found, FoundFolder{Path: dir})
-		}
-		if depth == 0 {
-			return
-		}
-		for _, e := range entries {
-			if e.IsDir() && e.Name() != tapoVideos && e.Name() != tapoThumbs {
-				search(filepath.Join(dir, e.Name()), depth-1)
-			}
-		}
-	}
-	for _, root := range roots {
-		search(root, tapoDepth)
-	}
-	return found
-}
-
-func tapoIn(dir string, entries []fs.DirEntry, used []config.Folder) (found []FoundFolder) {
-	if len(entries) == 0 && !slices.ContainsFunc(used, func(f config.Folder) bool { return f.Path == dir }) {
-		return []FoundFolder{{Path: dir}}
-	}
-	index := make(map[string]int)
-	for _, e := range entries {
-		file, ok := parseTapo(e)
-		if !ok || slices.ContainsFunc(used, func(f config.Folder) bool { return f.Path == dir && f.Child == file.child }) {
-			continue
-		}
-		i, seen := index[file.child]
-		if !seen {
-			i = len(found)
-			index[file.child] = i
-			found = append(found, FoundFolder{Path: dir, Child: file.child})
-		}
-		found[i].Clips++
-		if file.end.After(found[i].Newest) {
-			found[i].Newest = file.end
-		}
-	}
-	return found
 }

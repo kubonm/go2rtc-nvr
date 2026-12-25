@@ -8,6 +8,7 @@ import (
 	"log"
 	"sort"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"go2rtc-nvr/internal/config"
@@ -25,6 +26,8 @@ type Manager struct {
 	history *History
 	notify  *Notifier
 	tapo    tapoArchive
+
+	searched atomic.Int64 // directories, see FindFolders
 
 	mu      sync.RWMutex
 	syncMu  sync.Mutex // serializes SyncCameras and Stop

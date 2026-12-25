@@ -9,9 +9,10 @@ import { t } from './i18n.js';
 import { arrange } from './stage.js';
 import { Zoom } from './zoom.js';
 import { sound, unlock } from './sound.js';
+import { ClipCache, upcoming } from './ahead.js';
 
 const MAX_WAIT = 4000; // a broken clip must not block the other cameras forever
-const PRELOAD = 6000;
+const LOOK_AHEAD = 300; // ms between looks at what comes next
 
 class Tile {
   clip = null; failed = false;
@@ -78,14 +79,14 @@ class Tile {
 
     const v = this.video, want = (ms - clip.start) / 1000, drift = v.currentTime - want;
     if (exact || changed || (!master && !v.seeking && Math.abs(drift) > .4 * Math.max(1, rate))) {
-      if (Math.abs(drift) > .02) v.currentTime = want;
+      // At a high speed a jump costs more than the few pictures it would save.
+      if (Math.abs(drift) > (exact ? .02 : .02 * Math.max(1, rate))) v.currentTime = want;
     }
     const speed = master ? rate : rate * Math.min(1.2, Math.max(.8, 1 - drift));
     if (Math.abs(v.playbackRate - speed) > .01) v.playbackRate = Math.min(16, speed);
     if (play && v.paused && !v.ended && !this.failed) sound.play(v);
     else if (!play && !v.paused) v.pause();
     this.#overlay();
-    if (play && clip.end - ms < PRELOAD * Math.max(1, rate)) this.#preload(this.player.clips.next(this.cam.id, clip.start));
   }
 
   #show(clip) {
@@ -99,13 +100,17 @@ class Tile {
       this.video.muted = this.spare.muted; this.spare.muted = true;
       release(this.spare);
     } else if (this.video.dataset.clip !== clip.id) {
-      load(this.video, clip);
+      load(this.video, clip, this.player.cache.get(clip.id));
     }
-    this.video.currentTime = 0;
+    if (this.video.currentTime) this.video.currentTime = 0;
   }
 
-  #preload(clip) {
-    if (clip && this.spare.dataset.clip !== clip.id && clip.id !== this.clip.id) load(this.spare, clip);
+  /** Opens the clip that follows, so that the change to it is not visible. */
+  prepare(clip, rate) {
+    if (this.spare.dataset.clip === clip.id || clip.id === this.clip?.id) return;
+    // Soon there as a whole, unless it is needed right now.
+    if (this.player.cache.loading(clip.id) && this.clip && this.clip.end - this.#ms > 700 * rate) return;
+    load(this.spare, clip, this.player.cache.get(clip.id));
   }
 
   #overlay() {
@@ -118,15 +123,32 @@ class Tile {
     this.gapNext.textContent = next ? t('gap_next', { time: clockShort(next.start) }) : '';
   }
 
+  /** Whether what plays now and next is loaded far enough to leave the network to others. */
+  supplied(rate) {
+    if (this.spare.dataset.clip && this.spare.readyState < 4 && !this.spare.error) return false;
+    const v = this.video;
+    if (!this.clip || this.failed || v.ended) return true;
+    if (v.seeking || v.readyState < 3) return false;
+    const { buffered } = v, end = buffered.length ? buffered.end(buffered.length - 1) : 0;
+    return end >= Math.min(v.duration - .5, v.currentTime + 1.5 * rate);
+  }
+
   unlock() { unlock(this.video); unlock(this.spare); }
   destroy() { release(this.video); release(this.spare); this.el.remove(); }
 }
 
-function load(video, clip) {
+function load(video, clip, blob) {
+  forget(video);
   video.dataset.clip = clip.id;
-  video.src = videoURL(clip);
+  if (blob) video.blobURL = URL.createObjectURL(blob);
+  video.src = video.blobURL || videoURL(clip);
+}
+function forget(video) {
+  if (video.blobURL) URL.revokeObjectURL(video.blobURL);
+  video.blobURL = null;
 }
 function release(video) {
+  forget(video);
   delete video.dataset.clip;
   video.removeAttribute('src');
   video.load(); // frees the decoder and the connection
@@ -136,9 +158,10 @@ export class SyncPlayer extends EventTarget {
   cursor = 0; playing = false; rate = 1; skipGaps = true; focus = null;
   silent = false; // nothing that plays now was recorded with sound
   tiles = [];
+  cache = new ClipCache();
   controlsHidden = () => false;
   onFullscreen = () => {};
-  #frame = 0; #last = 0; #waited = 0;
+  #frame = 0; #last = 0; #waited = 0; #looked = 0;
 
   constructor(stage, clips) {
     super();
@@ -232,6 +255,26 @@ export class SyncPlayer extends EventTarget {
     this.refresh();
   }
 
+  /** Gets the next clips ready: one per camera in its player, more in memory. */
+  #lookAhead(now) {
+    if (now - this.#looked < LOOK_AHEAD) return;
+    this.#looked = now;
+    const next = upcoming(this.clips, this.visible.map(x => x.cam.id), this.cursor, this);
+    const opened = new Set(this.visible.map(x => x.spare.dataset.clip));
+    const first = new Set();
+    const more = next.filter(clip => {
+      const later = first.has(clip.camera_id);
+      first.add(clip.camera_id);
+      // The first one plays from its address, unless it has been loaded before.
+      return !opened.has(clip.id) && (later || this.cache.get(clip.id) || this.cache.loading(clip.id));
+    });
+    for (const tile of this.visible) {
+      const clip = next.find(c => c.camera_id === tile.cam.id);
+      if (clip) tile.prepare(clip, this.rate);
+    }
+    this.cache.want(more, this.visible.every(x => x.supplied(this.rate)));
+  }
+
   play() {
     if (this.playing) return;
     this.playing = true;
@@ -265,6 +308,7 @@ export class SyncPlayer extends EventTarget {
     const dt = Math.min(1000, now - this.#last);
     this.#last = now;
 
+    this.#lookAhead(now);
     // Hold everything until all cameras have a picture.
     if (this.visible.some(x => !x.ready) && this.#waited < MAX_WAIT) {
       this.#waited += dt;
@@ -297,6 +341,7 @@ export class SyncPlayer extends EventTarget {
 
   destroyMedia() {
     this.pause();
+    this.cache.clear();
     for (const tile of this.tiles) { tile.clip = null; release(tile.video); release(tile.spare); }
   }
 }

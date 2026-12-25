@@ -60,6 +60,24 @@ async function chosen(cam, cameras) {
   return id;
 }
 
+/** Searches the folders and shows how it goes. Null when it was closed meanwhile. */
+async function search(taken) {
+  const count = h('p', { class: 'muted', role: 'status' }, t('tapo_searching'));
+  let closed = false;
+  const dialog = openDialog({ title: t('tapo_title'), body: h('div', { class: 'searching' }, h('div', { class: 'bar' }), count), onClose: () => { closed = true; } });
+  const timer = setInterval(async () => {
+    const { searched } = await api.get('api/folders/find').catch(() => ({}));
+    if (searched) count.textContent = `${t('tapo_searching')} ${t('tapo_searched', { n: searched })}`;
+  }, 700);
+  try {
+    const [{ found, complete }, cameras] = await Promise.all([api.post('api/folders/find'), choices(taken)]);
+    return closed ? null : { found, complete, cameras };
+  } finally {
+    clearInterval(timer);
+    if (!closed) dialog.close();
+  }
+}
+
 /** The card for administrators. onChange redraws the settings. */
 export async function tapoCard(onChange) {
   const { folders } = await api.get('api/folders');
@@ -117,7 +135,9 @@ export async function tapoCard(onChange) {
 
   /** All folders that were found at once, each with the camera it probably belongs to. */
   const find = () => attempt(async () => {
-    const [{ found }, cameras] = await Promise.all([api.post('api/folders/find'), choices(taken)]);
+    const result = await search(taken);
+    if (!result) return;
+    const { found, complete, cameras } = result;
     if (!found.length) return prepare(true);
     const used = new Set();
     const rows = found.map(f => {
@@ -128,7 +148,7 @@ export async function tapoCard(onChange) {
     });
     openDialog({
       title: t('tapo_title'), submit: t('save'),
-      body: [h('p', { class: 'muted', style: 'padding-bottom:16px' }, t('tapo_map_hint')),
+      body: [h('p', { class: 'muted', style: 'padding-bottom:16px' }, t('tapo_map_hint')), !complete && h('p', { class: 'hint' }, t('tapo_incomplete')),
         ...rows.map(({ f, on, cam }) => h('div', { class: 'tapo-row' },
           h('label', {}, on, h('span', {}, h('strong', {}, base(f.path)), h('small', {}, [f.path, f.child, f.clips ? t('clips_n', { n: f.clips }) : t('tapo_empty'), f.clips > 0 && when(f.newest)].filter(Boolean).join(' · ')))),
           field(t('tapo_camera'), cam)))],

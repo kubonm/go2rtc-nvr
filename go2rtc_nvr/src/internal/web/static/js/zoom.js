@@ -5,11 +5,35 @@ import { t } from './i18n.js';
 
 const MAX = 10;
 
+// Whoever scrolls the page passes over pictures, which must not react. So the
+// wheel zooms only when the pointer was put on the picture after the last
+// scrolling. What a turn of the wheel has begun with, it does until it rests.
+const REST = 300, AFTER_SCROLL = 700, PINCH = 16;
+const scrolled = new Map(); // scrolled element -> time
+const pointer = { x: 0, y: 0, moved: 0 };
+const turn = { last: -Infinity, owner: undefined }; // undefined: not decided yet, null: scrolls
+
+addEventListener('scroll', e => { scrolled.set(e.target, performance.now()); }, { capture: true, passive: true });
+addEventListener('pointermove', e => {
+  if (e.clientX === pointer.x && e.clientY === pointer.y) return; // only the page moved under it
+  Object.assign(pointer, { x: e.clientX, y: e.clientY, moved: performance.now() });
+}, { capture: true, passive: true });
+addEventListener('wheel', () => {
+  const now = performance.now();
+  if (now - turn.last > REST) turn.owner = undefined;
+  turn.last = now;
+}, { capture: true, passive: true });
+addEventListener('wheel', () => { turn.owner ??= null; }, { passive: true }); // began beside the pictures
+
+/** When something that holds el was scrolled. */
+const scrolledAt = el => Math.max(-Infinity, ...[...scrolled].filter(([box]) => box.contains(el)).map(([, time]) => time));
+
 export class Zoom {
   scale = 1;
   #x = 0; #y = 0; // offset in parts of the box, always <= 0
   #pointers = new Map();
   #moved = false;
+  #span = 0; #pinching = false;
 
   /** @param el box around the videos, @param allowed () => whether the wheel may be taken from the page */
   constructor(el, videos, allowed = () => true) {
@@ -20,7 +44,8 @@ export class Zoom {
 
     el.addEventListener('wheel', e => {
       if (e.ctrlKey && !e.deltaY) return;
-      if (this.scale === 1 && (e.deltaY > 0 || !allowed())) return; // nothing to zoom out of: scroll the page
+      if (turn.owner === undefined) turn.owner = this.#wants(e) ? this : null;
+      if (turn.owner !== this) return; // scroll the page
       e.preventDefault();
       const lines = e.deltaMode ? 30 : 1; // Firefox counts lines
       this.#zoomAt(e.clientX, e.clientY, Math.exp(-Math.max(-300, Math.min(300, e.deltaY * lines)) * .002));
@@ -30,6 +55,11 @@ export class Zoom {
       if (e.button || e.target.closest('button')) return;
       this.#pointers.set(e.pointerId, e);
       if (this.#pointers.size === 1) this.#moved = false;
+      this.#pinching = false;
+      if (this.#pointers.size === 2) {
+        const [a, b] = this.#pointers.values();
+        this.#span = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
+      }
     });
     el.addEventListener('pointermove', e => this.#move(e));
     for (const name of ['pointerup', 'pointercancel', 'pointerleave']) el.addEventListener(name, e => { this.#pointers.delete(e.pointerId); });
@@ -45,6 +75,13 @@ export class Zoom {
     }, true);
   }
 
+  #wants(e) {
+    if (e.ctrlKey) return true; // two fingers on a touchpad
+    if (this.scale === 1 && (e.deltaY > 0 || !this.allowed())) return false; // nothing to zoom out of
+    const last = scrolledAt(this.el);
+    return performance.now() - last > AFTER_SCROLL && pointer.moved >= last;
+  }
+
   #move(e) {
     const old = this.#pointers.get(e.pointerId);
     if (!old) return;
@@ -52,6 +89,11 @@ export class Zoom {
     const dx = e.clientX - old.clientX, dy = e.clientY - old.clientY;
     if (others.length) { // two fingers
       const other = others[0], span = p => Math.hypot(p.clientX - other.clientX, p.clientY - other.clientY);
+      if (!this.#pinching) { // fingers are never quite still
+        this.#pinching = Math.abs(span(e) - this.#span) > PINCH && performance.now() - scrolledAt(this.el) > REST;
+        this.#pointers.set(e.pointerId, e);
+        return;
+      }
       this.#moved = true;
       this.#pan(dx / 2, dy / 2);
       this.#zoomAt((e.clientX + other.clientX) / 2, (e.clientY + other.clientY) / 2, span(e) / Math.max(1, span(old)));

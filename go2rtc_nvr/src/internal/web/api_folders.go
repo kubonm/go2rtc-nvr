@@ -13,7 +13,13 @@ func (s *Server) listFolders(w http.ResponseWriter, r *http.Request) error {
 }
 
 func (s *Server) findFolders(w http.ResponseWriter, r *http.Request) error {
-	return ok(w, map[string]any{"found": s.mgr.FindFolders()})
+	found, complete := s.mgr.FindFolders(r.Context())
+	return ok(w, map[string]any{"found": found, "complete": complete})
+}
+
+// searchProgress tells how far a running search is.
+func (s *Server) searchProgress(w http.ResponseWriter, r *http.Request) error {
+	return ok(w, map[string]any{"searched": s.mgr.FoldersSearched()})
 }
 
 // newCameras lists what go2rtc has and the NVR does not know yet.

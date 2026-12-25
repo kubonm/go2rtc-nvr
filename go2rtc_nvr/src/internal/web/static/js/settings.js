@@ -9,6 +9,7 @@ import { zoneEditor } from './zones.js';
 import { openTuning } from './tuning.js';
 import { usersCard } from './users.js';
 import { notifyCard } from './notify.js';
+import { openOrder } from './order.js';
 import { tapoCard } from './tapo.js';
 
 let active = false;
@@ -302,6 +303,7 @@ function camerasCard() {
   return card(t('cameras'),
     h('div', { class: 'list' }, list.length ? list.map(cameraRow) : h('p', { class: 'card-content muted' }, t('no_cameras'))),
     h('div', { class: 'card-actions' },
+      list.filter(c => c.enabled).length > 1 && button(t('order'), openOrder, 'plain'),
       button(t('discover_cams'), () => discover('api/go2rtc/discover'), 'plain'),
       button(t('add_camera'), () => attempt(() => editCamera(null)), 'plain')));
 }

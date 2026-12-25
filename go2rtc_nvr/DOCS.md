@@ -68,10 +68,11 @@ Tapo cameras that record to their own SD card do not have to be recorded a secon
 ## Everyday use
 
 - **Click a camera** in the live view to see it in HD, with recording, sound and its latest clips. The **⋮** menu on a camera changes its position, edits or disables it.
+- **Order of cameras** (**⋮** in Live, or Settings → Cameras): drag the cameras into the order in which everybody sees them, live and in playback. With a keyboard use the arrow keys.
 - **Only watch** (**⋮** on a camera, or the button on a camera that is off): nothing is recorded and the stream is open only while somebody watches it.
 - **Delay of the live view**: the picture starts through the NVR and changes to WebRTC when the browser can reach go2rtc directly, usually at home (port 8555 of go2rtc, UDP or TCP). Away from home it stays with the NVR and needs no open port. WebRTC cannot carry AAC sound, so a camera with it goes through the NVR while its sound is on. **⋮ → Motion diagnostics** tells which way is used. The NVR checks the rights before it lets a browser connect; a browser that is connected learns the address of go2rtc.
 - **Live** in the player leaves the recording and shows the same camera live.
-- **Zoom** into any picture with the wheel or two fingers and drag it to move. The number in the corner shows the whole picture again.
+- **Zoom** into any picture with the wheel or two fingers and drag it to move. The number in the corner shows the whole picture again. Scrolling the page over a picture does not zoom it: point at the picture first.
 - **Sound** is recorded when the camera sends AAC, G.711 (PCMA, PCMU) or PCM. The choice of sound on or off is remembered on each device. With several cameras you hear the first one that has a recording with sound at that moment.
 - **Events**: clips less than a minute apart are listed as one event, also from different cameras. The arrow next to it shows all of them. The files stay separate.
 - **Move within a recording** with the slider in the picture (below it on a phone), which shows a preview of the place under the cursor or finger, through the day with the timeline below it. The same player is above the list of clips; a click on the clip that plays pauses it.

@@ -2,6 +2,12 @@
 
 All notable changes to **NVR (go2rtc)** are documented in this file.
 
+## [2.2.3] - 2026-12-25
+- **Order of cameras**: all of them are sorted at once by dragging, in Live → ⋮ → Order of cameras or in Settings. It applies to the live view, playback and events.
+- **Smoother fast playback**: the faster it plays, the more clips are loaded ahead, as long as the network has time for it.
+- Scrolling the page no longer zooms the pictures it passes over. The wheel zooms only after the pointer was put on a picture, and two fingers only when they really move apart.
+- Searching for folders of Tapo cameras is faster, leaves out archives of other programs and shows how far it is.
+
 ## [2.2.2] - 2026-12-25
 - Opening or reloading Settings from the address of the panel no longer ends with an empty page and “Cannot read properties of null”.
 - Folders of Tapo cameras can be mapped to every camera of go2rtc, also to one that the NVR does not have yet. The names of streams are shown and the right camera is suggested.

@@ -60,7 +60,9 @@ async function load(more) {
 }
 
 function renderFilters() {
-  const names = new Map([...state.recorded, ...state.cameras.filter(c => can('view', c.id))].map(c => [c.id, c.name]));
+  // In the order of the cameras; what remains was recorded by removed ones.
+  const known = new Set(state.cameras.map(c => c.id));
+  const names = new Map([...state.cameras.filter(c => can('view', c.id)), ...state.recorded.filter(c => !known.has(c.id))].map(c => [c.id, c.name]));
   const select = $('ev-cam'), value = select.value;
   if (outdated(select, t('all_cameras'), [...names])) { // an open menu would close
     select.replaceChildren(...[['', t('all_cameras')], ...names].map(([v, text]) => h('option', { value: v }, text)));

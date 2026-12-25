@@ -1,6 +1,7 @@
 package nvr
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -171,13 +172,22 @@ func TestTapoFolderFollowsChanges(t *testing.T) {
 	}
 }
 
+func (r tapoRig) find(t *testing.T, root string) []FoundFolder {
+	t.Helper()
+	found, complete := r.findFolders(t.Context(), root)
+	if !complete {
+		t.Error("the search was not complete")
+	}
+	return found
+}
+
 func TestTapoFolderSearchAndHubs(t *testing.T) {
 	r := newTapoRig(t)
 	for _, name := range []string{"1700000000-1700000040", "hub_a-1700000000-1700000050", "hub_a-1700000100-1700000150"} {
 		r.write(t, "videos/"+name+".mp4")
 	}
 	root := filepath.Dir(filepath.Dir(r.dir))
-	found := r.findFolders(root)
+	found := r.find(t, root)
 	if len(found) != 2 || found[0].Clips+found[1].Clips != 3 {
 		t.Fatalf("found = %+v", found)
 	}
@@ -187,7 +197,7 @@ func TestTapoFolderSearchAndHubs(t *testing.T) {
 	if n := len(r.store.List(RecordingFilter{})); n != 2 {
 		t.Errorf("%d clips of the device, want 2", n)
 	}
-	if found = r.findFolders(root); len(found) != 1 || found[0].Child != "" {
+	if found = r.find(t, root); len(found) != 1 || found[0].Child != "" {
 		t.Errorf("found again = %+v", found)
 	}
 	for name, f := range map[string]config.Folder{
@@ -236,7 +246,7 @@ func TestTapoFolderWaitsForRecordings(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if found := r.findFolders(root); len(found) != 2 || found[0].Clips != 0 {
+	if found := r.find(t, root); len(found) != 2 || found[0].Clips != 0 {
 		t.Fatalf("found = %+v", found)
 	}
 	r.dir = filepath.Join(root, "new")
@@ -246,7 +256,7 @@ func TestTapoFolderWaitsForRecordings(t *testing.T) {
 	if st := r.Folders(); len(st) != 1 || st[0].Error != "" {
 		t.Errorf("status = %+v", st)
 	}
-	if found := r.findFolders(root); len(found) != 1 {
+	if found := r.find(t, root); len(found) != 1 {
 		t.Errorf("found again = %+v", found)
 	}
 	if err := os.Mkdir(filepath.Join(r.dir, tapoVideos), 0o755); err != nil {
@@ -264,5 +274,36 @@ func TestTapoFolderWaitsForRecordings(t *testing.T) {
 	r.ScanFolders()
 	if n := len(r.store.List(RecordingFilter{})); n != 1 || r.Folders()[0].Error == "" {
 		t.Errorf("%d clips and status %+v without the drive", n, r.Folders())
+	}
+}
+
+// The search must not go through the archives of other programs.
+func TestTapoSearchSkipsArchives(t *testing.T) {
+	r := newTapoRig(t)
+	root := t.TempDir()
+	for _, dir := range []string{
+		"frigate/2026-12-25/videos", "frigate/12/videos", "@eaDir/x/videos", ".cache/videos",
+		"Tapo/12/videos", "cameras/yard/videos",
+	} {
+		dir = filepath.Join(root, filepath.FromSlash(dir))
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "1700000000-1700000040.mp4"), []byte("video"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	found := r.find(t, root)
+	if len(found) != 2 || filepath.Base(found[0].Path) != "12" || filepath.Base(found[1].Path) != "yard" {
+		t.Errorf("found = %+v", found)
+	}
+	// the root, frigate, Tapo with its folder, cameras with its folder
+	if n := r.FoldersSearched(); n != 6 {
+		t.Errorf("%d directories searched, want 6", n)
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	if _, complete := r.findFolders(ctx, root); complete {
+		t.Error("a cancelled search claims to be complete")
 	}
 }
