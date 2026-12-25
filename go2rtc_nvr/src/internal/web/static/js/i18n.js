@@ -26,6 +26,7 @@ const T = {
   download: ['Download MP4', 'Stiahnuť MP4'],
   fullscreen: ['Fullscreen', 'Celá obrazovka'],
   sound: ['Sound', 'Zvuk'],
+  no_sound: ['This was recorded without sound', 'Tento záznam je bez zvuku'],
   camera: ['Camera', 'Kamera'],
   day: ['Day', 'Deň'],
 

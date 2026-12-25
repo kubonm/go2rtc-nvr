@@ -8,6 +8,7 @@ import { clockShort, h, icon, iconButton, videoURL } from './util.js';
 import { t } from './i18n.js';
 import { arrange } from './stage.js';
 import { Zoom } from './zoom.js';
+import { sound, unlock } from './sound.js';
 
 const MAX_WAIT = 4000; // a broken clip must not block the other cameras forever
 const PRELOAD = 6000;
@@ -81,7 +82,7 @@ class Tile {
     }
     const speed = master ? rate : rate * Math.min(1.2, Math.max(.8, 1 - drift));
     if (Math.abs(v.playbackRate - speed) > .01) v.playbackRate = Math.min(16, speed);
-    if (play && v.paused && !v.ended && !this.failed) v.play().catch(() => {});
+    if (play && v.paused && !v.ended && !this.failed) sound.play(v);
     else if (!play && !v.paused) v.pause();
     this.#overlay();
     if (play && clip.end - ms < PRELOAD * Math.max(1, rate)) this.#preload(this.player.clips.next(this.cam.id, clip.start));
@@ -117,6 +118,7 @@ class Tile {
     this.gapNext.textContent = next ? t('gap_next', { time: clockShort(next.start) }) : '';
   }
 
+  unlock() { unlock(this.video); unlock(this.spare); }
   destroy() { release(this.video); release(this.spare); this.el.remove(); }
 }
 
@@ -131,7 +133,8 @@ function release(video) {
 }
 
 export class SyncPlayer extends EventTarget {
-  cursor = 0; playing = false; rate = 1; skipGaps = true; muted = true; focus = null;
+  cursor = 0; playing = false; rate = 1; skipGaps = true; focus = null;
+  silent = false; // nothing that plays now was recorded with sound
   tiles = [];
   controlsHidden = () => false;
   onFullscreen = () => {};
@@ -142,6 +145,8 @@ export class SyncPlayer extends EventTarget {
     this.stage = stage; this.clips = clips;
     new ResizeObserver(() => this.layout()).observe(stage);
     document.addEventListener('visibilitychange', () => { this.#last = performance.now(); });
+    document.addEventListener('click', () => this.tiles.forEach(tile => tile.unlock()), true);
+    sound.addEventListener('change', () => this.#applySound());
   }
 
   #emit(name) { this.dispatchEvent(new Event(name)); }
@@ -162,6 +167,7 @@ export class SyncPlayer extends EventTarget {
     if (this.focus && !this.tiles.some(x => x.cam.id === this.focus)) this.focus = null;
     this.stage.replaceChildren(...this.tiles.map(x => x.el));
     this.#refocus();
+    this.tiles.forEach(tile => tile.unlock());
   }
 
   setFocus(id) {
@@ -183,14 +189,20 @@ export class SyncPlayer extends EventTarget {
       tile.focusBtn.querySelector('use').setAttribute('href', this.focus ? '#i-collapse' : '#i-expand');
     }
     this.layout();
-    this.setMuted(this.muted);
     this.refresh();
   }
 
-  setMuted(muted) {
-    this.muted = muted;
-    // Several cameras at once would only make noise, so just the first is heard.
-    this.tiles.forEach(tile => { tile.video.muted = muted || tile !== this.visible[0]; });
+  /** Several cameras at once would only make noise: the first one with sound at this moment is heard. */
+  #applySound() {
+    const playing = this.visible.filter(x => x.clip && !x.failed), heard = playing.find(x => !x.clip.no_audio);
+    for (const tile of this.tiles) {
+      const muted = !sound.audible || tile !== heard;
+      if (tile.video.muted !== muted) tile.video.muted = muted;
+    }
+    const silent = playing.length > 0 && !heard;
+    if (silent === this.silent) return;
+    this.silent = silent;
+    this.#emit('sound');
   }
 
   setRate(rate) { this.rate = rate; this.refresh(); }
@@ -210,6 +222,7 @@ export class SyncPlayer extends EventTarget {
   refresh(exact = true) {
     const options = { play: this.playing, rate: this.rate, exact };
     for (const tile of this.visible) tile.sync(this.cursor, { ...options, master: exact });
+    this.#applySound();
     this.#emit('time');
   }
 
@@ -276,6 +289,7 @@ export class SyncPlayer extends EventTarget {
       if (this.cursor >= Date.now()) return this.pause();
     }
     for (const tile of this.visible) tile.sync(this.cursor, { play: true, rate: this.rate, master: tile === master });
+    this.#applySound();
     this.#emit('time');
   }
 

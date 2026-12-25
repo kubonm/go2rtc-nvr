@@ -16,6 +16,7 @@ import { openWizard } from './wizard.js';
 import { groupEvents } from './clips.js';
 import { Stage, arrange, oneColumn } from './stage.js';
 import { Zoom } from './zoom.js';
+import { sound, unlock } from './sound.js';
 
 const SEARCH_FROM = 13; // fewer cameras are found faster by eye
 const MIN_WIDTH = 300; // smaller pictures are scrolled instead
@@ -27,7 +28,6 @@ let cols = pref.get('live.cols', 'auto');
 let showDisabled = pref.get('live.disabled', false);
 let diagnostics = pref.get('live.diag', false);
 let solo = pref.get('live.solo', ''); // camera shown alone, '' = all of them
-let sound = false;
 let server = '';
 
 const path = (cam, rest) => `api/cameras/${encodeURIComponent(cam.id)}/${rest}`;
@@ -69,16 +69,16 @@ const move = (cam, neighbour, after) => attempt(async () => {
 function show(id) {
   if (solo) soloCard()?.zoom.reset();
   solo = id;
-  sound = false;
   pref.set('live.solo', solo);
   render();
+  if (solo) unlock(soloCard().video);
+  else cards.forEach(card => { card.video.muted = true; });
   loadRecent();
 }
 
-function setSound(on) {
-  sound = on;
-  const card = soloCard();
-  if (card) card.video.muted = !on;
+function applySound() {
+  if (!solo) return;
+  soloCard().video.muted = !sound.audible;
   renderPlayer();
 }
 
@@ -252,7 +252,7 @@ function render() {
     if (card) card.update(cam); else cards.set(cam.id, card = new Card(cam));
     // Moving an element would restart its video, so touch only what is wrong.
     if (grid.children[i] !== card.el) grid.insertBefore(card.el, grid.children[i] || null);
-    card.video.muted = solo ? !sound : card.video.muted;
+    if (solo) card.video.muted = !sound.audible;
     card.sync();
   });
   $('live-empty').hidden = list.length > 0;
@@ -290,7 +290,7 @@ function renderPlayer() {
   $('live-rec').title = t(cam.manual_hold ? 'record_stop' : 'record');
   $('live-rec').classList.toggle('on', cam.manual_hold);
   setIcon($('live-rec'), cam.manual_hold ? 'stop' : 'record');
-  setIcon($('live-sound'), sound ? 'volume-on' : 'volume-off');
+  setIcon($('live-sound'), sound.audible ? 'volume-on' : 'volume-off');
 }
 
 const setting = change => () => { change(); pref.set('live.cols', cols); pref.set('live.disabled', showDisabled); pref.set('live.diag', diagnostics); render(); };
@@ -334,7 +334,7 @@ const loadRecent = debounce(async () => {
 
 const KEYS = {
   escape: () => { if (view.full) view.leaveFull(); else if (solo) show(''); },
-  f: () => view.toggleFull(), m: () => solo && setSound(!sound), s: () => solo && snapshot(soloCam()),
+  f: () => view.toggleFull(), m: () => solo && sound.toggle(), s: () => solo && snapshot(soloCam()),
   p: () => solo && can('view', solo) && openLatest(soloCam()),
 };
 
@@ -350,7 +350,8 @@ export function initLive() {
   $('live-history').onclick = () => openLatest(soloCam());
   $('live-all').onclick = () => show('');
   $('live-shot').onclick = () => snapshot(soloCam());
-  $('live-sound').onclick = () => setSound(!sound);
+  $('live-sound').onclick = () => sound.toggle();
+  sound.addEventListener('change', applySound);
   $('live-more').onclick = () => openMenu($('live-more'), soloCard().menu());
 
   document.addEventListener('keydown', e => {

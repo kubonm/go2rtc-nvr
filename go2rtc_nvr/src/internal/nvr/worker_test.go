@@ -211,3 +211,35 @@ func TestSlowViewerResumesAtKeyframe(t *testing.T) {
 		t.Errorf("first packet after a gap is not a keyframe: % x", flags)
 	}
 }
+
+func TestSoundIsRecorded(t *testing.T) {
+	t.Parallel()
+	for _, sound := range []bool{true, false} {
+		r := newRig(t, config.ModeOff, nil)
+		r.Stop()
+		r.fake.Sound.Store(sound)
+		w := NewCameraWorker(r.config(), go2rtc.NewClient(), r.store, nil)
+		w.Start()
+		t.Cleanup(w.Stop)
+		eventually(t, "recording to start", func() bool { return w.SetManualRecording(true) == nil })
+		eventually(t, "some media", func() bool { return w.Status().RecordingSec > 1 })
+		if err := w.SetManualRecording(false); err != nil {
+			t.Fatal(err)
+		}
+		eventually(t, "clip to be saved", func() bool { return len(r.clips()) == 1 })
+		rec := r.clips()[0]
+		if rec.NoAudio == sound {
+			t.Errorf("camera with sound %v: no_audio = %v", sound, rec.NoAudio)
+		}
+		path, _, _ := r.store.VideoPath(rec.ID)
+		f, err := os.Open(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		index, err := fmp4.ReadClip(f)
+		_ = f.Close()
+		if err != nil || index.HasAudio() != sound {
+			t.Errorf("camera with sound %v: the file has sound %v, err=%v", sound, index != nil && index.HasAudio(), err)
+		}
+	}
+}

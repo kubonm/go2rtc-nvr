@@ -42,6 +42,7 @@ type Recording struct {
 	SizeBytes   int64     `json:"size_bytes"`
 	MotionScore float64   `json:"motion_score"`
 	HasThumb    bool      `json:"has_thumb"`
+	NoAudio     bool      `json:"no_audio,omitempty"`    // unknown for clips before 2.1.2
 	Locked      bool      `json:"locked,omitempty"`      // kept until it is unlocked
 	FalseAlarm  bool      `json:"false_alarm,omitempty"` // marked by the user, see Tuning
 

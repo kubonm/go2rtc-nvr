@@ -15,6 +15,7 @@ import { SyncPlayer } from './syncplayer.js';
 import { SeekBar } from './seekbar.js';
 import { Timeline } from './timeline.js';
 import { Stage } from './stage.js';
+import { sound } from './sound.js';
 import { markFalse } from './tuning.js';
 
 const TRIGGERS = ['motion', 'manual', 'continuous'];
@@ -520,7 +521,8 @@ function updateButtons() {
   setIcon($('pb-play'), player.playing ? 'pause' : 'play');
   $('pb-rate').textContent = `${player.rate}×`;
   keepAwake(active && player.playing);
-  setIcon($('pb-mute'), player.muted ? 'volume-off' : 'volume-on');
+  setIcon($('pb-mute'), sound.audible && !player.silent ? 'volume-on' : 'volume-off');
+  $('pb-mute').title = t(player.silent ? 'no_sound' : 'sound');
 }
 
 const view = new Stage($('tab-playback'), {
@@ -584,7 +586,7 @@ export function initPlayback() {
   $('pb-live').onclick = goLive;
   $('pb-rate').onclick = showRates;
   $('pb-more').onclick = showMenu;
-  $('pb-mute').onclick = () => { player.setMuted(!player.muted); updateButtons(); };
+  $('pb-mute').onclick = () => (player.silent ? toast(t('no_sound')) : sound.toggle());
   $('pb-zoom-in').onclick = KEYS['+'];
   $('pb-zoom-out').onclick = KEYS['-'];
   $('pb-lock').onclick = () => toggleLock(player.currentClip);
@@ -616,6 +618,8 @@ export function initPlayback() {
   player.skipGaps = pref.get('pb.gaps', true);
   player.addEventListener('time', renderTime);
   player.addEventListener('state', updateButtons);
+  player.addEventListener('sound', updateButtons);
+  sound.addEventListener('change', updateButtons);
   player.addEventListener('focus', () => { timeline.setLanes(player.visible.map(x => x.cam)); $('pb-name').textContent = player.visible.length === 1 ? player.visible[0].cam.name : ''; view.fit(); renderTime(); });
   clips.addEventListener('change', () => { if (active) { player.refresh(false); renderList(); } });
   player.addEventListener('state', () => view.wake());

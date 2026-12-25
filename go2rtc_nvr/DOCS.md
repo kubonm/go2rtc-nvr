@@ -57,6 +57,7 @@ The quota limits only the recordings. If something else fills the disk, the NVR 
 - **Click a camera** in the live view to see it in HD, with recording, sound and its latest clips. The **⋮** menu on a camera changes its position, edits or disables it.
 - **Live** in the player leaves the recording and shows the same camera live.
 - **Zoom** into any picture with the wheel or two fingers and drag it to move. The number in the corner shows the whole picture again.
+- **Sound** is recorded when the camera sends AAC, G.711 (PCMA, PCMU) or PCM. The choice of sound on or off is remembered on each device. With several cameras you hear the first one that has a recording with sound at that moment.
 - **Events**: clips less than a minute apart are listed as one event, also from different cameras. The arrow next to it shows all of them. The files stay separate.
 - **Move within a recording** with the slider in the picture (below it on a phone), which shows a preview of the place under the cursor or finger, through the day with the timeline below it.
 - **Copy link to this moment** (**⋮** in Playback) gives an address that you can send to another user of your Home Assistant or use in a dashboard. `/playback/<camera_id>` after the address of the panel opens the latest recording of a camera, `/live/<camera_id>` its live video.

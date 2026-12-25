@@ -79,6 +79,9 @@ func (x *Index) VideoDuration() float64 {
 	return float64(trackDuration(durations(x.tracks[id]))) / float64(x.timescale(id))
 }
 
+// HasAudio reports whether any sound was recorded.
+func (x *Index) HasAudio() bool { return len(x.tracks[x.init.AudioTrackID]) > 0 }
+
 func (x *Index) timescale(id uint32) uint32 {
 	if t := x.init.Tracks[id]; t.Timescale > 0 {
 		return t.Timescale

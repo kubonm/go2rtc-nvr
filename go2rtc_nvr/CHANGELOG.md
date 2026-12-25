@@ -1,5 +1,11 @@
 # Changelog
 
+## [2.1.2] - 2026-12-25
+- **Sound of more cameras**: G.711 and PCM sound (PCMA, PCMU) is now recorded and played too. Until now only AAC was. Older recordings of such cameras stay silent.
+- **Sound does not stop at the next clip** in the app of Home Assistant and on iPhones.
+- **Several cameras together**: you hear the first camera that has a recording with sound at that moment, not only the first one in the list.
+- Sound on or off is remembered on each device, for recordings and the live view. If the browser refuses to start with sound, it comes with the first click. The player tells when a recording has none.
+
 ## [2.1.1] - 2026-12-25
 - Outside of Home Assistant: the pause after several wrong passwords now also works on slow computers, where checking a password takes longer than a second.
 

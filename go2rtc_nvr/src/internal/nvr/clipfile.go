@@ -47,7 +47,7 @@ func commitClip(base string, f *os.File, index *fmp4.Index, rec *Recording, thum
 	if err != nil {
 		return err
 	}
-	rec.SizeBytes, rec.DurationSec = size, index.VideoDuration()
+	rec.SizeBytes, rec.DurationSec, rec.NoAudio = size, index.VideoDuration(), !index.HasAudio()
 	if err := f.Close(); err != nil {
 		return err
 	}

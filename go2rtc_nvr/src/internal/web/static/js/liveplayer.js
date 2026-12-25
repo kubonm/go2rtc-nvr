@@ -1,6 +1,7 @@
 // Live video: fMP4 packets from a WebSocket fed into Media Source Extensions.
 import { wsURL } from './util.js';
 import { t } from './i18n.js';
+import { sound } from './sound.js';
 
 const MediaSourceClass = window.ManagedMediaSource || window.MediaSource;
 const MAX_QUEUE = 300;
@@ -72,7 +73,7 @@ export class LivePlayer {
         buffer.addEventListener('error', fail);
         flush();
       }, { once: true });
-      video.play().catch(() => {});
+      sound.play(video);
     };
     video.onplaying = () => {
       if (!alive() || playing) return;

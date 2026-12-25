@@ -168,13 +168,14 @@ type MediaStream struct {
 }
 
 // OpenStream connects to /api/stream.mp4 and reads the init segment. The caller
-// must Close the result.
+// must Close the result. By default go2rtc passes on AAC only; with mp4=flac it
+// also packs the G.711 and PCM sound of many cameras, which needs no encoder.
 func (c *Client) OpenStream(parent context.Context, srv config.Server, stream string) (*MediaStream, error) {
 	ctx, cancel := context.WithCancel(parent)
 	ms := &MediaStream{parent: parent, cancel: cancel}
 	ms.watchdog = time.AfterFunc(ConnectTimeout, cancel)
 
-	resp, err := c.get(ctx, srv, "/api/stream.mp4", url.Values{"src": {stream}})
+	resp, err := c.get(ctx, srv, "/api/stream.mp4", url.Values{"src": {stream}, "mp4": {"flac"}})
 	if err != nil {
 		err = ms.explain(err)
 		ms.Close()
