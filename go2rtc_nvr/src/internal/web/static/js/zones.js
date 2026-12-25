@@ -1,9 +1,10 @@
-// Editor of detection zones: rectangles in relative picture coordinates.
+// Editor of detection zones, rectangles in relative picture coordinates, and of
+// the smallest motion that counts.
 import { h, icon, url } from './util.js';
 import { t } from './i18n.js';
 
-/** Returns {el, value()}; draws into the given list of zones. */
-export function zoneEditor(cameraId, initial) {
+/** Returns {el, value(), size()}; size is in percent of the picture. */
+export function zoneEditor(cameraId, initial, minSize = 0) {
   let zones = (initial || []).map(z => ({ ...z }));
   const box = h('div', { class: 'zones' });
   const img = h('img', { alt: '', src: url(`api/cameras/${encodeURIComponent(cameraId)}/snapshot.jpg`) });
@@ -20,6 +21,20 @@ export function zoneEditor(cameraId, initial) {
     return el;
   };
   zones.forEach(add);
+
+  // A box of the chosen size in the middle of the picture shows what it means.
+  const mark = h('div', { class: 'size-mark' });
+  box.append(mark);
+  const range = h('input', { type: 'range', min: 0, max: Math.max(15, minSize), step: .5, value: minSize });
+  const label = h('span');
+  const showSize = () => {
+    const size = Number(range.value), side = Math.sqrt(size) * 10;
+    mark.hidden = !size;
+    Object.assign(mark.style, { width: side + '%', height: side + '%' });
+    label.textContent = size ? t('min_size_n', { n: size }) : t('min_size_off');
+  };
+  range.oninput = showSize;
+  showSize();
 
   const clamp = v => Math.min(1, Math.max(0, v));
   box.addEventListener('pointerdown', e => {
@@ -42,5 +57,10 @@ export function zoneEditor(cameraId, initial) {
     box.addEventListener('pointermove', move);
     box.addEventListener('lostpointercapture', up, { once: true });
   });
-  return { el: box, value: () => zones };
+  return {
+    el: h('div', {}, box, h('small', { class: 'hint' }, t('zones_hint')),
+      h('label', { class: 'size-range' }, h('span', {}, t('min_size')), range, label), h('small', { class: 'hint' }, t('min_size_hint'))),
+    value: () => zones,
+    size: () => Number(range.value),
+  };
 }

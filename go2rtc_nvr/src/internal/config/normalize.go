@@ -16,6 +16,7 @@ func defaultData() Data {
 		Servers:    []Server{{ID: "default", Name: "go2rtc", URL: "http://127.0.0.1:1984"}},
 		Defaults:   factoryDefaults(),
 		Cameras:    []Camera{},
+		Notify:     Notify{Pause: defaultNotifyPause},
 	}
 }
 
@@ -100,6 +101,10 @@ func (d *Data) migrate() {
 	if d.Version < 3 && d.Defaults.MotionMode == ModeBitrate {
 		d.Defaults.MotionMode = def.MotionMode
 	}
+	// The default names before 2.0. A name chosen by the user stays.
+	if d.Version < 4 && (d.ServerName == "go2rtc NVR" || d.ServerName == "Home Assistant NVR") {
+		d.ServerName = defaultServerName
+	}
 	d.Version = max(d.Version, currentVersion)
 }
 
@@ -140,6 +145,7 @@ func (c *Camera) normalize() {
 	clamp(&c.BitrateMinBytes, 0, 1_000_000)
 	clamp(&c.BitrateConsecutive, 0, 15)
 	clamp(&c.JPEGAreaPercent, 0, 100)
+	clamp(&c.MinMotionPercent, 0, 50)
 
 	zones := c.Zones[:0]
 	for _, z := range c.Zones {

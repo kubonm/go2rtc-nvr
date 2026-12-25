@@ -13,13 +13,17 @@ import (
 )
 
 func (s *Server) health(w http.ResponseWriter, r *http.Request) error {
+	snap := s.cfg.Snapshot()
+	if !from(r).admin() {
+		return ok(w, map[string]any{"ok": true, "version": s.version, "server_name": snap.ServerName, "server_time": time.Now()})
+	}
 	var ms runtime.MemStats
 	runtime.ReadMemStats(&ms)
-	snap := s.cfg.Snapshot()
 	free, total, _ := nvr.DiskSpace(snap.DataDir)
 	return ok(w, map[string]any{
 		"ok":             true,
 		"version":        s.version,
+		"login":          s.login != nil,
 		"server_name":    snap.ServerName,
 		"data_dir":       snap.DataDir,
 		"free_bytes":     free,
@@ -36,7 +40,8 @@ func (s *Server) health(w http.ResponseWriter, r *http.Request) error {
 	})
 }
 
-// events streams camera status changes and new recordings (SSE).
+// events streams camera status changes and new recordings (SSE). It ends when the
+// rights of the visitor change, so that the page starts again with the new ones.
 func (s *Server) events(w http.ResponseWriter, r *http.Request) {
 	rc := http.NewResponseController(w)
 	h := w.Header()
@@ -55,7 +60,8 @@ func (s *Server) events(w http.ResponseWriter, r *http.Request) {
 		_, err = fmt.Fprintf(w, "data: %s\n\n", raw)
 		return err
 	}
-	for _, st := range s.mgr.Statuses() {
+	a := from(r)
+	for _, st := range a.statuses(s.mgr.Statuses()) {
 		if send(nvr.Event{Type: nvr.EventCameraStatus, CameraID: st.ID, Camera: &st}) != nil {
 			return
 		}
@@ -66,13 +72,37 @@ func (s *Server) events(w http.ResponseWriter, r *http.Request) {
 
 	ping := time.NewTicker(15 * time.Second)
 	defer ping.Stop()
+	var recheck <-chan time.Time // the owner keeps the rights
+	if !a.admin() || a.user.ID != "" {
+		ticker := time.NewTicker(recheckRights)
+		defer ticker.Stop()
+		recheck = ticker.C
+	}
 	for {
 		var err error
 		select {
 		case <-r.Context().Done():
 			return
 		case ev := <-ch:
+			need := config.LevelView
+			if ev.Type == nvr.EventCameraStatus {
+				need = config.LevelLive
+			}
+			if ev.CameraID != "" && !a.allows(ev.CameraID, need) {
+				continue
+			}
+			if ev.Camera != nil {
+				st := a.status(*ev.Camera)
+				ev.Camera = &st
+			}
 			err = send(ev)
+		case <-recheck:
+			if !s.access(r).equal(a) {
+				_ = send(nvr.Event{Type: "access_changed"})
+				_ = rc.Flush()
+				return
+			}
+			continue
 		case <-ping.C:
 			_, err = fmt.Fprint(w, ": ping\n\n")
 		}
@@ -126,6 +156,7 @@ func (s *Server) updateConfig(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
+	s.did(r, "settings", "")
 	s.mgr.SyncCameras()
 	s.mgr.RequestRetention()
 	return s.getConfig(w, r)
@@ -164,4 +195,29 @@ func (s *Server) testStorage(w http.ResponseWriter, r *http.Request) error {
 func (s *Server) rotateStorage(w http.ResponseWriter, r *http.Request) error {
 	deleted := s.mgr.RunRetention()
 	return ok(w, map[string]any{"deleted": deleted, "stats": s.store.Stats()})
+}
+
+// clearStorage deletes all recordings that are not locked, of one camera or, for
+// an empty name, of all of them. "confirm" guards against an accidental call.
+func (s *Server) clearStorage(w http.ResponseWriter, r *http.Request) error {
+	var in struct {
+		Camera  string `json:"camera"`
+		Confirm bool   `json:"confirm"`
+	}
+	if err := readJSON(r, &in); err != nil {
+		return err
+	}
+	if !in.Confirm {
+		return fmt.Errorf("confirm is required: %w", config.ErrInvalid)
+	}
+	deleted, freed, err := s.mgr.ClearRecordings(from(r).user.Name, in.Camera)
+	resp := map[string]any{"deleted": deleted, "freed_bytes": freed, "stats": s.store.Stats()}
+	if err != nil {
+		resp["error"] = err.Error()
+	}
+	return ok(w, resp)
+}
+
+func (s *Server) history(w http.ResponseWriter, r *http.Request) error {
+	return ok(w, map[string]any{"entries": s.mgr.History()})
 }

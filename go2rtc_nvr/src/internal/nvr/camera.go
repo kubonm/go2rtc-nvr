@@ -37,6 +37,7 @@ type CameraStatus struct {
 	PreBufferSeconds   int       `json:"pre_buffer_seconds"`
 	PostRecordSeconds  int       `json:"post_record_seconds"`
 	BitrateSensitivity float64   `json:"bitrate_sensitivity"`
+	MinMotionPercent   float64   `json:"min_motion_percent"`
 	Connected          bool      `json:"connected"`
 	LastError          string    `json:"last_error,omitempty"`
 	Codecs             string    `json:"codecs,omitempty"`
@@ -56,9 +57,11 @@ type CameraStatus struct {
 
 // CameraWorker keeps one camera connected, detects motion and records clips.
 type CameraWorker struct {
-	client *go2rtc.Client
-	store  *Store
-	emit   func(Event)
+	client  *go2rtc.Client
+	store   *Store
+	emit    func(Event)
+	history *History  // may be nil
+	notify  *Notifier // may be nil
 
 	mu  sync.Mutex
 	cfg config.EffectiveCamera
@@ -112,7 +115,7 @@ func NewCameraWorker(cfg config.EffectiveCamera, client *go2rtc.Client, store *S
 		ring:    fmp4.NewRingBuffer(seconds(cfg.PreBufferSeconds)),
 		subs:    make(map[*LiveSub]struct{}),
 		bitrate: motion.NewBitrateDetector(cfg.BitrateSensitivity, cfg.BitrateMinBytes, cfg.BitrateConsecutive),
-		jpeg:    motion.NewJPEGDetector(cfg.JPEGThreshold, cfg.JPEGAreaPercent, cfg.Zones),
+		jpeg:    motion.NewJPEGDetector(cfg.JPEGThreshold, cfg.JPEGAreaPercent, cfg.MinMotionPercent, cfg.Zones),
 	}
 }
 
@@ -154,6 +157,9 @@ func (w *CameraWorker) Stop() {
 
 	w.mu.Lock()
 	w.disconnectLocked("")
+	w.detectErr = ""
+	w.history.end(HistoryOffline, w.cfg.ID)
+	w.history.end(HistorySnapshot, w.cfg.ID)
 	w.manualHold = false
 	w.mu.Unlock()
 	w.saving.Wait()
@@ -180,7 +186,7 @@ func (w *CameraWorker) UpdateConfig(cfg config.EffectiveCamera) {
 	if !slices.Equal(old.Zones, cfg.Zones) {
 		w.jpeg.Reset()
 	}
-	w.jpeg.UpdateParams(cfg.JPEGThreshold, cfg.JPEGAreaPercent, cfg.Zones)
+	w.jpeg.UpdateParams(cfg.JPEGThreshold, cfg.JPEGAreaPercent, cfg.MinMotionPercent, cfg.Zones)
 	w.jpegMu.Unlock()
 
 	if restart {
@@ -222,6 +228,7 @@ func (w *CameraWorker) statusLocked() CameraStatus {
 		PreBufferSeconds:   w.cfg.PreBufferSeconds,
 		PostRecordSeconds:  w.cfg.PostRecordSeconds,
 		BitrateSensitivity: w.cfg.BitrateSensitivity,
+		MinMotionPercent:   w.cfg.MinMotionPercent,
 		Connected:          w.init != nil,
 		Codecs:             w.codecs,
 		FPS:                w.fps,
@@ -271,6 +278,7 @@ func (w *CameraWorker) streamLoop(ctx context.Context) {
 		w.disconnectLocked(err.Error())
 		w.emitStatusLocked()
 		id := w.cfg.ID
+		w.history.begin(HistoryOffline, id, w.cfg.Name, err.Error())
 		w.mu.Unlock()
 		log.Printf("[cam:%s] stream ended (%v), reconnecting in %s", id, err, backoff)
 
@@ -301,6 +309,7 @@ func (w *CameraWorker) consumeStream(ctx context.Context) error {
 	w.bitrate.Reset()
 	w.emitStatusLocked()
 	w.mu.Unlock()
+	w.history.end(HistoryOffline, cfg.ID)
 	log.Printf("[cam:%s] connected to %s (%s)", cfg.ID, cfg.Server.Name, ms.Codecs)
 
 	for {
@@ -400,17 +409,27 @@ func (w *CameraWorker) startClipLocked(trigger string, score float64, thumb []by
 		w.recordRetry = time.Now().Add(recordRetryDelay)
 		if !errors.Is(err, ErrDiskFull) { // logged once by the store
 			log.Printf("[cam:%s] cannot start recording: %v", id, err)
+			w.history.failed(HistoryRecord, id, w.cfg.Name, err.Error())
 		}
 		return err
 	}
 	w.recorder = cr
 	log.Printf("[cam:%s] recording started (%s)", id, trigger)
+	announce := func(picture []byte) {}
+	if trigger == triggerMotion {
+		name, now := w.cfg.Name, time.Now()
+		announce = func(picture []byte) { w.notify.Motion(id, name, now, picture) }
+	}
 	if thumb == nil {
 		w.goLocked(func(ctx context.Context) {
-			if data, err := w.fetchJPEG(ctx); err == nil {
+			data, err := w.fetchJPEG(ctx)
+			if err == nil {
 				cr.SetThumb(data)
 			}
+			announce(data)
 		})
+	} else {
+		announce(thumb)
 	}
 	w.emitStatusLocked()
 	return nil
@@ -427,7 +446,7 @@ func (w *CameraWorker) finishClipLocked() {
 func (w *CameraWorker) clipDone(rec Recording, err error) {
 	defer w.saving.Done()
 	w.mu.Lock()
-	id := w.cfg.ID
+	id, name := w.cfg.ID, w.cfg.Name
 	if err != nil {
 		w.recordErr = err.Error()
 	} else {
@@ -437,6 +456,7 @@ func (w *CameraWorker) clipDone(rec Recording, err error) {
 
 	if err != nil {
 		log.Printf("[cam:%s] recording error: %v", id, err)
+		w.history.failed(HistoryRecord, id, name, err.Error())
 	}
 	if rec.ID != "" {
 		log.Printf("[cam:%s] recording saved: %s (%.1fs, %d KB)", id, rec.ID, rec.DurationSec, rec.SizeBytes/1024)

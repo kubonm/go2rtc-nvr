@@ -13,13 +13,16 @@ import (
 
 func (s *Server) prepareExport(r *http.Request) (camera string, files []*nvr.Export, err error) {
 	q := r.URL.Query()
-	from, err1 := time.Parse(time.RFC3339, q.Get("from"))
-	to, err2 := time.Parse(time.RFC3339, q.Get("to"))
+	start, err1 := time.Parse(time.RFC3339, q.Get("from"))
+	end, err2 := time.Parse(time.RFC3339, q.Get("to"))
 	camera = q.Get("camera")
 	if err1 != nil || err2 != nil || camera == "" {
 		return "", nil, fmt.Errorf("camera, from and to are required: %w", config.ErrInvalid)
 	}
-	files, err = s.store.Export(camera, from, to)
+	if err := from(r).require(camera, config.LevelView); err != nil {
+		return "", nil, err
+	}
+	files, err = s.store.Export(camera, start, end)
 	return camera, files, err
 }
 

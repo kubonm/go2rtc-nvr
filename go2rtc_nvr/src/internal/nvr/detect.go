@@ -7,6 +7,7 @@ import (
 
 	"go2rtc-nvr/internal/config"
 	"go2rtc-nvr/internal/fmp4"
+	"go2rtc-nvr/internal/motion"
 )
 
 // go2rtc starts ffmpeg for every snapshot of an H.264 or H.265 stream, which
@@ -44,7 +45,7 @@ func (w *CameraWorker) detectBitrateLocked(f *fmp4.Fragment) {
 	case !triggered:
 		w.fadeMotionLocked()
 	case mode == config.ModeBitrate:
-		w.triggerMotionLocked(score, nil)
+		w.triggerMotionLocked(motionHit{score: score, ratio: score})
 	case !w.verifying && time.Since(w.lastVerify) >= w.verifyIntervalLocked():
 		w.verifying, w.lastVerify = true, time.Now()
 		w.goLocked(func(ctx context.Context) { w.verifyMotion(ctx, score) })
@@ -66,20 +67,31 @@ func (w *CameraWorker) fadeMotionLocked() {
 	}
 }
 
-func (w *CameraWorker) triggerMotionLocked(score float64, thumb []byte) {
+// motionHit is one detected motion with everything that is known about it.
+type motionHit struct {
+	score  float64
+	ratio  float64 // of the bitrate, 0 = not measured
+	change motion.Change
+	thumb  []byte
+}
+
+func (w *CameraWorker) triggerMotionLocked(hit motionHit) {
 	w.lastMotionAt = time.Now()
 	w.motionActive = true
-	w.motionScore = max(w.motionScore, score)
+	w.motionScore = max(w.motionScore, hit.score)
 	if w.recorder != nil {
-		if thumb != nil {
-			w.recorder.SetThumb(thumb)
+		w.recorder.note(hit.ratio, hit.change)
+		if hit.thumb != nil {
+			w.recorder.SetThumb(hit.thumb)
 		}
 		return
 	}
 	if w.lastMotionAt.Before(w.recordRetry) {
 		return
 	}
-	_ = w.startClipLocked(triggerMotion, score, thumb, w.ring.SnapshotFromFirstKeyframe())
+	if w.startClipLocked(triggerMotion, hit.score, hit.thumb, w.ring.SnapshotFromFirstKeyframe()) == nil {
+		w.recorder.note(hit.ratio, hit.change)
+	}
 }
 
 // endMotionClipLocked closes a clip once nothing moved for the post-record time.
@@ -98,23 +110,23 @@ func (w *CameraWorker) endMotionClipLocked(now time.Time) {
 // be fetched the anomaly counts as motion: an extra clip is better than a missed
 // event.
 func (w *CameraWorker) verifyMotion(ctx context.Context, score float64) {
-	data, moved, _, err := w.checkFrame(ctx)
+	data, change, err := w.checkFrame(ctx)
 
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	w.verifying = false
-	if ctx.Err() == nil && w.cfg.MotionMode == config.ModeHybrid && (moved || err != nil) {
-		w.trustBitrate = w.trustBitrate || moved
-		w.triggerMotionLocked(score, data)
+	if ctx.Err() == nil && w.cfg.MotionMode == config.ModeHybrid && (change.Moved || err != nil) {
+		w.trustBitrate = w.trustBitrate || change.Moved
+		w.triggerMotionLocked(motionHit{score, score, change, data})
 	}
 }
 
 // checkFrame fetches a frame and compares it with the previous one.
-func (w *CameraWorker) checkFrame(ctx context.Context) (data []byte, moved bool, percent float64, err error) {
+func (w *CameraWorker) checkFrame(ctx context.Context) (data []byte, change motion.Change, err error) {
 	data, err = w.fetchJPEG(ctx)
 	if err == nil {
 		w.jpegMu.Lock()
-		moved, percent, err = w.jpeg.Observe(data)
+		change, err = w.jpeg.Observe(data)
 		w.jpegMu.Unlock()
 	}
 	if err != nil {
@@ -123,7 +135,7 @@ func (w *CameraWorker) checkFrame(ctx context.Context) (data []byte, moved bool,
 	if ctx.Err() == nil {
 		w.noteDetectError(err)
 	}
-	return data, moved, percent, err
+	return data, change, err
 }
 
 func (w *CameraWorker) noteDetectError(err error) {
@@ -135,6 +147,9 @@ func (w *CameraWorker) noteDetectError(err error) {
 	defer w.mu.Unlock()
 	if msg != "" && w.detectErr == "" {
 		log.Printf("[cam:%s] %s", w.cfg.ID, msg)
+		w.history.begin(HistorySnapshot, w.cfg.ID, w.cfg.Name, err.Error())
+	} else if msg == "" && w.detectErr != "" {
+		w.history.end(HistorySnapshot, w.cfg.ID)
 	}
 	w.detectErr = msg
 }
@@ -171,25 +186,25 @@ func (w *CameraWorker) pollInterval() time.Duration {
 
 func (w *CameraWorker) pollFrame(ctx context.Context, mode string) {
 	started := time.Now()
-	data, moved, percent, err := w.checkFrame(ctx)
+	data, change, err := w.checkFrame(ctx)
 	if err != nil || ctx.Err() != nil {
 		return
 	}
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	if mode == config.ModeJPEG {
-		w.motionScore = percent
+		w.motionScore = change.Area
 	}
 	lastPoll := w.lastPoll
 	w.lastPoll = started
-	if moved && w.trustBitrate && w.lastAnomaly.Before(lastPoll) {
+	if change.Moved && w.trustBitrate && w.lastAnomaly.Before(lastPoll) {
 		// Something changed since the last check and the bitrate did not show it.
 		// It may be long over, so check more often instead of recording now.
 		w.trustBitrate = false
 		return
 	}
-	if moved {
-		w.triggerMotionLocked(percent, data)
+	if change.Moved {
+		w.triggerMotionLocked(motionHit{score: change.Area, change: change, thumb: data})
 	} else {
 		w.fadeMotionLocked()
 	}

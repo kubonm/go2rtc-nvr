@@ -18,10 +18,12 @@ const retentionInterval = time.Minute // cheap: one look at the free space
 
 // Manager runs one CameraWorker per configured camera.
 type Manager struct {
-	cfg    *config.Config
-	store  *Store
-	client *go2rtc.Client
-	events broker
+	cfg     *config.Config
+	store   *Store
+	client  *go2rtc.Client
+	events  broker
+	history *History
+	notify  *Notifier
 
 	mu      sync.RWMutex
 	syncMu  sync.Mutex // serializes SyncCameras and Stop
@@ -37,10 +39,13 @@ type Manager struct {
 
 func NewManager(cfg *config.Config, store *Store, client *go2rtc.Client) *Manager {
 	ctx, cancel := context.WithCancel(context.Background())
+	history := OpenHistory(cfg.Sibling("history.json"))
 	return &Manager{
 		cfg:     cfg,
 		store:   store,
 		client:  client,
+		history: history,
+		notify:  newNotifier(ctx, cfg, history),
 		workers: make(map[string]*CameraWorker),
 		ctx:     ctx,
 		cancel:  cancel,
@@ -48,7 +53,29 @@ func NewManager(cfg *config.Config, store *Store, client *go2rtc.Client) *Manage
 	}
 }
 
+// History lists outages, errors and deletions, newest first.
+func (m *Manager) History() []HistoryEntry { return m.history.List() }
+
+func (m *Manager) Notifier() *Notifier { return m.notify }
+
+// Changed remembers what a user changed in the settings.
+func (m *Manager) Changed(user, what, name string) { m.history.changed(user, what, name) }
+
+// DeleteRecordings deletes clips on behalf of a user and returns how many.
+func (m *Manager) DeleteRecordings(user string, ids ...string) (int, error) {
+	var sizes int64
+	for _, id := range ids {
+		if _, rec, found := m.store.VideoPath(id); found && !rec.Locked {
+			sizes += rec.SizeBytes
+		}
+	}
+	n, err := m.store.Delete(ids...)
+	m.history.deleted("user", user, n, sizes)
+	return n, err
+}
+
 func (m *Manager) Start() {
+	m.history.add(HistoryEntry{Kind: HistoryStarted})
 	m.SyncCameras()
 	go m.retentionLoop()
 	go m.statusLoop()
@@ -73,6 +100,7 @@ func (m *Manager) Stop() {
 		}()
 	}
 	wg.Wait()
+	m.history.Save()
 }
 
 // SyncCameras makes the running workers match the configuration.
@@ -103,6 +131,7 @@ func (m *Manager) SyncCameras() {
 	for id, eff := range want {
 		if m.workers[id] == nil {
 			w := NewCameraWorker(eff, m.client, m.store, m.publish)
+			w.history, w.notify = m.history, m.notify
 			m.workers[id] = w
 			w.Start()
 		}
@@ -284,7 +313,7 @@ func (m *Manager) RunRetention() int {
 	m.retention.Lock()
 	defer m.retention.Unlock()
 	def := m.cfg.Snapshot().Defaults
-	missing := m.store.checkSpace()
+	missing := m.checkSpace()
 	limits := Limits{
 		Days:  def.RetentionDays,
 		Bytes: int64(def.MaxStorageGB * (1 << 30)),
@@ -295,13 +324,45 @@ func (m *Manager) RunRetention() int {
 	if deleted == 0 {
 		return 0
 	}
-	after := m.store.checkSpace()
+	after := m.checkSpace()
+	freed, reason := before-m.store.Stats().TotalBytes, "limits"
 	if limits.Need > 0 {
+		reason = "low_space"
 		log.Printf("[store] low disk space, deleted %d old recording(s)", deleted)
-		if m.space.result(before-m.store.Stats().TotalBytes, missing, after, time.Now()) {
+		if m.space.result(freed, missing, after, time.Now()) {
 			log.Printf("[store] deleting did not free the disk (recycle bin, snapshots or other data?), next attempt in an hour")
 		}
 	}
+	m.history.deleted(reason, "", deleted, freed)
 	m.events.publish(Event{Type: EventRetentionRan})
 	return deleted
+}
+
+// checkSpace looks at the volume and notes when recording had to pause.
+func (m *Manager) checkSpace() (missing int64) {
+	was := m.store.full.Load()
+	missing = m.store.checkSpace()
+	if full := m.store.full.Load(); full && !was {
+		m.history.begin(HistoryDiskFull, "", "", "")
+	} else if was && !full {
+		m.history.end(HistoryDiskFull, "")
+	}
+	return missing
+}
+
+// ClearRecordings deletes everything that is not locked, of one camera or of
+// all of them, and returns the number of clips and the space they took.
+func (m *Manager) ClearRecordings(user, cameraID string) (count int, freed int64, err error) {
+	m.retention.Lock()
+	defer m.retention.Unlock()
+	before := m.store.Stats().TotalBytes
+	count, err = m.store.Clear(cameraID)
+	freed = max(before-m.store.Stats().TotalBytes, 0)
+	if count > 0 {
+		log.Printf("[store] the user deleted %d recording(s), %d MB", count, freed>>20)
+		m.history.deleted("user", user, count, freed)
+		m.checkSpace()
+		m.events.publish(Event{Type: EventRetentionRan})
+	}
+	return count, freed, err
 }

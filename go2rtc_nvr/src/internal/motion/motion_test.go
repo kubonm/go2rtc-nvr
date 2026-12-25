@@ -130,31 +130,61 @@ func TestJPEGDetector(t *testing.T) {
 		x, y := i%10*60+20, i/10*80+20
 		drops = append(drops, image.Rect(x, y, x+10, y+10))
 	}
+	// Together they change as much of the picture as a person does.
+	cats := []image.Rectangle{image.Rect(40, 300, 90, 330), image.Rect(300, 300, 350, 330), image.Rect(500, 200, 550, 230)}
 	left := []config.Zone{{X: 0, Y: 0, W: 0.3, H: 1}}
 
 	for _, c := range []struct {
-		name  string
-		next  []byte
-		zones []config.Zone
-		want  bool
+		name    string
+		next    []byte
+		minSize float64
+		zones   []config.Zone
+		want    bool
 	}{
-		{"same picture", picture(40), nil, false},
-		{"brighter picture", picture(90), nil, false},
-		{"person", picture(40, person), nil, true},
-		{"person in a brighter picture", picture(90, person), nil, true},
-		{"rain", picture(40, drops...), nil, false},
-		{"person outside of the zone", picture(40, person), left, false},
+		{"same picture", picture(40), 0, nil, false},
+		{"brighter picture", picture(90), 0, nil, false},
+		{"person", picture(40, person), 0, nil, true},
+		{"person, small things ignored", picture(40, person), 2, nil, true},
+		{"cats, small things ignored", picture(40, cats...), 2, nil, false},
+		{"cats", picture(40, cats...), 0, nil, true},
+		{"person in a brighter picture", picture(90, person), 0, nil, true},
+		{"rain", picture(40, drops...), 0, nil, false},
+		{"person outside of the zone", picture(40, person), 0, left, false},
 	} {
-		d := NewJPEGDetector(20, 1, c.zones)
-		if moved, _, err := d.Observe(picture(40)); moved || err != nil {
-			t.Fatalf("first picture: moved=%v err=%v", moved, err)
+		d := NewJPEGDetector(20, 1, c.minSize, c.zones)
+		if c, err := d.Observe(picture(40)); c.Moved || err != nil {
+			t.Fatalf("first picture: %+v err=%v", c, err)
 		}
-		if moved, percent, err := d.Observe(c.next); moved != c.want || err != nil {
-			t.Errorf("%s: moved=%v (%.2f %%), err=%v", c.name, moved, percent, err)
+		if got, err := d.Observe(c.next); got.Moved != c.want || err != nil {
+			t.Errorf("%s: %+v, err=%v", c.name, got, err)
 		}
 	}
-	if _, _, err := NewJPEGDetector(20, 1, nil).Observe([]byte("junk")); err == nil {
+	if _, err := NewJPEGDetector(20, 1, 0, nil).Observe([]byte("junk")); err == nil {
 		t.Error("a broken picture must be reported")
+	}
+}
+
+func TestChangeIsMeasured(t *testing.T) {
+	d := NewJPEGDetector(20, 1, 0, nil)
+	_, _ = d.Observe(picture(40))
+	// 8x4 and 2x2 cells of 64x36; the larger one is in the top left corner.
+	got, err := d.Observe(picture(40, image.Rect(0, 0, 80, 40), image.Rect(600, 320, 620, 340)))
+	if err != nil || got.Size < 1.3 || got.Size > 1.5 || got.Area < got.Size {
+		t.Errorf("change = %+v, err=%v", got, err)
+	}
+	if len(got.Where) != 9 || got.Where[0] != 0b11 || got.Where[8] != 1<<15 || got.Where[4] != 0 {
+		t.Errorf("map = %b", got.Where)
+	}
+}
+
+func TestSensitivityAbove(t *testing.T) {
+	for _, noise := range []float64{0, .3, 1, 5} {
+		for _, ratio := range []float64{1.2, 1.9, 3} {
+			s := SensitivityAbove(ratio, noise)
+			if at := ThresholdRatio(s, noise); at < ratio-1e-9 {
+				t.Errorf("noise %.1f: sensitivity %.2f triggers at %.2f, want at least %.2f", noise, s, at, ratio)
+			}
+		}
 	}
 }
 

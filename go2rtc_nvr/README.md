@@ -1,4 +1,4 @@
-# go2rtc NVR (Home Assistant Add-on)
+# NVR (go2rtc)
 
 Lightweight NVR that records without transcoding, detects motion and plays all cameras in sync. Powered by [AlexxIT/go2rtc](https://github.com/AlexxIT/go2rtc).
 

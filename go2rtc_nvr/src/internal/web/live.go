@@ -13,7 +13,10 @@ import (
 	"go2rtc-nvr/internal/fmp4"
 )
 
-const wsWriteTimeout = 5 * time.Second
+const (
+	wsWriteTimeout = 5 * time.Second
+	recheckRights  = 5 * time.Second // of ordinary users while they are connected
+)
 
 var upgrader = websocket.Upgrader{
 	// rejectCrossSite has already checked the origin.
@@ -55,6 +58,26 @@ func (s *Server) cameraLive(w http.ResponseWriter, r *http.Request) {
 	}()
 
 	st := worker.Status()
+	a := from(r)
+	if !a.admin() || a.user.ID != "" {
+		go func() {
+			ticker := time.NewTicker(recheckRights)
+			defer ticker.Stop()
+			for {
+				select {
+				case <-ctx.Done():
+					return
+				case <-ticker.C:
+					if !s.access(r).allows(st.ID, config.LevelLive) {
+						cancel()
+						conn.Close() // also ends a write or a read that is waiting
+						return
+					}
+				}
+			}
+		}()
+	}
+
 	direct := st.Stream
 	if r.URL.Query().Get("quality") == "sd" && st.DetectStream != "" {
 		direct = st.DetectStream
@@ -84,7 +107,7 @@ func (s *Server) cameraLive(w http.ResponseWriter, r *http.Request) {
 		err = s.proxyLive(ctx, conn, srv, direct)
 	}
 	if err != nil && ctx.Err() == nil {
-		sendJSON(conn, "error", err.Error())
+		sendJSON(conn, "error", a.explain(err).Error())
 	}
 }
 

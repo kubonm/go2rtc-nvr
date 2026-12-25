@@ -34,6 +34,9 @@ const haRoot = app?.ownerDocument.documentElement;
 
 export const haLanguage = () => haRoot?.lang || '';
 
+/** The accounts of Home Assistant; it gives them only to administrators. */
+export const haUsers = async () => app.hass.callWS({ type: 'config/auth/list' });
+
 // --- Theme ---
 
 export const themeMode = () => {

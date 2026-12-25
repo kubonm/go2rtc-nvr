@@ -1,13 +1,14 @@
 import { connectPanel, panelPath, setPanelPath, toggleMenu } from './ha.js';
-import { $, attempt, h, hideToast, toast } from './util.js';
+import { $, api, attempt, h, hideToast, icon, toast } from './util.js';
 import { helpHTML, t, translate } from './i18n.js';
 import { openDialog } from './dialogs.js';
 import { openMenu } from './menu.js';
-import { connectEvents, loadCameras, loadHealth, state } from './state.js';
+import { can, connectEvents, loadCameras, loadHealth, loadMe, state } from './state.js';
 import { initLive, liveView } from './live.js';
 import { initPlayback, playbackView } from './playback.js';
 import { eventsView, initEvents } from './events.js';
 import { settingsView } from './settings.js';
+import { openWizard } from './wizard.js';
 
 const views = { live: liveView, playback: playbackView, events: eventsView, settings: settingsView };
 const each = (method, ...args) => Object.values(views).forEach(view => view[method]?.(...args));
@@ -18,7 +19,7 @@ let current = null;
 function route() {
   const decode = part => { try { return decodeURIComponent(part); } catch { return ''; } };
   const [name, ...args] = location.hash.slice(1).split('/').map(decode);
-  const next = name in views ? name : 'live';
+  const next = name in views && !tabs.find(btn => btn.dataset.tab === name).hidden ? name : 'live';
   if (args.length) history.replaceState(null, '', '#' + next);
   if (next === current && !args.length) return;
   if (next !== current) {
@@ -62,6 +63,18 @@ function showLink(up) {
   }
 }
 
+/** Nothing else of the page starts for a user without rights. */
+function noAccess() {
+  const { me } = state;
+  if (me) document.title = $('app-name').textContent = me.server_name;
+  document.querySelector('.tabs').hidden = $('btn-more').hidden = true;
+  const text = !me ? 'offline' : me.old_supervisor ? 'old_supervisor' : 'no_access_hint';
+  document.querySelector('main').replaceChildren(h('div', { class: 'empty' }, icon('lock'), h('h2', {}, t('no_access')), h('p', {}, t(text)),
+    h('div', { class: 'chips' }, h('button', { type: 'button', class: 'btn', onclick: () => location.reload() }, t('try_again')),
+      me?.login && h('button', { type: 'button', class: 'btn tonal', onclick: () => attempt(async () => { await api.post('api/logout'); location.reload(); }) }, t('sign_out')))));
+  return new Promise(() => {});
+}
+
 for (const btn of tabs) btn.onclick = () => { location.hash = btn.dataset.tab; };
 $('btn-menu').onclick = toggleMenu;
 $('btn-more').onclick = () => {
@@ -73,6 +86,7 @@ addEventListener('hashchange', route);
 // The browser cannot point at an invalid field inside a collapsed section.
 document.addEventListener('invalid', e => { const box = e.target.closest('details'); if (box) box.open = true; }, true);
 document.addEventListener('lang', () => { renderActions(); each('relabel'); });
+document.addEventListener('tuned', () => each('tuned'));
 document.addEventListener('cameras', () => each('camerasChanged'));
 document.addEventListener('health', () => { renderHeader(); each('healthChanged'); });
 document.addEventListener('fresh', e => {
@@ -83,11 +97,16 @@ document.addEventListener('fresh', e => {
 
 translate();
 connectPanel(openPanelPath);
+await attempt(loadMe);
+if (!state.me?.sees) await noAccess();
+for (const btn of tabs) btn.hidden = ['playback', 'events'].includes(btn.dataset.tab) && !can('view');
 initLive();
 initPlayback();
 initEvents();
 await attempt(() => Promise.all([loadCameras(), loadHealth()]));
 if (panelPath().length > 1) history.replaceState(null, '', '#' + panelPath().slice(1));
 route();
+// A fresh installation outside of Home Assistant starts with the wizard.
+if (state.me.login && state.me.admin && !state.cameras.some(c => c.enabled)) attempt(openWizard);
 connectEvents({ onRecording: rec => each('recordingSaved', rec), onLink: showLink });
 setInterval(() => { if (!document.hidden) loadHealth().catch(() => {}); }, 30000);

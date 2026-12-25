@@ -1,7 +1,7 @@
 // Recordings view: day navigation, camera choice, synchronized player,
 // timeline and clip list.
 import {
-  $, addDays, api, attempt, bytes, clock, copyText, dayKey, dayName, dayStart, debounce, duration, h, icon,
+  $, addDays, api, attempt, bytes, clock, copyText, dayName, dayStart, debounce, duration, h, icon, iconButton,
   keepAwake, parseDay, pref, pressed, saveBlob, setIcon, stamp, thumbURL, toast, toClip, url, videoURL,
 } from './util.js';
 import { linkTo } from './ha.js';
@@ -9,16 +9,18 @@ import { openMenu } from './menu.js';
 import { openCalendar } from './calendar.js';
 import { t } from './i18n.js';
 import { confirmDialog, openDialog } from './dialogs.js';
-import { state } from './state.js';
-import { ClipIndex } from './clips.js';
+import { can, state } from './state.js';
+import { clips, groupEvents } from './clips.js';
 import { SyncPlayer } from './syncplayer.js';
+import { SeekBar } from './seekbar.js';
 import { Timeline } from './timeline.js';
+import { Stage } from './stage.js';
+import { markFalse } from './tuning.js';
 
 const TRIGGERS = ['motion', 'manual', 'continuous'];
 const SPANS = [['24h', 24 * 3600e3], ['6h', 6 * 3600e3], ['1h', 3600e3], ['10m', 600e3]];
 const RATES = [.5, 1, 2, 4, 8, 16];
 
-export const clips = new ClipIndex();
 const player = new SyncPlayer($('pb-stage'), clips);
 const timeline = new Timeline($('pb-timeline'), clips, {
   seek: ms => goTo(snap(ms), { follow: false }),
@@ -27,20 +29,23 @@ const timeline = new Timeline($('pb-timeline'), clips, {
   range: (edge, ms) => setEdge(edge, ms),
 });
 
+const seekBar = new SeekBar($('pb-seek'), clips, (ms, done) => scrub(ms, done));
+
 let mode = pref.get('pb.mode', 'single');
 let single = pref.get('pb.cam', '');
 let chosen = new Set(pref.get('pb.cams', [])); // empty = all cameras
 let triggers = new Set(pref.get('pb.triggers', TRIGGERS));
 let day = 0;
-let active = false, positioned = false;
+let active = false, positioned = false, resume = false;
 let selecting = false;
+const opened = new Set(); // events shown with all their clips, by the id of the first one
 const selected = new Set();
 
 // Cameras in use, plus disabled and removed ones as long as they have clips.
 const cameras = () => {
   const recorded = new Set(state.recorded.map(c => c.id));
   const known = new Set(state.cameras.map(c => c.id));
-  return [...state.cameras.filter(c => c.enabled || recorded.has(c.id)), ...state.recorded.filter(c => !known.has(c.id)).map(c => ({ ...c, removed: true }))];
+  return [...state.cameras.filter(c => can('view', c.id) && (c.enabled || recorded.has(c.id))), ...state.recorded.filter(c => !known.has(c.id)).map(c => ({ ...c, removed: true }))];
 };
 const current = () => {
   const all = cameras();
@@ -75,14 +80,20 @@ function goTo(ms, { play = player.playing, follow = true } = {}) {
 }
 
 let resumeAfterScrub = false;
-const scrubSeek = (() => { // at most one seek at a time keeps scrubbing fluid
+const scrubSeek = (() => { // one seek at a time, so that every one shows its picture
   let pending = null, busy = false;
   const run = () => {
     if (pending === null) return;
     busy = true;
     player.seek(pending);
     pending = null;
-    setTimeout(() => { busy = false; run(); }, 90);
+    const since = performance.now();
+    const next = () => {
+      if (player.visible.some(x => x.clip && !x.failed && x.video.seeking) && performance.now() - since < 600) return setTimeout(next, 30);
+      busy = false;
+      run();
+    };
+    setTimeout(next, 60);
   };
   return ms => { pending = ms; if (!busy) run(); };
 })();
@@ -103,7 +114,8 @@ async function openDay(ms) {
   timeline.setView(start, 24 * 3600e3);
   const first = clips.range(current().map(c => c.id), start, addDays(start, 1)).filter(matches);
   // A day is usually reviewed from its beginning.
-  goTo(first.length ? first[0].start : start, { play: false });
+  goTo(first.length ? first[0].start : start, { play: first.length > 0 });
+  if (!first.length) player.pause();
 }
 
 async function openLatest() {
@@ -113,12 +125,18 @@ async function openLatest() {
   const start = recordings.length ? Date.parse(recordings[0].start_time) : Date.now();
   await clips.ensure(dayStart(start), start);
   timeline.setView(dayStart(start), 24 * 3600e3);
-  goTo(start, { play: false });
+  goTo(start, { play: recordings.length > 0 });
 }
 
-/** Opens a camera at a given moment; used by the other views. */
-export async function openRecording(cameraId, ms) {
-  if (mode === 'single' || !current().some(c => c.id === cameraId)) { mode = 'single'; single = cameraId; }
+/** Opens one or more cameras at a given moment; used by the other views. */
+export async function openRecording(cameraIds, ms) {
+  const ids = [cameraIds].flat(), shown = ids.every(id => current().some(c => c.id === id));
+  if (ids.length > 1) {
+    if (mode === 'single' || !shown) chosen = new Set(ids);
+    mode = 'together';
+  } else if (mode === 'single' || !shown) {
+    mode = 'single'; single = ids[0];
+  }
   positioned = true;
   location.hash = 'playback';
   await attempt(async () => {
@@ -131,18 +149,21 @@ export async function openRecording(cameraId, ms) {
 
 /** Previous or next clip of the shown cameras. */
 function step(direction) {
-  const ids = player.visible.map(x => x.cam.id);
-  const now = player.cursor;
+  // Going back starts at the beginning of what plays now, not in its middle.
+  const now = direction > 0 ? player.cursor : Math.min(player.cursor, ...player.visible.map(x => x.clip?.start ?? Infinity));
   let target = null;
-  for (const id of ids) {
-    const list = clips.of(id).filter(matches);
-    const hit = direction > 0
-      ? list.find(c => c.start > now + 50)
-      // Like on any player: back goes to the start of the clip first.
-      : list.findLast(c => c.start < now - 2000);
+  for (const { cam } of player.visible) {
+    const list = clips.of(cam.id).filter(matches);
+    const hit = direction > 0 ? list.find(c => c.start > now + 50) : list.findLast(c => c.start < now - 50);
     if (hit && (!target || (hit.start - target.start) * direction < 0)) target = hit;
   }
-  if (target) goTo(target.start);
+  if (target) goTo(target.start, { play: true });
+}
+
+/** Leaves the recordings for the live picture of the same camera. */
+function goLive() {
+  const cams = player.visible.map(x => x.cam).filter(c => c.enabled);
+  if (cams.length) location.hash = 'live/' + (cams.length === 1 ? encodeURIComponent(cams[0].id) : 'all');
 }
 
 // --- Rendering ---
@@ -152,7 +173,9 @@ function applyCameras() {
   player.focus = null;
   player.setCameras(cams);
   timeline.setLanes(cams);
-  $('pb-stage').parentElement.classList.toggle('many', cams.length > 1);
+  $('pb-name').textContent = player.visible.length === 1 ? player.visible[0].cam.name : '';
+  $('pb-live').disabled = !player.visible.some(x => x.cam.enabled);
+  view.fit();
   $('pb-none').hidden = cams.length > 0;
   renderToolbar();
   renderList();
@@ -206,6 +229,7 @@ function renderTime() {
   const ms = player.cursor;
   $('pb-time').textContent = clock(ms);
   timeline.setCursor(ms, player.playing);
+  seekBar.show(player.visible.map(x => x.cam.id), ms);
   if (dayStart(ms) !== day) {
     day = dayStart(ms);
     $('pb-day').lastElementChild.textContent = dayName(ms);
@@ -223,43 +247,62 @@ function renderTime() {
 
 function renderLock() {
   const clip = player.currentClip;
+  $('pb-lock').hidden = !can('control', clip?.camera_id);
   $('pb-lock').disabled = !clip;
   pressed($('pb-lock'), clip?.locked);
   setIcon($('pb-lock'), clip?.locked ? 'lock' : 'lock-open');
   $('pb-lock').title = t(clip?.locked ? 'unlock' : 'lock');
 }
 
-let rows = [], marked = '';
+let rows = [], listed = [], marked = '';
 function renderList() {
   if (!day) return;
   const cams = current();
-  const list = clips.range(cams.map(c => c.id), day, addDays(day, 1)).filter(c => matches(c) && c.start >= day).reverse();
-  for (const id of selected) if (!list.some(c => c.id === id)) selected.delete(id);
+  listed = clips.range(cams.map(c => c.id), day, addDays(day, 1)).filter(c => matches(c) && c.start >= day);
+  for (const id of selected) if (!listed.some(c => c.id === id)) selected.delete(id);
   const names = new Map(cams.map(c => [c.id, c.name]));
   const scroll = $('clips-list').scrollTop;
   rows = [];
   const nodes = [];
   let hour = null;
-  for (const clip of list) {
-    const at = new Date(clip.start).getHours();
+  for (const event of groupEvents(listed)) {
+    const [first] = event, at = new Date(first.start).getHours();
     if (at !== hour) { hour = at; nodes.push(h('div', { class: 'hour' }, `${String(at).padStart(2, '0')}:00`)); }
-    const row = h('button', { type: 'button', class: 'clip', onclick: () => clickClip(clip, row) },
-      selecting && h('input', { type: 'checkbox', tabIndex: -1, checked: selected.has(clip.id) }),
-      h('span', { class: 'shot' }, clip.has_thumb && h('img', { src: thumbURL(clip), loading: 'lazy', alt: '' }), h('span', { class: 'len' }, duration(clip.duration_sec))),
-      h('span', { class: 'clip-info' }, h('strong', {}, clock(clip.start)),
-        cams.length > 1 && h('div', {}, names.get(clip.camera_id)),
-        h('span', { class: `tag t-${clip.trigger}` }, t(clip.trigger)), ' ', bytes(clip.size_bytes)),
-      clip.locked && h('span', { class: 'lock-mark', title: t('locked') }, icon('lock')));
-    rows.push([clip, row]);
-    nodes.push(row);
+    const row = list => clipRow(list, names, cams.length > 1);
+    if (event.length === 1) { nodes.push(row(event)); continue; }
+    const open = opened.has(first.id);
+    const toggle = iconButton(open ? 'up' : 'down', t(open ? 'collapse_event' : 'expand_event'), () => {
+      if (!opened.delete(first.id)) opened.add(first.id);
+      renderList();
+    });
+    toggle.setAttribute('aria-expanded', String(open));
+    nodes.push(h('div', { class: 'clip-event' + (open ? ' open' : '') }, row(event), toggle));
+    if (open) nodes.push(h('div', { class: 'event-clips' }, event.toReversed().map(clip => row([clip]))));
   }
-  if (!list.length) nodes.push(h('div', { class: 'empty' }, t('no_recordings')));
+  if (!listed.length) nodes.push(h('div', { class: 'empty' }, t('no_recordings')));
   $('clips-list').replaceChildren(...nodes);
   $('clips-list').scrollTop = scroll;
-  $('clips-title').textContent = t('clips_n', { n: list.length });
+  $('clips-title').textContent = t('clips_n', { n: listed.length });
   marked = '';
   markCurrent();
   renderSelection();
+}
+
+/** One clip, or an event made of several. */
+function clipRow(list, names, named) {
+  const first = list[0], end = Math.max(...list.map(c => c.end)), many = list.length > 1;
+  const cameras = [...new Set(list.map(c => names.get(c.camera_id)))];
+  const el = h('button', { type: 'button', class: 'clip', onclick: () => clickClip(list, el) },
+    selecting && h('input', { type: 'checkbox', tabIndex: -1 }),
+    h('span', { class: 'shot' + (many ? ' stack' : '') }, first.has_thumb && h('img', { src: thumbURL(first), loading: 'lazy', alt: '' }),
+      h('span', { class: 'len' }, duration((end - first.start) / 1000))),
+    h('span', { class: 'clip-info' }, h('strong', {}, many ? `${clock(first.start)} – ${clock(end)}` : clock(first.start)),
+      named && h('div', { title: cameras.join(', ') }, cameras.join(', ')),
+      h('span', { class: `tag t-${first.trigger}` }, many ? t('clips_n', { n: list.length }) : t(first.trigger)), ' · ', bytes(list.reduce((sum, c) => sum + c.size_bytes, 0))),
+    list.every(c => c.false_alarm) && h('span', { class: 'lock-mark', title: t('false_alarm') }, icon('false-alarm')),
+    list.some(c => c.locked) && h('span', { class: 'lock-mark', title: t('locked') }, icon('lock')));
+  rows.push([list, el]);
+  return el;
 }
 
 function markCurrent() {
@@ -268,31 +311,43 @@ function markCurrent() {
   if (key === marked) return;
   marked = key;
   let first = null;
-  for (const [clip, row] of rows) {
-    const on = playing.has(clip.id);
+  for (const [list, row] of rows) {
+    const on = list.some(clip => playing.has(clip.id));
     row.classList.toggle('now', on);
     if (on) first ??= row;
   }
   if (first && !selecting) { // scroll only the list, never the page
     const box = $('clips-list');
-    const top = first.offsetTop - box.offsetTop;
+    const top = first.getBoundingClientRect().top - box.getBoundingClientRect().top + box.scrollTop;
     if (top < box.scrollTop + 40 || top + first.offsetHeight > box.scrollTop + box.clientHeight) box.scrollTop = top - box.clientHeight / 3;
   }
 }
 
-function clickClip(clip, row) {
-  if (!selecting) return goTo(clip.start, { play: true });
-  if (!selected.delete(clip.id)) selected.add(clip.id);
-  row.querySelector('input').checked = selected.has(clip.id);
+function clickClip(list) {
+  if (!selecting) return goTo(list[0].start, { play: true });
+  const all = list.every(c => selected.has(c.id));
+  for (const clip of list) all ? selected.delete(clip.id) : selected.add(clip.id);
   renderSelection();
 }
 
 function renderSelection() {
   pressed($('clips-select'), selecting);
+  $('clips-select').hidden = !can('control');
+  const chosenClips = listed.filter(c => selected.has(c.id)), allowed = need => chosenClips.every(c => can(need, c.camera_id));
   $('clips-all').hidden = !selecting;
-  $('clips-delete').hidden = !selecting || !selected.size;
+  $('clips-delete').hidden = !selecting || !selected.size || !allowed('delete');
+  $('clips-false').hidden = !selecting || !selected.size || !allowed('control');
   $('clips-delete').textContent = t('delete_n', { n: selected.size });
+  if (!selecting) return;
+  for (const [list, row] of rows) {
+    const n = list.filter(c => selected.has(c.id)).length, box = row.querySelector('input');
+    box.checked = n === list.length;
+    box.indeterminate = n > 0 && n < list.length;
+  }
 }
+
+/** Marks as false alarms; when all of them are marked already, takes it back. */
+const toggleFalse = list => markFalse(list, !list.every(c => c.false_alarm));
 
 /** Protects a clip from deleting or releases it. Returns the new state. */
 export async function toggleLock(clip) {
@@ -416,8 +471,9 @@ function showMenu() {
     document.pictureInPictureEnabled && player.visible.length === 1 && { icon: 'pip', label: t('pip'), disabled: !picture, run: () => player.visible[0].video.requestPictureInPicture().catch(() => toast(t('pip_failed'), true)) },
     '-',
     { icon: 'jump', label: t('skip_gaps'), checked: player.skipGaps, run: () => { player.skipGaps = !player.skipGaps; pref.set('pb.gaps', player.skipGaps); } },
+    clip?.trigger === 'motion' && can('control', clip.camera_id) && { icon: 'false-alarm', label: t('false_alarm') + ' (X)', checked: !!clip.false_alarm, run: () => toggleFalse([clip]) },
     '-',
-    { icon: 'delete', label: t('delete'), danger: true, disabled: !clip || clip.locked, run: () => deleteClips([clip.id]) },
+    can('delete', clip?.camera_id) && { icon: 'delete', label: t('delete'), danger: true, disabled: !clip || clip.locked, run: () => deleteClips([clip.id]) },
   ]);
 }
 
@@ -467,24 +523,30 @@ function updateButtons() {
   setIcon($('pb-mute'), player.muted ? 'volume-off' : 'volume-on');
 }
 
-function toggleFullscreen() {
-  if (document.fullscreenElement) return document.exitFullscreen();
-  const stage = $('pb-stage');
-  if (stage.requestFullscreen) return stage.requestFullscreen().catch(() => {});
-  player.visible[0]?.video.webkitEnterFullscreen?.(); // iPhone
-}
+const view = new Stage($('tab-playback'), {
+  button: $('pb-full'),
+  size: (W, H) => (player.visible.length ? player.arrange(W, H) : null),
+  onScale: k => timeline.setScale(k),
+  running: () => player.playing,
+  busy: () => seekBar.dragging,
+});
+player.controlsHidden = () => view.asleep;
+player.onFullscreen = () => view.toggleFull();
 
 // --- Wiring ---
 
 const KEYS = {
   ' ': () => player.toggle(),
-  j: () => goTo(player.cursor - 10e3), l: () => goTo(player.cursor + 10e3),
+  arrowleft: () => goTo(player.cursor - 10e3), arrowright: () => goTo(player.cursor + 10e3),
+  j: () => KEYS.arrowleft(), l: () => KEYS.arrowright(),
   ',': () => { player.pause(); player.seek(player.cursor - 1000 / 15); },
   '.': () => { player.pause(); player.seek(player.cursor + 1000 / 15); },
-  arrowleft: () => step(-1), arrowright: () => step(1),
+  // The list has the newest clip at the top.
+  arrowup: () => step(1), arrowdown: () => step(-1), n: goLive,
+  x: () => { const clip = player.currentClip; if (clip?.trigger === 'motion' && can('control', clip.camera_id)) toggleFalse([clip]); },
   '+': () => timeline.zoom(.5), '=': () => timeline.zoom(.5), '-': () => timeline.zoom(2),
   i: () => setEdge('from', player.cursor), o: () => setEdge('to', player.cursor),
-  f: toggleFullscreen, m: () => $('pb-mute').click(), s: () => savePicture(),
+  escape: () => view.leaveFull(), f: () => view.toggleFull(), m: () => $('pb-mute').click(), s: () => savePicture(),
 };
 /** Digits choose cameras, 0 all of them. */
 const pickCamera = digit => {
@@ -517,12 +579,12 @@ export function initPlayback() {
   $('pb-play').onclick = () => player.toggle();
   $('pb-back').onclick = KEYS.j;
   $('pb-fwd').onclick = KEYS.l;
-  $('pb-prev').onclick = KEYS.arrowleft;
-  $('pb-next').onclick = KEYS.arrowright;
+  $('pb-prev').onclick = () => step(-1);
+  $('pb-next').onclick = () => step(1);
+  $('pb-live').onclick = goLive;
   $('pb-rate').onclick = showRates;
   $('pb-more').onclick = showMenu;
   $('pb-mute').onclick = () => { player.setMuted(!player.muted); updateButtons(); };
-  $('pb-full').onclick = toggleFullscreen;
   $('pb-zoom-in').onclick = KEYS['+'];
   $('pb-zoom-out').onclick = KEYS['-'];
   $('pb-lock').onclick = () => toggleLock(player.currentClip);
@@ -533,18 +595,20 @@ export function initPlayback() {
   $('range-close').onclick = () => setRange(null);
   $('clips-select').onclick = () => { selecting = !selecting; selected.clear(); renderList(); };
   $('clips-all').onclick = () => {
-    const all = selected.size < rows.length;
+    const all = selected.size < listed.length;
     selected.clear();
-    if (all) rows.forEach(([clip]) => selected.add(clip.id));
-    renderList();
+    if (all) listed.forEach(clip => selected.add(clip.id));
+    renderSelection();
   };
   $('clips-delete').onclick = () => deleteClips([...selected]);
+  $('clips-false').onclick = () => toggleFalse(listed.filter(c => selected.has(c.id) && c.trigger === 'motion'));
 
   document.addEventListener('keydown', e => {
-    if (!active || e.ctrlKey || e.metaKey || e.altKey || document.querySelector('dialog[open]')) return;
-    if (e.target.matches?.('input, select, textarea')) return;
+    if (!active || e.ctrlKey || e.metaKey || e.altKey || document.querySelector('dialog[open], .popover')) return;
+    if (e.target.matches?.('input:not([type=range]), select, textarea')) return;
     const action = /^\d$/.test(e.key) ? () => pickCamera(Number(e.key)) : KEYS[e.key.toLowerCase()];
     if (!action) return;
+    view.wake();
     e.preventDefault(); // also keeps Space from pressing the focused button
     action();
   });
@@ -552,8 +616,9 @@ export function initPlayback() {
   player.skipGaps = pref.get('pb.gaps', true);
   player.addEventListener('time', renderTime);
   player.addEventListener('state', updateButtons);
-  player.addEventListener('focus', () => { timeline.setLanes(player.visible.map(x => x.cam)); renderTime(); });
+  player.addEventListener('focus', () => { timeline.setLanes(player.visible.map(x => x.cam)); $('pb-name').textContent = player.visible.length === 1 ? player.visible[0].cam.name : ''; view.fit(); renderTime(); });
   clips.addEventListener('change', () => { if (active) { player.refresh(false); renderList(); } });
+  player.addEventListener('state', () => view.wake());
   timeline.setFilter(matches);
   timeline.setLive(id => {
     const cam = state.cameras.find(c => c.id === id);
@@ -571,7 +636,10 @@ async function openLink(cam, time) {
   if (Number.isNaN(ms)) return openLatest();
   await clips.ensure(ms, ms);
   timeline.setView(ms - 3 * 3600e3, 6 * 3600e3);
-  goTo(ms, { play: false });
+  // A message about motion comes before its clip is finished.
+  const live = state.cameras.find(c => c.id === cam);
+  if (live?.recording && !clips.at(cam, ms)) location.hash = 'live/' + encodeURIComponent(cam);
+  else goTo(ms, { play: true });
 }
 
 export const playbackView = {
@@ -579,11 +647,17 @@ export const playbackView = {
     active = true;
     if (cam) { positioned = true; return attempt(() => openLink(cam, time)); }
     applyCameras();
-    if (positioned) return attempt(() => clips.ensure(timeline.start, timeline.end)).then(() => player.refresh());
+    if (positioned) return attempt(() => clips.ensure(timeline.start, timeline.end)).then(() => { player.refresh(); if (resume && active) player.play(); });
     positioned = true;
     return attempt(openLatest);
   },
-  hide() { active = false; player.destroyMedia(); keepAwake(false); },
+  hide() {
+    active = false;
+    resume = player.playing; // coming back continues
+    player.destroyMedia();
+    keepAwake(false);
+    view.leaveFull();
+  },
   relabel() { if (day) $('pb-day').lastElementChild.textContent = dayName(day); if (active) applyCameras(); },
   camerasChanged() {
     const ids = current().map(c => c.id + c.name).join();

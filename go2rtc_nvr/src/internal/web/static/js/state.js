@@ -1,12 +1,26 @@
 // Data shared between the views, kept current by server-sent events.
 import { api } from './util.js';
 
+export const LEVELS = ['none', 'live', 'view', 'control', 'delete']; // each includes the ones before
+
 export const state = {
+  me: null, // rights of the user, see can()
   cameras: [],
   servers: [],
   recorded: [], // {id, name} of cameras that have recordings
   health: null,
 };
+
+/** Whether the user has this level for a camera, or without one for any camera. */
+export function can(need, cameraId) {
+  const { me } = state;
+  if (me.admin) return true;
+  const enough = level => LEVELS.indexOf(level) >= LEVELS.indexOf(need);
+  if (cameraId !== undefined) return enough(me.cameras?.[cameraId] ?? me.level);
+  return enough(me.level) || Object.values(me.cameras || {}).some(enough);
+}
+
+export async function loadMe() { state.me = await api.get('api/me'); }
 
 const changed = name => document.dispatchEvent(new CustomEvent(name));
 
@@ -37,9 +51,9 @@ export function updateCamera(status) {
 
 /** Connects to the event stream and keeps reconnecting. */
 export function connectEvents({ onRecording, onLink }) {
-  let lost = false;
+  let lost = false, source;
   const connect = () => {
-    const source = new EventSource(new URL('api/events', document.baseURI));
+    source = new EventSource(new URL('api/events', document.baseURI));
     source.onopen = () => {
       onLink(true);
       if (!lost) return;
@@ -53,6 +67,7 @@ export function connectEvents({ onRecording, onLink }) {
       if (msg.type === 'camera_status') updateCamera(msg.camera);
       else if (msg.type === 'recording_saved') onRecording(msg.recording || null);
       else if (msg.type === 'retention_ran') onRecording(null);
+      else if (msg.type === 'access_changed') location.reload();
     };
     source.onerror = () => {
       lost = true;
@@ -62,4 +77,8 @@ export function connectEvents({ onRecording, onLink }) {
     };
   };
   connect();
+  // A browser opens only six connections to a server. A page that it keeps for
+  // the back button must not hold one of them.
+  addEventListener('pagehide', () => source.close());
+  addEventListener('pageshow', e => { if (e.persisted) { lost = true; connect(); } });
 }

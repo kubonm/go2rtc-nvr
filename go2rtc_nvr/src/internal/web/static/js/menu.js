@@ -46,7 +46,9 @@ export function openPopover(anchor, node) {
  */
 export function openMenu(anchor, items) {
   let close = () => {};
-  const menu = h('div', { class: 'menu', role: 'menu' }, items.filter(Boolean).map(item => {
+  // Left out items must not leave dividers without anything between them.
+  items = items.filter(Boolean).filter((item, i, all) => item !== '-' || (i > 0 && all[i - 1] !== '-' && i < all.length - 1));
+  const menu = h('div', { class: 'menu', role: 'menu' }, items.map(item => {
     if (item === '-') return h('hr');
     const props = {
       class: 'menu-item' + (item.danger ? ' danger' : ''),

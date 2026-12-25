@@ -2,11 +2,20 @@ package web
 
 import (
 	"net/http"
+	"slices"
 
 	"go2rtc-nvr/internal/config"
+	"go2rtc-nvr/internal/nvr"
 )
 
 func (s *Server) listCameras(w http.ResponseWriter, r *http.Request) error {
+	if a := from(r); !a.admin() {
+		return ok(w, map[string]any{
+			"cameras":  a.statuses(s.mgr.Statuses()),
+			"servers":  []serverDTO{},
+			"recorded": slices.DeleteFunc(s.store.Cameras(), func(c nvr.CameraRef) bool { return !a.allows(c.ID, config.LevelView) }),
+		})
+	}
 	return ok(w, map[string]any{
 		"cameras":  s.mgr.Statuses(),
 		"servers":  serverList(s.cfg.Snapshot()),
@@ -26,6 +35,7 @@ func (s *Server) createCamera(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
+	s.did(r, "camera_new", cam.Name)
 	s.mgr.SyncCameras()
 	return writeJSON(w, http.StatusCreated, cam)
 }
@@ -65,7 +75,9 @@ func (s *Server) enableCamera(w http.ResponseWriter, r *http.Request) error {
 
 func (s *Server) patchCamera(w http.ResponseWriter, r *http.Request, patch config.CameraPatch) error {
 	id := r.PathValue("id")
-	if err := s.cfg.UpdateCamera(id, patch.Apply); err != nil {
+	var before config.Camera
+	err := s.cfg.UpdateCamera(id, func(c *config.Camera) { before = *c; patch.Apply(c) })
+	if err != nil {
 		return err
 	}
 	s.mgr.SyncCameras()
@@ -73,15 +85,35 @@ func (s *Server) patchCamera(w http.ResponseWriter, r *http.Request, patch confi
 	if err != nil {
 		return err
 	}
-	return ok(w, worker.Status())
+	st := worker.Status()
+	what := "camera"
+	if patch.Enabled != nil && *patch.Enabled != before.Enabled {
+		what = "camera_off"
+		if *patch.Enabled {
+			what = "camera_on"
+		}
+	}
+	s.did(r, what, st.Name)
+	return ok(w, st)
 }
 
 func (s *Server) deleteCamera(w http.ResponseWriter, r *http.Request) error {
+	name := s.cameraName(r.PathValue("id"))
 	if err := s.cfg.Update(func(d *config.Data) error { return d.RemoveCamera(r.PathValue("id")) }); err != nil {
 		return err
 	}
+	s.did(r, "camera_gone", name)
 	s.mgr.SyncCameras()
 	return ok(w, map[string]bool{"deleted": true})
+}
+
+func (s *Server) cameraName(id string) string {
+	for _, c := range s.cfg.Snapshot().Cameras {
+		if c.ID == id {
+			return c.Name
+		}
+	}
+	return id
 }
 
 func (s *Server) recordCamera(w http.ResponseWriter, r *http.Request) error {
@@ -98,7 +130,7 @@ func (s *Server) recordCamera(w http.ResponseWriter, r *http.Request) error {
 	if err := worker.SetManualRecording(in.Recording); err != nil {
 		return statusError{http.StatusConflict, err}
 	}
-	return ok(w, worker.Status())
+	return ok(w, from(r).status(worker.Status()))
 }
 
 func (s *Server) cameraSnapshot(w http.ResponseWriter, r *http.Request) error {
@@ -117,10 +149,19 @@ func (s *Server) cameraSnapshot(w http.ResponseWriter, r *http.Request) error {
 	}
 	jpeg, err := s.client.Snapshot(r.Context(), srv, stream)
 	if err != nil {
-		return badGateway(err)
+		return badGateway(from(r).explain(err))
 	}
 	w.Header().Set("Content-Type", "image/jpeg")
 	w.Header().Set("Cache-Control", "no-store")
 	_, _ = w.Write(jpeg)
 	return nil
+}
+
+// cameraTuning suggests settings from the clips marked as false alarms.
+func (s *Server) cameraTuning(w http.ResponseWriter, r *http.Request) error {
+	tuning, err := s.mgr.Tuning(r.PathValue("id"))
+	if err != nil {
+		return err
+	}
+	return ok(w, tuning)
 }

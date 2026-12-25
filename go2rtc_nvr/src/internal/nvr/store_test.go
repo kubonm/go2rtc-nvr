@@ -190,7 +190,7 @@ func TestLockedClipsStay(t *testing.T) {
 	old := addClip(t, s, "a", now.AddDate(0, 0, -9), mb)
 	addClip(t, s, "a", now.AddDate(0, 0, -8), mb)
 	recent := addClip(t, s, "a", now.Add(-time.Hour), mb)
-	if _, err := s.SetLocked(old.ID, true); err != nil {
+	if _, err := s.SetMarks(old.ID, Marks{Locked: ptr(true)}); err != nil {
 		t.Fatal(err)
 	}
 	// A locked clip neither gets deleted nor pushes out the others.
@@ -211,7 +211,7 @@ func TestLockedClipsStay(t *testing.T) {
 	if st := again.Stats(); st.LockedBytes != mb {
 		t.Errorf("stats = %+v", st)
 	}
-	if _, err := again.SetLocked(old.ID, false); err != nil {
+	if _, err := again.SetMarks(old.ID, Marks{Locked: ptr(false)}); err != nil {
 		t.Fatal(err)
 	}
 	if n, err := again.Delete(old.ID); n != 1 || err != nil {
@@ -265,5 +265,52 @@ func TestNoNewClipOnFullDisk(t *testing.T) {
 	s.full.Store(true)
 	if _, err := startClip(s, nil, clipParams{}, nil, nil); !errors.Is(err, ErrDiskFull) {
 		t.Errorf("err = %v", err)
+	}
+}
+
+func TestClearKeepsLocked(t *testing.T) {
+	s, err := NewStore(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now()
+	for i, cam := range []string{"a", "a", "b", "b"} {
+		stem := cam + "/2026-01-01/clip" + string(rune('0'+i))
+		if err := os.MkdirAll(filepath.Dir(stemPath(s.BaseDir(), stem, extVideo)), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		rec := Recording{CameraID: cam, StartTime: now.Add(time.Duration(i) * time.Minute), SizeBytes: 10, Stem: stem}
+		if err := os.WriteFile(stemPath(s.BaseDir(), stem, extVideo), make([]byte, 10), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if err := writeMeta(s.BaseDir(), &rec); err != nil {
+			t.Fatal(err)
+		}
+		s.Add(rec)
+	}
+	foreign := filepath.Join(s.BaseDir(), "a", "2026-01-01", "notes.txt")
+	if err := os.WriteFile(foreign, []byte("mine"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	locked := s.List(RecordingFilter{CameraIDs: []string{"b"}})[0].ID
+	if _, err := s.SetMarks(locked, Marks{Locked: ptr(true), FalseAlarm: ptr(true)}); err != nil {
+		t.Fatal(err)
+	}
+
+	if n, err := s.Clear("a"); n != 2 || err != nil {
+		t.Errorf("Clear(a) = %d, %v", n, err)
+	}
+	if refs := s.Cameras(); len(refs) != 1 || refs[0].Clips != 1 || refs[0].Bytes != 10 || refs[0].Locked != 1 {
+		t.Errorf("cameras = %+v", refs)
+	}
+	if n, err := s.Clear(""); n != 1 || err != nil {
+		t.Errorf("Clear() = %d, %v", n, err)
+	}
+	left := s.List(RecordingFilter{False: true})
+	if len(left) != 1 || left[0].ID != locked || !left[0].Locked {
+		t.Errorf("left = %+v", left)
+	}
+	if _, err := os.Stat(foreign); err != nil {
+		t.Errorf("a file that is not a recording was deleted: %v", err)
 	}
 }

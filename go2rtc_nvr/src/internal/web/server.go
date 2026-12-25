@@ -22,56 +22,98 @@ type Server struct {
 	mgr     *nvr.Manager
 	client  *go2rtc.Client
 	version string
+	login   *login // nil without a login
+
+	homeAssistant bool // ingress tells who the user is
+	direct        bool // the port is open also without ingress
 }
 
 func NewServer(cfg *config.Config, store *nvr.Store, mgr *nvr.Manager, client *go2rtc.Client, version string) *Server {
 	return &Server{cfg: cfg, store: store, mgr: mgr, client: client, version: version}
 }
 
+// WithLogin asks visitors for a password. Inside Home Assistant this is not
+// needed, because its ingress lets in only its own users.
+func (s *Server) WithLogin() *Server {
+	s.login = &login{cfg: s.cfg}
+	return s
+}
+
+// WithHomeAssistant applies the rights of the Home Assistant users. With direct
+// the port can be opened past Home Assistant, where these rights do not apply.
+func (s *Server) WithHomeAssistant(direct bool) *Server {
+	s.homeAssistant, s.direct = true, direct
+	return s
+}
+
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
-	api := func(pattern string, fn apiFunc) { mux.Handle(pattern, fn) }
+	// Every route says who may use it.
+	admin := func(pattern string, fn apiFunc) { mux.Handle(pattern, s.adminOnly(fn)) }
+	user := func(pattern string, fn apiFunc) { mux.Handle(pattern, s.anyCamera(fn)) }
+	camera := func(need config.Level, pattern string, fn apiFunc) { mux.Handle(pattern, s.camera(need, fn)) }
+	clip := func(need config.Level, pattern string, fn apiFunc) { mux.Handle(pattern, s.clip(need, fn)) }
 
-	api("GET /api/health", s.health)
-	mux.HandleFunc("GET /api/events", s.events)
+	mux.HandleFunc("GET /api/ping", func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("ok")) })
+	mux.Handle("GET /api/me", s.check(apiFunc(s.me), func(access, *http.Request) error { return nil }))
+	user("GET /api/health", s.health)
+	mux.Handle("GET /api/events", s.anyCamera(http.HandlerFunc(s.events)))
+	admin("GET /api/users", s.listUsers)
+	admin("PUT /api/users/{id}", s.updateUser)
+	admin("DELETE /api/users/{id}", s.deleteUser)
 
-	api("GET /api/servers", s.listServers)
-	api("POST /api/servers", s.createServer)
-	api("PUT /api/servers/{id}", s.updateServer)
-	api("DELETE /api/servers/{id}", s.deleteServer)
-	api("POST /api/servers/{id}/test", s.testServer)
-	api("POST /api/servers/{id}/discover", s.discoverServer)
-	api("GET /api/servers/{id}/streams", s.serverStreams)
-	api("POST /api/go2rtc/discover", s.discoverAll)
+	admin("GET /api/notify", s.getNotify)
+	admin("PUT /api/notify", s.updateNotify)
+	admin("POST /api/notify/test", s.testNotify)
 
-	api("GET /api/cameras", s.listCameras)
-	api("POST /api/cameras", s.createCamera)
-	api("POST /api/cameras/order", s.orderCameras)
-	api("PUT /api/cameras/{id}", s.updateCamera)
-	api("DELETE /api/cameras/{id}", s.deleteCamera)
-	api("POST /api/cameras/{id}/enable", s.enableCamera)
-	api("POST /api/cameras/{id}/record", s.recordCamera)
-	api("GET /api/cameras/{id}/snapshot.jpg", s.cameraSnapshot)
-	mux.HandleFunc("GET /api/cameras/{id}/ws", s.cameraLive)
+	admin("GET /api/servers", s.listServers)
+	admin("POST /api/servers", s.createServer)
+	admin("PUT /api/servers/{id}", s.updateServer)
+	admin("DELETE /api/servers/{id}", s.deleteServer)
+	admin("POST /api/servers/{id}/test", s.testServer)
+	admin("POST /api/servers/{id}/discover", s.discoverServer)
+	admin("GET /api/servers/{id}/streams", s.serverStreams)
+	admin("POST /api/go2rtc/discover", s.discoverAll)
 
-	api("GET /api/recordings", s.listRecordings)
-	api("POST /api/recordings/bulk-delete", s.bulkDelete)
-	api("PUT /api/recordings/{id}", s.updateRecording)
-	api("DELETE /api/recordings/{id}", s.deleteRecording)
-	mux.HandleFunc("GET /api/recordings/{id}/video.mp4", s.recordingVideo)
-	mux.HandleFunc("GET /api/recordings/{id}/thumb.jpg", s.recordingThumb)
+	user("GET /api/cameras", s.listCameras)
+	admin("POST /api/cameras", s.createCamera)
+	admin("POST /api/cameras/order", s.orderCameras)
+	admin("PUT /api/cameras/{id}", s.updateCamera)
+	admin("DELETE /api/cameras/{id}", s.deleteCamera)
+	admin("POST /api/cameras/{id}/enable", s.enableCamera)
+	admin("GET /api/cameras/{id}/tuning", s.cameraTuning)
+	camera(config.LevelControl, "POST /api/cameras/{id}/record", s.recordCamera)
+	camera(config.LevelLive, "GET /api/cameras/{id}/snapshot.jpg", s.cameraSnapshot)
+	mux.Handle("GET /api/cameras/{id}/ws", s.camera(config.LevelLive, http.HandlerFunc(s.cameraLive)))
 
-	api("GET /api/export", s.exportInfo)
-	api("GET /api/export/video.mp4", s.exportVideo)
+	user("GET /api/recordings", s.listRecordings)
+	user("POST /api/recordings/bulk-delete", s.bulkDelete)
+	clip(config.LevelControl, "PUT /api/recordings/{id}", s.updateRecording)
+	clip(config.LevelDelete, "DELETE /api/recordings/{id}", s.deleteRecording)
+	mux.Handle("GET /api/recordings/{id}/video.mp4", s.clip(config.LevelView, http.HandlerFunc(s.recordingVideo)))
+	mux.Handle("GET /api/recordings/{id}/thumb.jpg", s.clip(config.LevelView, http.HandlerFunc(s.recordingThumb)))
 
-	api("GET /api/config", s.getConfig)
-	api("PUT /api/config", s.updateConfig)
-	api("GET /api/storage/locations", s.storageLocations)
-	api("POST /api/storage/test", s.testStorage)
-	api("POST /api/storage/rotate", s.rotateStorage)
+	user("GET /api/export", s.exportInfo)
+	user("GET /api/export/video.mp4", s.exportVideo)
+
+	admin("GET /api/config", s.getConfig)
+	admin("PUT /api/config", s.updateConfig)
+	admin("GET /api/storage/locations", s.storageLocations)
+	admin("POST /api/storage/test", s.testStorage)
+	admin("POST /api/storage/rotate", s.rotateStorage)
+	admin("POST /api/storage/clear", s.clearStorage)
+	admin("GET /api/history", s.history)
 
 	mux.Handle("GET /", staticHandler())
+	if s.login != nil {
+		return rejectCrossSite(s.login.protect(mux))
+	}
 	return rejectCrossSite(mux)
+}
+
+// did remembers in the history what the sender of the request changed.
+func (s *Server) did(r *http.Request, what, name string) {
+	s.mgr.Changed(from(r).user.Name, what, name)
 }
 
 // apiFunc is a handler that reports failures as a JSON error.
@@ -130,7 +172,7 @@ func readJSON(r *http.Request, v any) error {
 }
 
 // rejectCrossSite stops other web pages from controlling the NVR through a
-// visitor's browser, as the API itself has no login.
+// visitor's browser.
 func rejectCrossSite(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		safe := (r.Method == http.MethodGet || r.Method == http.MethodHead) && r.Header.Get("Upgrade") == ""

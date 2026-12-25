@@ -13,46 +13,77 @@ import (
 const (
 	gridW = 64
 	gridH = 36
+
+	// Where something moved is kept on a coarser 16x9 grid.
+	mapCell = 4
+	mapW    = gridW / mapCell
+	mapH    = gridH / mapCell
 )
+
+// Map marks the parts of the picture in which something moved: one number per
+// row from the top, its lowest bit is the leftmost of 16 columns.
+type Map []uint16
+
+// Add merges another map into this one.
+func (m *Map) Add(other Map) {
+	if len(other) != mapH {
+		return
+	}
+	if len(*m) != mapH {
+		*m = make(Map, mapH)
+	}
+	for y, row := range other {
+		(*m)[y] |= row
+	}
+}
+
+// Change describes the difference between two snapshots.
+type Change struct {
+	Moved bool
+	Area  float64 // changed part of the watched area in percent
+	Size  float64 // largest connected change in percent of the whole picture
+	Where Map
+}
 
 // JPEGDetector compares the brightness of consecutive snapshots on a 64x36 grid.
 type JPEGDetector struct {
 	threshold   int
 	areaPercent float64
+	minSize     float64 // smaller things are ignored, in percent of the picture
 	zones       []config.Zone
 
 	prev []uint8
 }
 
-func NewJPEGDetector(threshold int, areaPercent float64, zones []config.Zone) *JPEGDetector {
+func NewJPEGDetector(threshold int, areaPercent, minSize float64, zones []config.Zone) *JPEGDetector {
 	d := &JPEGDetector{threshold: 20, areaPercent: 1}
-	d.UpdateParams(threshold, areaPercent, zones)
+	d.UpdateParams(threshold, areaPercent, minSize, zones)
 	return d
 }
 
-func (d *JPEGDetector) UpdateParams(threshold int, areaPercent float64, zones []config.Zone) {
+func (d *JPEGDetector) UpdateParams(threshold int, areaPercent, minSize float64, zones []config.Zone) {
 	if threshold > 0 {
 		d.threshold = threshold
 	}
 	if areaPercent > 0 {
 		d.areaPercent = areaPercent
 	}
+	d.minSize = max(minSize, 0)
 	d.zones = zones
 }
 
 func (d *JPEGDetector) Reset() { d.prev = nil }
 
-// Observe returns whether the snapshot differs from the previous one and the
-// changed part of the watched area in percent.
-func (d *JPEGDetector) Observe(jpegData []byte) (moved bool, percent float64, err error) {
+// Observe compares the snapshot with the previous one.
+func (d *JPEGDetector) Observe(jpegData []byte) (Change, error) {
 	img, err := jpeg.Decode(bytes.NewReader(jpegData))
 	if err != nil {
-		return false, 0, err
+		return Change{}, err
 	}
 	grid, prev := lumaGrid(img), d.prev
 	d.prev = grid
 	if prev == nil {
-		return false, 0, nil
+		return Change{}, nil
 	}
 
 	// Clouds and automatic exposure change the brightness of the whole picture.
@@ -63,7 +94,8 @@ func (d *JPEGDetector) Observe(jpegData []byte) (moved bool, percent float64, er
 		changed[i] = max(diff, -diff) >= d.threshold
 	}
 
-	watched, moving := 0, 0
+	var moving [gridW * gridH]bool
+	watched, count := 0, 0
 	for y := range gridH {
 		for x := range gridW {
 			if !inZones((float64(x)+0.5)/gridW, (float64(y)+0.5)/gridH, d.zones) {
@@ -72,15 +104,57 @@ func (d *JPEGDetector) Observe(jpegData []byte) (moved bool, percent float64, er
 			watched++
 			// Raindrops, insects and noise change single cells, objects several.
 			if changed[y*gridW+x] && hasNeighbour(&changed, x, y) {
-				moving++
+				moving[y*gridW+x] = true
+				count++
 			}
 		}
 	}
 	if watched == 0 {
-		return false, 0, nil
+		return Change{}, nil
 	}
-	percent = math.Round(float64(moving)/float64(watched)*1e4) / 100
-	return percent >= d.areaPercent, percent, nil
+	c := Change{Area: percent(count, watched)}
+	if count > 0 {
+		largest, where := measure(&moving)
+		c.Size, c.Where = percent(largest, len(moving)), where
+	}
+	c.Moved = c.Area >= d.areaPercent && c.Size >= d.minSize
+	return c, nil
+}
+
+func percent(part, whole int) float64 {
+	return math.Round(float64(part)/float64(whole)*1e4) / 100
+}
+
+// measure returns the number of cells of the largest connected change and the
+// map of all of them. It clears the given grid.
+func measure(moving *[gridW * gridH]bool) (largest int, where Map) {
+	where = make(Map, mapH)
+	var stack []int
+	for start := range moving {
+		if !moving[start] {
+			continue
+		}
+		size := 0
+		moving[start] = false
+		stack = append(stack[:0], start)
+		for len(stack) > 0 {
+			cell := stack[len(stack)-1]
+			stack = stack[:len(stack)-1]
+			size++
+			x, y := cell%gridW, cell/gridW
+			where[y/mapCell] |= 1 << (x / mapCell)
+			for ny := max(y-1, 0); ny <= min(y+1, gridH-1); ny++ {
+				for nx := max(x-1, 0); nx <= min(x+1, gridW-1); nx++ {
+					if next := ny*gridW + nx; moving[next] {
+						moving[next] = false
+						stack = append(stack, next)
+					}
+				}
+			}
+		}
+		largest = max(largest, size)
+	}
+	return largest, where
 }
 
 func medianShift(a, b []uint8) int {

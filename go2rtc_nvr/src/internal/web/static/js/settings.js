@@ -1,11 +1,14 @@
 // Settings: general, storage, recording defaults, go2rtc servers and cameras.
-import { $, api, attempt, bytes, h, icon, iconButton, toast } from './util.js';
+import { $, api, attempt, bytes, clockShort, dateShort, duration, h, icon, iconButton, saverMode, setSaver, toast } from './util.js';
 import { langMode, setLang, t } from './i18n.js';
-import { applyTheme, themeMode } from './ha.js';
+import { applyTheme, embedded, themeMode } from './ha.js';
 import { openMenu } from './menu.js';
 import { state, loadCameras, loadHealth } from './state.js';
 import { confirmDialog, field, openDialog, select, toggle } from './dialogs.js';
 import { zoneEditor } from './zones.js';
+import { openTuning } from './tuning.js';
+import { usersCard } from './users.js';
+import { notifyCard } from './notify.js';
 
 let active = false;
 let config = null;
@@ -24,6 +27,7 @@ const values = inputs => Object.fromEntries(Object.entries(inputs).map(([k, el])
   [k, el.type === 'number' ? Number(el.value) : el.type === 'checkbox' ? el.checked : el.value.trim()]));
 
 async function reload() {
+  if (!state.me.admin) return render();
   config = await api.get('api/config');
   await Promise.all([loadCameras(), loadHealth()]);
   await render();
@@ -41,13 +45,15 @@ const form = (body, save, ...actions) => h('form', {
 
 function appearanceCard() {
   const box = (options, value, onchange) => select(options, value, { class: 'field-box', onchange: e => onchange(e.target.value) });
-  const name = text(config.server_name, { required: true });
-  return card(t('appearance'), form([
-    row(t('theme'), box([['auto', t('theme_auto')], ['light', t('theme_light')], ['dark', t('theme_dark')]], themeMode(), applyTheme)),
-    row(t('language'), box([['auto', t('lang_auto')], ['en', 'English'], ['sk', 'Slovenčina']], langMode(), setLang)),
+  const own = [
+    row(t('theme'), box([['auto', t(embedded ? 'theme_auto' : 'theme_system')], ['light', t('theme_light')], ['dark', t('theme_dark')]], themeMode(), applyTheme)),
+    row(t('language'), box([['auto', t(embedded ? 'lang_auto' : 'lang_system')], ['en', 'English'], ['sk', 'Slovenčina']], langMode(), setLang)),
+    row(t('saver'), box([['auto', t('saver_auto')], ['on', t('saver_on')], ['off', t('saver_off')]], saverMode(), setSaver), t('saver_hint')),
     h('p', { class: 'hint', style: 'padding:0 0 16px' }, t('device_hint')),
-    field(t('nvr_name'), name),
-  ], () => api.put('api/config', { server_name: name.value })));
+  ];
+  if (!state.me.admin) return card(t('appearance'), h('div', { class: 'card-content' }, own));
+  const name = text(config.server_name, { required: true });
+  return card(t('appearance'), form([...own, field(t('nvr_name'), name)], () => api.put('api/config', { server_name: name.value })));
 }
 
 /** What fills the disk, like in the storage settings of Home Assistant. */
@@ -82,18 +88,101 @@ async function storageCard() {
     diskUsage(health),
     h('div', { class: 'form' },
       field(t('quota'), quota, max > 0 && t('quota_line', { used: bytes(health.stats.total_bytes - health.stats.locked_bytes), max: bytes(max) })), field(t('retention'), days),
-      h('div', { class: 'full' }, field(t('storage_path'), dir, t('storage_hint'))),
+      h('div', { class: 'full' }, field(t('storage_path'), dir, t(embedded ? 'storage_hint' : 'storage_hint_docker'))),
       h('div', { class: 'chips full' }, chips)),
   ], () => api.put('api/config', { data_dir: dir.value, defaults: { max_storage_gb: Number(quota.value), retention_days: Number(days.value) } }),
   button(t('test_write'), () => attempt(async () => {
     const res = await api.post('api/storage/test', { data_dir: dir.value });
     toast(t('write_ok', { free: bytes(res.free_bytes) }));
   }), 'plain'),
-  button(t('clean_now'), () => attempt(async () => {
+  button(t('apply_limits'), () => attempt(async () => {
     const res = await api.post('api/storage/rotate');
     toast(t('deleted_n', { n: res.deleted }));
     await reload();
-  }), 'plain')));
+  }), 'plain'),
+  button(t('clear_disk') + '…', clearDisk, 'plain danger-text')));
+}
+
+/** Deletes everything that is not locked, after showing how much that is. */
+function clearDisk() {
+  const total = { id: '', name: t('all_cameras'), clips: 0, bytes: 0, locked: 0 };
+  for (const cam of state.recorded) for (const key of ['clips', 'bytes', 'locked']) total[key] += cam[key];
+  const names = new Map(state.cameras.map(c => [c.id, c.name]));
+  const all = [total, ...state.recorded];
+  if (!total.clips) return toast(t(total.locked ? 'only_locked' : 'no_recordings'));
+  const which = select(all.map(c => [c.id, `${names.get(c.id) || c.name} (${bytes(c.bytes)})`]), '');
+  const info = h('p');
+  const describe = () => {
+    const cam = all.find(c => c.id === which.value);
+    info.replaceChildren(t('clear_n', { n: cam.clips, size: bytes(cam.bytes) }), cam.locked ? ' ' + t('clear_locked', { n: cam.locked }) : '');
+  };
+  which.onchange = describe;
+  describe();
+  openDialog({
+    title: t('clear_disk'), submit: t('delete'), danger: true, cls: 'confirm',
+    body: [field(t('camera'), which), h('div', { class: 'alert', style: 'margin:16px 0 0' }, icon('alert'), h('div', {}, info, h('p', {}, t('clear_final'))))],
+    onSubmit: () => attempt(async () => {
+      const res = await api.post('api/storage/clear', { camera: which.value, confirm: true });
+      if (res.error) toast(res.error, true);
+      else toast(t('cleared', { n: res.deleted, size: bytes(res.freed_bytes) }));
+      await reload();
+      return true;
+    }).then(done => done === true),
+  });
+}
+
+// --- History ---
+
+const HISTORY_ICONS = { started: 'play', offline: 'video-off', snapshot: 'image', record: 'alert', disk_full: 'harddisk', deleted: 'delete', notify: 'alert', changed: 'pencil' };
+const HISTORY_SHOWN = 6;
+let allHistory = false;
+
+function historyRow(e) {
+  const start = Date.parse(e.start), end = e.end ? Date.parse(e.end) : null;
+  const lasting = ['offline', 'snapshot', 'disk_full'].includes(e.kind);
+  const title = e.kind === 'changed' ? t('did_' + e.what, { name: e.text || '' }) : e.kind === 'deleted' ? t('hist_deleted', { n: e.count, size: bytes(e.bytes || 0) }) : t('hist_' + e.kind);
+  const span = lasting && (e.open ? t('hist_still') : end ? t('hist_for', { time: duration((end - start) / 1000) }) : '');
+  const details = [
+    span, e.count > 1 && e.kind !== 'deleted' && `${e.count}×`, e.kind === 'deleted' && !e.user && t('hist_by_' + e.reason), e.user, e.kind !== 'changed' && e.text,
+  ].filter(Boolean).join(' · ');
+  return h('div', { class: 'list-row' + (e.open ? ' problem' : '') }, icon(HISTORY_ICONS[e.kind] || 'info'),
+    h('div', { class: 'list-main' }, h('strong', {}, e.camera_name ? `${e.camera_name}: ${title}` : title), details && h('small', {}, details)),
+    h('time', {}, `${dateShort(start)} ${clockShort(start)}`));
+}
+
+async function historyCard() {
+  const { entries } = await api.get('api/history').catch(() => ({ entries: [] }));
+  const shown = allHistory ? entries : entries.slice(0, HISTORY_SHOWN);
+  return card(t('history'),
+    h('div', { class: 'list history' }, shown.length ? shown.map(historyRow) : h('p', { class: 'card-content muted' }, t('hist_none'))),
+    entries.length > HISTORY_SHOWN && h('div', { class: 'card-actions' },
+      button(t(allHistory ? 'show_less' : 'show_all'), () => { allHistory = !allHistory; attempt(render); }, 'plain')));
+}
+
+// --- Access, only outside of Home Assistant ---
+
+function accessCard() {
+  return card(t('access'), h('p', { class: 'card-content muted' }, t('access_hint', { name: state.me.name })),
+    h('div', { class: 'card-actions' },
+      button(t('sign_out'), () => attempt(async () => { await api.post('api/logout'); location.reload(); }), 'plain'),
+      button(t('change_password'), passwordDialog, 'plain')));
+}
+
+function passwordDialog() {
+  const input = autocomplete => h('input', { type: 'password', autocomplete, required: true, maxLength: 200 });
+  const old = input('current-password'), next = input('new-password'), again = input('new-password');
+  next.minLength = 8;
+  openDialog({
+    title: t('change_password'), submit: t('save'),
+    body: h('div', { class: 'form' }, h('div', { class: 'full' }, field(t('current_password'), old)), field(t('new_password'), next, t('password_rule')), field(t('repeat_password'), again)),
+    onSubmit: () => attempt(async () => {
+      if (next.value !== again.value) throw new Error(t('passwords_differ'));
+      await api.put('api/login/password', { password: old.value, new: next.value })
+        .catch(err => { throw err.status === 403 ? new Error(t('wrong_password')) : err; });
+      toast(t('password_changed'));
+      return true;
+    }).then(done => done === true),
+  });
 }
 
 function defaultsCard() {
@@ -205,6 +294,7 @@ function camerasCard() {
       onchange: e => attempt(async () => { await api.post(path('cameras', c.id, '/enable'), { enabled: e.target.checked }); await reload(); }),
     }), [
       { icon: 'pencil', label: t('edit'), run: () => edit(c) },
+      { icon: 'tune', label: t('tuning'), run: () => attempt(() => openTuning(c.id, c.name)) },
       '-',
       { icon: 'delete', label: t('delete'), danger: true, run: () => removeCamera(c) },
     ], c.enabled ? '' : 'off');
@@ -242,7 +332,7 @@ export async function editCamera(id) {
 
   let zones = null;
   const zoneDetails = id && h('details', {
-    ontoggle: e => { if (e.target.open && !zones) { zones = zoneEditor(id, c.zones); e.target.append(zones.el, h('small', { class: 'hint', style: 'padding:4px 0 0' }, t('zones_hint'))); } },
+    ontoggle: e => { if (e.target.open && !zones) { zones = zoneEditor(id, c.zones, c.min_motion_percent); e.target.append(zones.el); } },
   }, h('summary', {}, t('zones') + (c.zones?.length ? ` (${c.zones.length})` : '')));
 
   openDialog({
@@ -260,7 +350,7 @@ export async function editCamera(id) {
       field(t('consecutive'), inputs.bitrate_consecutive), field(t('jpeg_area'), inputs.jpeg_area_percent)))],
     onSubmit: () => attempt(async () => {
       const body = { ...values(inputs), enabled: enabled.firstChild.checked };
-      if (zones) body.zones = zones.value();
+      if (zones) Object.assign(body, { zones: zones.value(), min_motion_percent: zones.size() });
       if (id) await api.put(path('cameras', id), body); else await api.post('api/cameras', body);
       toast(t('saved'));
       if (active) await reload(); else await loadCameras();
@@ -270,11 +360,15 @@ export async function editCamera(id) {
 }
 
 async function render() {
-  if (!active || !config || !state.health) return;
-  const storage = await storageCard();
+  if (!active || !state.health) return;
+  if (!state.me.admin) {
+    return $('tab-settings').replaceChildren(...(state.me.login ? [accessCard()] : []), appearanceCard(), h('p', { class: 'about' }, `NVR (go2rtc) ${state.health.version}`));
+  }
+  if (!config) return;
+  const [storage, history, users, notify] = await Promise.all([storageCard(), historyCard(), usersCard(reload), notifyCard(reload)]);
   const { health } = state;
-  $('tab-settings').replaceChildren(camerasCard(), defaultsCard(), storage, serversCard(), appearanceCard(),
-    h('p', { class: 'about' }, `go2rtc NVR ${health.version} · ${t('about_line', { n: health.stats.total_recordings, mb: health.sys_mb.toFixed(0) })}`, h('br'), 'made by ',
+  $('tab-settings').replaceChildren(camerasCard(), defaultsCard(), notify, storage, serversCard(), users, history, ...(health.login ? [accessCard()] : []), appearanceCard(),
+    h('p', { class: 'about' }, `NVR (go2rtc) ${health.version} · ${t('about_line', { n: health.stats.total_recordings, mb: health.sys_mb.toFixed(0) })}`, h('br'), 'made by ',
       h('a', { href: 'https://kjubounmedia.com/', target: '_blank', rel: 'noopener' }, 'kjubounmedia'), ' & AI'));
 }
 
@@ -282,4 +376,5 @@ export const settingsView = {
   show() { active = true; return attempt(reload); },
   hide() { active = false; },
   relabel() { if (active) render(); },
+  tuned() { if (active) attempt(reload); },
 };

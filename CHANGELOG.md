@@ -1,6 +1,58 @@
 # Changelog
 
-All notable changes to **go2rtc NVR** are documented in this file.
+All notable changes to **NVR (go2rtc)** are documented in this file.
+
+## [2.1.0] - 2026-12-25
+- **Rights of users** for each camera: no access, live only, live and recordings, control, or also delete. They are set in Settings → Users and the server enforces them.
+- **In Home Assistant** the panel is now visible to all users, but those who are not administrators see nothing until you allow them something. See "Users" in the documentation if the panel does not appear for them.
+- **Outside of Home Assistant** you can add accounts with a name and password of their own. The owner signs in as `admin` with the existing password; everybody has to sign in once after the update.
+- **Picture preview** above the slider of the player, before you jump there.
+- **Notifications through ntfy** with a picture when something moves, with or without Home Assistant. See Settings → Notifications.
+- **History shows who** deleted recordings or changed settings, cameras, servers and rights.
+- **Save data**: on mobile data the live view uses the smaller stream.
+- **Playback starts by itself** when you open Playback, another day, a link or the next clip.
+
+## [2.0.0] - 2026-12-24
+
+### Added
+- **Runs without Home Assistant**: a small Docker image for `amd64` and `arm64`, a `docker-compose.yml` with go2rtc, a password chosen on the first start and a guide that connects go2rtc and enables the cameras. Nothing changes for the add-on, Home Assistant signs its users in.
+- **False alarms**: mark a needless clip, and the NVR suggests a size of motion, a threshold or a zone for that camera, with the number of clips it would avoid and lose.
+- **Smallest size of motion** for each camera, shown as a box in the picture.
+- **Events**: clips close to each other are listed as one, also from several cameras.
+- **Zoom** into the picture with the wheel or two fingers, in Playback and live.
+- **Live** button in the player.
+- **Clear disk**: deletes all recordings or those of one camera, except locked ones.
+- **History** of outages, errors and deleted recordings in Settings.
+
+### Changed
+- **New name**: NVR (go2rtc). The slug, image, folders and addresses stay `go2rtc-nvr`.
+- **Live view** has the layout of Playback: the picture gets all the space, cameras and latest clips stand next to it, and a single camera has a player in the picture instead of a dialog.
+- `←` and `→` skip 10 seconds, `↑` and `↓` change the clip. A click on the picture plays and pauses.
+- "Clean up now" is called "Apply limits now".
+- A standalone installation asks for a password. `-no-login` turns it off.
+
+### Fixed
+- Live streams of a page that has been left could stay open for a while, and pages opened after it had to wait.
+
+## [1.9.1] - 2026-12-24
+
+### Changed
+- **The player lies in the picture**, not across the whole window: slider and buttons fade out while a recording plays and return with the mouse. The picture is larger again. On a phone the player stays below it.
+- Names of cameras are on the right side of the picture, away from the date and the player.
+
+### Fixed
+- The time shown over the slider was cut off.
+
+## [1.9.0] - 2026-12-24
+
+### Added
+- **Slider of the recording** under the picture: drag it to any moment of the clip without zooming the timeline. With several cameras it covers the whole event.
+- **Controls in fullscreen**: slider and buttons lie over the picture and fade out while it plays.
+
+### Changed
+- **Playback adapts to the window**: the picture gets all the height, the day, cameras and clips stand next to it instead of black bars, and the slider, controls and timeline share one panel. Everything scales with the window.
+- The name of a camera no longer covers the date printed by the camera, and long names fit next to the timeline.
+- While dragging, every step shows its picture before the next one is loaded.
 
 ## [1.8.0] - 2026-12-24
 

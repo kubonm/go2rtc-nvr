@@ -1,6 +1,7 @@
 package web
 
 import (
+	"errors"
 	"fmt"
 	"net/http"
 	"os"
@@ -20,13 +21,18 @@ const defaultListLimit = 200
 func (s *Server) listRecordings(w http.ResponseWriter, r *http.Request) error {
 	q := r.URL.Query()
 	f := nvr.RecordingFilter{
-		Date: q.Get("date"), Trigger: q.Get("trigger"), Locked: q.Get("locked") == "1", Limit: defaultListLimit,
+		Date: q.Get("date"), Trigger: q.Get("trigger"), Locked: q.Get("locked") == "1", False: q.Get("false_alarm") == "1", Limit: defaultListLimit,
 	}
 	for _, id := range q["camera"] {
 		if id != "" {
 			f.CameraIDs = append(f.CameraIDs, id)
 		}
 	}
+	ids, none := s.narrow(from(r), f.CameraIDs)
+	if none {
+		return ok(w, map[string]any{"recordings": []nvr.Recording{}, "dates": []string{}})
+	}
+	f.CameraIDs = ids
 	for name, dst := range map[string]*time.Time{"from": &f.From, "to": &f.To} {
 		if v := q.Get(name); v != "" {
 			t, err := time.Parse(time.RFC3339, v)
@@ -39,11 +45,11 @@ func (s *Server) listRecordings(w http.ResponseWriter, r *http.Request) error {
 	if n, err := strconv.Atoi(q.Get("limit")); err == nil && n >= 0 {
 		f.Limit = n // 0 = everything
 	}
-	return ok(w, map[string]any{
-		"recordings": s.store.List(f),
-		"dates":      s.store.Dates(f.CameraIDs...),
-		"stats":      s.store.Stats(),
-	})
+	resp := map[string]any{"recordings": s.store.List(f), "dates": s.store.Dates(f.CameraIDs...)}
+	if from(r).admin() {
+		resp["stats"] = s.store.Stats()
+	}
+	return ok(w, resp)
 }
 
 // videoChunk bounds the answer to an open-ended range request.
@@ -99,18 +105,16 @@ func (s *Server) recordingThumb(w http.ResponseWriter, r *http.Request) {
 	http.ServeFile(w, r, path)
 }
 
-// updateRecording locks or unlocks a clip.
+// updateRecording locks or unlocks a clip or marks it as a false alarm.
 func (s *Server) updateRecording(w http.ResponseWriter, r *http.Request) error {
-	var in struct {
-		Locked *bool `json:"locked"`
-	}
+	var in nvr.Marks
 	if err := readJSON(r, &in); err != nil {
 		return err
 	}
-	if in.Locked == nil {
-		return fmt.Errorf("locked is required: %w", config.ErrInvalid)
+	if in == (nvr.Marks{}) {
+		return fmt.Errorf("locked or false_alarm is required: %w", config.ErrInvalid)
 	}
-	rec, err := s.store.SetLocked(r.PathValue("id"), *in.Locked)
+	rec, err := s.store.SetMarks(r.PathValue("id"), in)
 	if err != nil {
 		return err
 	}
@@ -119,7 +123,7 @@ func (s *Server) updateRecording(w http.ResponseWriter, r *http.Request) error {
 
 func (s *Server) deleteRecording(w http.ResponseWriter, r *http.Request) error {
 	id := r.PathValue("id")
-	n, err := s.store.Delete(id)
+	n, err := s.mgr.DeleteRecordings(from(r).user.Name, id)
 	if err != nil {
 		return err
 	}
@@ -136,7 +140,16 @@ func (s *Server) bulkDelete(w http.ResponseWriter, r *http.Request) error {
 	if err := readJSON(r, &in); err != nil {
 		return err
 	}
-	n, err := s.store.Delete(in.IDs...)
+	var ids []string
+	for _, id := range in.IDs {
+		// A clip that is gone, or hidden from the user, is no reason to keep the others.
+		if err := s.requireClip(from(r), id, config.LevelDelete); err == nil {
+			ids = append(ids, id)
+		} else if !errors.Is(err, config.ErrNotFound) {
+			return err
+		}
+	}
+	n, err := s.mgr.DeleteRecordings(from(r).user.Name, ids...)
 	resp := map[string]any{"deleted": n}
 	if err != nil {
 		resp["error"] = err.Error()

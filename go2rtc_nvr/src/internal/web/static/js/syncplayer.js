@@ -6,6 +6,8 @@
 // the next recording.
 import { clockShort, h, icon, iconButton, videoURL } from './util.js';
 import { t } from './i18n.js';
+import { arrange } from './stage.js';
+import { Zoom } from './zoom.js';
 
 const MAX_WAIT = 4000; // a broken clip must not block the other cameras forever
 const PRELOAD = 6000;
@@ -21,21 +23,34 @@ class Tile {
     this.spinner = h('div', { class: 'spinner', hidden: true });
     this.gapText = h('span'); this.gapNext = h('b');
     this.gap = h('button', { type: 'button', class: 'tile-gap', hidden: true, onclick: () => player.jumpToNext(cam.id) }, this.gapText, this.gapNext);
-    this.name = h('strong', {}, cam.name);
+    this.name = h('strong', { class: 'tile-name' }, cam.name);
     this.focusBtn = iconButton('expand', '', () => player.setFocus(player.focus ? null : cam.id));
-    let touch = false;
+    let touch = false, asleep = false, timer = 0;
     this.el = h('div', {
       class: 'tile',
-      onpointerdown: e => { touch = e.pointerType === 'touch'; },
+      onpointerdown: e => { touch = e.pointerType === 'touch'; asleep = touch && player.controlsHidden(); },
+      onclick: e => {
+        // The first touch only brings the hidden controls back.
+        if (e.target.closest('button') || e.detail > 1 || asleep) return;
+        clearTimeout(timer);
+        // Where a double click has a meaning of its own, wait whether it comes.
+        if (touch || player.tiles.length > 1) timer = setTimeout(() => player.toggle(), 250);
+        else player.toggle();
+      },
       // A finger skips on the sides, like in other video apps.
       ondblclick: e => {
+        if (e.target.closest('button')) return;
+        clearTimeout(timer);
         const box = this.el.getBoundingClientRect(), x = (e.clientX - box.left) / box.width;
-        if (touch && (x < .35 || x > .65)) this.#skip(x < .5 ? -1 : 1);
-        else player.setFocus(player.focus ? null : cam.id);
+        if (touch && (x < .35 || x > .65)) return this.#skip(x < .5 ? -1 : 1);
+        if (player.tiles.length > 1) return player.setFocus(player.focus ? null : cam.id);
+        if (!touch) player.toggle(); // take back what the first click did
+        player.onFullscreen();
       },
     },
       this.video, this.spare, this.gap, this.spinner,
-      h('div', { class: 'tile-bar' }, this.name, this.focusBtn));
+      this.name, this.focusBtn);
+    this.zoom = new Zoom(this.el, [this.video, this.spare]);
     for (const v of [this.video, this.spare]) {
       v.addEventListener('error', () => { if (v === this.video && this.clip && v.getAttribute('src')) { this.failed = true; this.#overlay(); } });
       for (const name of ['canplay', 'seeked', 'seeking', 'waiting']) v.addEventListener(name, () => { if (v === this.video) this.#overlay(); });
@@ -118,6 +133,8 @@ function release(video) {
 export class SyncPlayer extends EventTarget {
   cursor = 0; playing = false; rate = 1; skipGaps = true; muted = true; focus = null;
   tiles = [];
+  controlsHidden = () => false;
+  onFullscreen = () => {};
   #frame = 0; #last = 0; #waited = 0;
 
   constructor(stage, clips) {
@@ -161,6 +178,7 @@ export class SyncPlayer extends EventTarget {
       tile.el.hidden = !shown;
       if (!shown) tile.video.pause();
       tile.focusBtn.hidden = !many;
+      tile.name.hidden = this.visible.length === 1; // shown next to the clock
       tile.focusBtn.title = t(this.focus ? 'unfocus' : 'focus');
       tile.focusBtn.querySelector('use').setAttribute('href', this.focus ? '#i-collapse' : '#i-expand');
     }
@@ -177,16 +195,13 @@ export class SyncPlayer extends EventTarget {
 
   setRate(rate) { this.rate = rate; this.refresh(); }
 
-  /** Chooses the number of columns that gives the largest pictures. */
+  /** Best arrangement of the shown cameras in W x H. */
+  arrange(W, H) { return arrange(this.visible.length, W, H); }
+
   layout() {
-    const n = this.visible.length, W = this.stage.clientWidth, H = this.stage.clientHeight, gap = 4;
-    if (!n || !W || !H) return;
-    let best = { w: 0, cols: 1 };
-    for (let cols = 1; cols <= n; cols++) {
-      const rows = Math.ceil(n / cols);
-      const w = Math.min((W - gap * (cols - 1)) / cols, (H - gap * (rows - 1)) / rows * 16 / 9);
-      if (w > best.w) best = { w, cols };
-    }
+    const W = this.stage.clientWidth, H = this.stage.clientHeight;
+    if (!this.visible.length || !W || !H) return;
+    const best = this.arrange(W, H);
     this.stage.style.gridTemplateColumns = `repeat(${best.cols}, ${Math.floor(best.w)}px)`;
     this.stage.style.gridAutoRows = `${Math.floor(best.w * 9 / 16)}px`;
   }

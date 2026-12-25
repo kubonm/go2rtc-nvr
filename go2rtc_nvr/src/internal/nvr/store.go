@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"go2rtc-nvr/internal/config"
+	"go2rtc-nvr/internal/motion"
 )
 
 const (
@@ -41,7 +42,13 @@ type Recording struct {
 	SizeBytes   int64     `json:"size_bytes"`
 	MotionScore float64   `json:"motion_score"`
 	HasThumb    bool      `json:"has_thumb"`
-	Locked      bool      `json:"locked,omitempty"` // kept until it is unlocked
+	Locked      bool      `json:"locked,omitempty"`      // kept until it is unlocked
+	FalseAlarm  bool      `json:"false_alarm,omitempty"` // marked by the user, see Tuning
+
+	// The strongest motion of the clip, as far as it was measured.
+	MotionSize  float64    `json:"motion_size,omitempty"`  // largest moving thing in percent of the picture
+	MotionRatio float64    `json:"motion_ratio,omitempty"` // bitrate compared to a quiet scene
+	MotionMap   motion.Map `json:"motion_map,omitempty"`
 
 	Stem string `json:"-"` // slash separated, without extension
 }
@@ -63,6 +70,7 @@ type RecordingFilter struct {
 	From, To  time.Time
 	Trigger   string
 	Locked    bool // only locked clips
+	False     bool // only false alarms
 	Limit     int
 }
 
@@ -236,8 +244,14 @@ func (s *Store) addFrom(base string, rec Recording) {
 	s.bytes += rec.SizeBytes
 }
 
-// SetLocked protects a clip from being deleted, or releases it again.
-func (s *Store) SetLocked(id string, locked bool) (Recording, error) {
+// Marks are what a user can note on a clip; nil leaves a mark as it is.
+type Marks struct {
+	Locked     *bool `json:"locked"` // protects the clip from being deleted
+	FalseAlarm *bool `json:"false_alarm"`
+}
+
+// SetMarks changes and saves the marks of a clip.
+func (s *Store) SetMarks(id string, m Marks) (Recording, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	rec, ok := s.byID[id]
@@ -245,7 +259,12 @@ func (s *Store) SetLocked(id string, locked bool) (Recording, error) {
 		return Recording{}, fmt.Errorf("recording %q: %w", id, config.ErrNotFound)
 	}
 	changed := *rec
-	changed.Locked = locked
+	if m.Locked != nil {
+		changed.Locked = *m.Locked
+	}
+	if m.FalseAlarm != nil {
+		changed.FalseAlarm = *m.FalseAlarm
+	}
 	if err := writeMeta(s.base, &changed); err != nil {
 		return *rec, err
 	}
@@ -315,6 +334,7 @@ func (s *Store) list(f RecordingFilter, match func(*Recording) bool) []Recording
 			(len(f.CameraIDs) > 0 && !slices.Contains(f.CameraIDs, r.CameraID)) ||
 			(f.Trigger != "" && r.Trigger != f.Trigger) ||
 			(f.Locked && !r.Locked) ||
+			(f.False && !r.FalseAlarm) ||
 			(!f.To.IsZero() && !r.StartTime.Before(f.To)) ||
 			(!f.From.IsZero() && !r.end().After(f.From)) {
 			continue
@@ -344,21 +364,32 @@ func (s *Store) Dates(cameraIDs ...string) []string {
 	return dates
 }
 
-// CameraRef names a camera that has recordings, possibly a removed one.
+// CameraRef describes a camera that has recordings, possibly a removed one.
 type CameraRef struct {
-	ID   string `json:"id"`
-	Name string `json:"name"`
+	ID     string `json:"id"`
+	Name   string `json:"name"`
+	Clips  int    `json:"clips"` // without locked ones
+	Bytes  int64  `json:"bytes"` // of these clips
+	Locked int    `json:"locked"`
 }
 
 func (s *Store) Cameras() []CameraRef {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	out := []CameraRef{}
-	seen := make(map[string]bool)
+	index := make(map[string]int)
 	for _, r := range s.items {
-		if !seen[r.CameraID] {
-			seen[r.CameraID] = true
+		i, seen := index[r.CameraID]
+		if !seen {
+			i = len(out)
+			index[r.CameraID] = i
 			out = append(out, CameraRef{ID: r.CameraID, Name: r.CameraName})
+		}
+		if r.Locked {
+			out[i].Locked++
+		} else {
+			out[i].Clips++
+			out[i].Bytes += r.SizeBytes
 		}
 	}
 	return out
@@ -422,6 +453,20 @@ func (s *Store) Delete(ids ...string) (int, error) {
 		return len(gone), fmt.Errorf("%d recording(s) could not be deleted: %w", len(errs), errs[0])
 	}
 	return len(gone), nil
+}
+
+// Clear deletes all clips that are not locked, of one camera or of all of them
+// for an empty cameraID. Clips being recorded go on.
+func (s *Store) Clear(cameraID string) (int, error) {
+	var ids []string
+	s.mu.RLock()
+	for _, r := range s.items {
+		if !r.Locked && (cameraID == "" || r.CameraID == cameraID) {
+			ids = append(ids, r.ID)
+		}
+	}
+	s.mu.RUnlock()
+	return s.Delete(ids...)
 }
 
 // Limits decide which clips are too old or too many. Zero fields do not limit.

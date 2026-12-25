@@ -161,3 +161,24 @@ func TestMergeStreams(t *testing.T) {
 		seen[c.ID] = true
 	}
 }
+
+func TestOldDefaultNameIsReplaced(t *testing.T) {
+	for old, want := range map[string]string{
+		"go2rtc NVR": defaultServerName, "Home Assistant NVR": defaultServerName, "Our house": "Our house",
+	} {
+		path := filepath.Join(t.TempDir(), "config.json")
+		if err := os.WriteFile(path, []byte(`{"config_version":3,"server_name":"`+old+`"}`), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		cfg, _, err := Load(path)
+		if err != nil || cfg.Snapshot().ServerName != want {
+			t.Errorf("%q became %q, err=%v", old, cfg.Snapshot().ServerName, err)
+		}
+	}
+	// A user who wants the old name back can have it.
+	cfg := New()
+	_ = cfg.Update(func(d *Data) error { d.ServerName = "go2rtc NVR"; return nil })
+	if got := cfg.Snapshot().ServerName; got != "go2rtc NVR" {
+		t.Errorf("chosen name became %q", got)
+	}
+}

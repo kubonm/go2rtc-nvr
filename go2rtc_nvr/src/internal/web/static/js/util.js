@@ -56,6 +56,7 @@ async function call(method, path, body) {
     headers: body === undefined ? {} : { 'Content-Type': 'application/json' },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
+  if (res.status === 401) location.reload(); // the session ended: the server answers with the login
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw Object.assign(new Error(data.error || `HTTP ${res.status}`), { status: res.status });
   return data;
@@ -159,6 +160,15 @@ export function dayName(ms) {
 }
 /** Time for file names and links: 2026-12-24T10-30-00 with the given separator. */
 export const stamp = (ms, colon = '-') => `${dayKey(ms)}T${clock(ms).replaceAll(':', colon)}`;
+
+// --- Saving mobile data, chosen for each device ---
+
+const network = navigator.connection;
+export const saverMode = () => pref.get('saver', 'auto');
+export const setSaver = mode => { pref.set('saver', mode); document.dispatchEvent(new Event('saver')); };
+/** Whether to do without what needs much data. iPhones do not tell the kind of connection. */
+export const saving = () => saverMode() === 'on' || (saverMode() === 'auto' && !!network && (network.saveData || network.type === 'cellular'));
+network?.addEventListener?.('change', () => document.dispatchEvent(new Event('saver')));
 
 /** Adds numeric start/end to a recording received from the API. */
 export function toClip(rec) {

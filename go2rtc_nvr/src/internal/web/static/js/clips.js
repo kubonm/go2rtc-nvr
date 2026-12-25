@@ -14,6 +14,30 @@ function lastBefore(list, ms) {
   return lo - 1;
 }
 
+const EVENT_GAP = 60e3;
+
+/**
+ * Joins clips that follow each other closely, also of several cameras, into
+ * events. Returns the newest event first, and each one as its clips from the
+ * oldest. Continuous recording has no events.
+ */
+export function groupEvents(list) {
+  const events = [];
+  let open = null, end = 0;
+  for (const clip of list.toSorted(byStart)) {
+    if (clip.trigger === 'continuous') {
+      events.push([clip]);
+    } else if (open && clip.start - end <= EVENT_GAP) {
+      open.push(clip);
+      end = Math.max(end, clip.end);
+    } else {
+      events.push(open = [clip]);
+      end = clip.end;
+    }
+  }
+  return events.reverse();
+}
+
 export class ClipIndex extends EventTarget {
   #days = new Map(); // day key -> promise of its request
   #cams = new Map(); // camera id -> clips sorted by start
@@ -66,11 +90,12 @@ export class ClipIndex extends EventTarget {
 
   add(clip) { this.#insert(clip); this.#changed(); }
 
-  /** Takes over a changed property, such as a lock. */
+  /** Takes over changed marks. */
   update(rec) {
     const clip = this.#ids.get(rec.id);
     if (!clip) return;
     clip.locked = rec.locked;
+    clip.false_alarm = rec.false_alarm;
     this.#changed();
   }
 
@@ -117,6 +142,29 @@ export class ClipIndex extends EventTarget {
 
   next(cameraId, ms) { return this.of(cameraId)[lastBefore(this.of(cameraId), ms) + 1] || null; }
 
+  /**
+   * {start, end} of the recording around ms, or null. Overlapping clips of
+   * several cameras count as one event, unless it would be longer than max.
+   */
+  around(cameraIds, ms, max) {
+    const hits = cameraIds.map(id => {
+      const clip = this.at(id, ms);
+      if (!clip) return null;
+      const next = this.next(id, clip.start); // its pre-buffer may start earlier
+      return { start: clip.start, end: next ? Math.min(clip.end, next.start) : clip.end };
+    }).filter(clip => clip && clip.end > ms);
+    if (!hits.length) return null;
+    const longest = hits.reduce((a, b) => (b.end - b.start > a.end - a.start ? b : a));
+    if (cameraIds.length === 1) return longest;
+    for (let { start, end } = longest; ;) {
+      const list = this.range(cameraIds, start, end);
+      const from = Math.min(start, list[0].start), to = Math.max(...list.map(clip => clip.end));
+      if (to - from > max) return longest;
+      if (from === start && to === end) return { start, end };
+      start = from; end = to;
+    }
+  }
+
   /** Clips of several cameras overlapping [from, to), oldest first. */
   range(cameraIds, from, to) {
     const out = [];
@@ -129,3 +177,6 @@ export class ClipIndex extends EventTarget {
     return out.sort(byStart);
   }
 }
+
+/** Shared by all views. */
+export const clips = new ClipIndex();

@@ -1,0 +1,31 @@
+# NVR (go2rtc) without Home Assistant:
+#   docker compose up -d
+#   http://<address of this computer>:8090  asks for a new password, then for the cameras
+services:
+  nvr:
+    image: ghcr.io/kubonm/go2rtc-nvr:latest
+    # build: .   # instead of the line above to build it yourself
+    container_name: go2rtc-nvr
+    restart: unless-stopped
+    depends_on: [go2rtc]
+    ports:
+      - "8090:8090"
+    environment:
+      TZ: Europe/Bratislava            # your time zone
+      GO2RTC_URL: http://go2rtc:1984   # used on the first start, later change it in Settings
+      # NVR_PASSWORD: ...              # sets the password without asking in the browser
+    volumes:
+      - ./nvr/config:/config
+      - ./nvr/recordings:/recordings   # put it on a large disk
+
+  # Remove this service if you already have go2rtc and enter its address above.
+  go2rtc:
+    image: alexxit/go2rtc
+    container_name: go2rtc
+    restart: unless-stopped
+    ports:
+      # The page where you add cameras has no password, so only this computer can
+      # open it: http://localhost:1984
+      - "127.0.0.1:1984:1984"
+    volumes:
+      - ./go2rtc:/config

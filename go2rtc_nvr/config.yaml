@@ -1,5 +1,5 @@
-name: "go2rtc NVR"
-version: "1.8.0"
+name: "NVR (go2rtc)"
+version: "2.1.0"
 slug: "go2rtc_nvr"
 description: "Lightweight NVR for go2rtc: records streams without transcoding, detects motion and plays all cameras in sync"
 url: "https://github.com/kubonm/go2rtc-nvr"
@@ -15,14 +15,16 @@ host_network: true
 ingress: true
 ingress_port: 8090
 panel_icon: "mdi:cctv"
-panel_title: "go2rtc NVR"
+panel_title: "NVR (go2rtc)"
+# Everybody sees the panel, the NVR itself decides who may do what.
+panel_admin: false
 privileged:
   - SYS_ADMIN
 map:
   - media:rw
   - share:rw
 options:
-  server_name: "Home Assistant NVR"
+  server_name: "NVR (go2rtc)"
   ingress_only: true
   storage_path: "/media/go2rtc-nvr"
   smb_url: ""

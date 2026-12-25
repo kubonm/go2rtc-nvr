@@ -1,4 +1,4 @@
-# Home Assistant Add-on: go2rtc NVR
+# Home Assistant Add-on: NVR (go2rtc)
 
 Lightweight NVR that records go2rtc streams without transcoding, detects motion and plays all cameras in sync in the Home Assistant sidebar.
 
@@ -8,10 +8,10 @@ Lightweight NVR that records go2rtc streams without transcoding, detects motion 
 
 The name, storage folder, motion mode, retention and quota can also be changed in the web UI. An option from this page is applied on the first start and then whenever you change it here, so it does not overwrite your settings from the web UI on every restart.
 
-- **`server_name`** (`str`, default: `"Home Assistant NVR"`):
-  Name shown in the header and the browser tab.
+- **`server_name`** (`str`, default: `"NVR (go2rtc)"`):
+  Name shown in the header and the browser tab. The name in the sidebar belongs to the add-on and stays.
 - **`ingress_only`** (`bool`, default: `true`):
-  Port `8090` has no login, so by default it answers only to Home Assistant, where you are already signed in, and to programs on the same machine. Turn this off if you open the NVR directly at `http://<address>:8090`, for example on a wall tablet. Then everybody in your network can watch and delete recordings.
+  The add-on has no login of its own, so by default port `8090` answers only to Home Assistant, where you are already signed in, and to programs on the same machine. Turn this off if you open the NVR directly at `http://<address>:8090`, for example on a wall tablet. Then everybody in your network can watch and delete recordings, regardless of the rights in **Settings → Users**.
 - **`storage_path`** (`str`, default: `"/media/go2rtc-nvr"`):
   Folder where recordings and metadata are stored. To use a NAS mounted via Home Assistant (**Settings → System → Storage → Add network storage**), set `/media/<share_name>/go2rtc-nvr` or select it in the web UI under **Settings → Storage**.
 - **`smb_url` / `smb_user` / `smb_password`** (optional):
@@ -54,19 +54,78 @@ The quota limits only the recordings. If something else fills the disk, the NVR 
 
 ## Everyday use
 
-- **Click a camera** in the live view for its details in HD. The **⋮** menu on a camera changes its position, edits or disables it.
+- **Click a camera** in the live view to see it in HD, with recording, sound and its latest clips. The **⋮** menu on a camera changes its position, edits or disables it.
+- **Live** in the player leaves the recording and shows the same camera live.
+- **Zoom** into any picture with the wheel or two fingers and drag it to move. The number in the corner shows the whole picture again.
+- **Events**: clips less than a minute apart are listed as one event, also from different cameras. The arrow next to it shows all of them. The files stay separate.
+- **Move within a recording** with the slider in the picture (below it on a phone), which shows a preview of the place under the cursor or finger, through the day with the timeline below it.
 - **Copy link to this moment** (**⋮** in Playback) gives an address that you can send to another user of your Home Assistant or use in a dashboard. `/playback/<camera_id>` after the address of the panel opens the latest recording of a camera, `/live/<camera_id>` its live video.
 - **A deleted recording** can be brought back for 7 seconds. After that the file is gone.
 - The number on **Events** counts recordings of motion since your last visit on this device.
+- **Save data** (**Settings → Appearance**): on mobile data the live view uses the detection stream, also for a single camera. HD can be turned on in the **⋮** menu of the camera. An iPhone does not tell the kind of connection, so choose **Always** there if you need it. Recordings exist in full quality only.
 - **Theme and language** follow Home Assistant. You can choose others for one device under **Settings → Appearance**.
 
 ## Tuning motion detection
 
-Turn on **⋮ → Motion diagnostics** in the live view. The bar shows the current frame size, the mark the threshold.
+The easiest way: open the menu of a needless clip and mark it as a **false alarm** (`X` in Playback). When you have marked a few, choose **Settings → Cameras → ⋮ → Suggestions from false alarms**. The NVR compares them with the other clips of that camera and shows which size of motion, threshold or zone would have avoided them, and how many other clips it would have cost. Nothing changes until you apply it. Clips from versions before 2.0 contain no measurements.
+
+To set it by hand, turn on **⋮ → Motion diagnostics** in the live view. The bar shows the current frame size, the mark the threshold.
 
 - **Alarms without motion**: use `hybrid`, or raise the threshold (for example from 1.85 to 2.2) for that camera under **Settings → Cameras → Advanced**.
 - **Missed motion**: lower the threshold (for example to 1.5). If the bar does not move even when somebody walks by, the camera has a constant bitrate: switch it to VBR, or use `jpeg` for it.
-- **Only part of the picture matters**: draw detection zones in the camera settings.
+- **Cats and other small animals**: set the smallest size of motion under **Settings → Cameras → Zones and size of motion**. A dashed box shows it in the picture. Close to the camera even a cat is large.
+- **Only part of the picture matters**: draw detection zones in the same place.
+
+Zones and the size work in the `hybrid` and `jpeg` modes, which compare pictures.
+
+## Clearing the disk
+
+**Settings → Storage → Clear disk** deletes all recordings, or those of one camera, including cameras that you have removed. It shows how much that is and asks first. Locked recordings and other files on the disk stay. **Apply limits now** deletes only what is over the quota or too old.
+
+## Users
+
+Administrators of Home Assistant may do everything. All other users see the panel, but nothing in it until you allow them something in **Settings → Users**. Each user has one level for all cameras, including those added later, and any camera can have a level of its own:
+
+| Level | What it allows |
+| :--- | :--- |
+| No access | The user does not even see the name of the camera |
+| Live only | Live picture and snapshots |
+| Live and recordings | Also play, download and export recordings |
+| Watch and control | Also record by hand, lock clips and mark false alarms |
+| Control and delete | Also delete recordings |
+
+**Administrator of the NVR** adds all settings and users. A change applies within seconds, also to a page that is open.
+
+- **The panel is missing for other users** after the update from an older version: Home Assistant remembers the old setting. Open the add-on and turn **Show in sidebar** off and on again, or restart Home Assistant.
+- The rights need **Supervisor 2026.10.4** or newer. Older versions do not tell the NVR who is an administrator, so it lets nobody in through the sidebar.
+- The rights apply to the NVR. Camera entities of Home Assistant and go2rtc itself have their own.
+
+## Notifications
+
+The NVR can send a message with a picture to your phone when something moves. It uses [ntfy](https://ntfy.sh) and needs nothing from Home Assistant.
+
+1. Install the app **ntfy** on your phone.
+2. Turn on **Settings → Notifications** and subscribe to the topic shown there in the app.
+3. Press **Send a test** and save.
+
+- **Pictures leave your home** when you use a topic on ntfy.sh, and whoever knows its name can see them. Keep the random name, or use a server of your own with an access token (`tk_…` or `user:password`).
+- There is at most one message per camera within the pause, 5 minutes by default. Cameras can be left out.
+- **Address of this NVR** is what a tap on the message opens. It has to work on the phone, also outside of your home if you need it there. While the clip is still being recorded, it shows the live picture.
+- A server without support for attachments gets the text only. A message that could not be sent appears in the history.
+
+## History
+
+**Settings → History** shows when a camera was unreachable and for how long, failed recordings, a full disk and deleted recordings. For everything that a user deleted or changed it shows who it was. The log of the add-on has the details.
+
+## Updating from 2.0
+
+- Users who are not administrators of Home Assistant can now get access, see **Users**. Until you allow it, nothing changes for them.
+
+## Updating from 1.9
+
+- The add-on is now called **NVR (go2rtc)**. Settings, recordings and the address of the panel stay. A name that you have chosen yourself stays as well.
+- In Playback `←` and `→` skip 10 seconds, `↑` and `↓` change the clip.
+- Outside of Home Assistant the NVR now asks for a password, see `-no-login` in the [README](https://github.com/kubonm/go2rtc-nvr#run-without-docker).
 
 ## Updating from 1.5
 

@@ -3,12 +3,14 @@ package nvr
 import (
 	"bufio"
 	"errors"
+	"math"
 	"os"
 	"sync"
 	"sync/atomic"
 
 	"go2rtc-nvr/internal/config"
 	"go2rtc-nvr/internal/fmp4"
+	"go2rtc-nvr/internal/motion"
 )
 
 const (
@@ -92,6 +94,13 @@ func (cr *clipRecorder) track(f *fmp4.Fragment) {
 		cr.lastDT = f.DecodeTime
 		cr.rec.EndTime = f.WallTime
 	}
+}
+
+// note keeps the strongest motion seen during the clip.
+func (cr *clipRecorder) note(ratio float64, c motion.Change) {
+	cr.rec.MotionRatio = max(cr.rec.MotionRatio, math.Round(ratio*100)/100)
+	cr.rec.MotionSize = max(cr.rec.MotionSize, c.Size)
+	cr.rec.MotionMap.Add(c.Where)
 }
 
 // Write queues a fragment and reports earlier write errors.
@@ -192,6 +201,7 @@ func (cr *clipRecorder) run(f *os.File, pre []*fmp4.Fragment) (Recording, error)
 		return Recording{}, writeErr
 	}
 	rec.CameraName, rec.MotionScore = cr.rec.CameraName, cr.rec.MotionScore
+	rec.MotionSize, rec.MotionRatio, rec.MotionMap = cr.rec.MotionSize, cr.rec.MotionRatio, cr.rec.MotionMap
 	_ = writeMeta(cr.base, &rec)
 	cr.committed = true
 	cr.store.addFrom(cr.base, rec)

@@ -6,11 +6,11 @@ import { t } from './i18n.js';
 const MINUTE = 60e3, HOUR = 3600e3, DAY = 24 * HOUR;
 const MIN_SPAN = 2 * MINUTE, MAX_SPAN = 7 * DAY;
 const STEPS = [5e3, 10e3, 30e3, MINUTE, 2 * MINUTE, 5 * MINUTE, 10 * MINUTE, 30 * MINUTE, HOUR, 2 * HOUR, 3 * HOUR, 6 * HOUR, 12 * HOUR, DAY];
-const RULER = 26;
 
 export class Timeline {
   start = 0; span = DAY; cursor = 0;
   #lanes = []; #clips; #filter = () => true; #live = () => null;
+  #k = 1; #names = 132; // width of the column with camera names
   range = null; // {from, to}: section chosen for export
   #drawQueued = false; #pointers = new Map(); #gesture = null; #tipClip = undefined;
 
@@ -40,6 +40,8 @@ export class Timeline {
 
   // --- State ---
   setLanes(lanes) { this.#lanes = lanes; this.draw(); }
+  /** Lanes and texts grow with the window. */
+  setScale(k) { if (k !== this.#k) { this.#k = k; this.draw(); } }
   setFilter(fn) { this.#filter = fn; this.draw(); }
   /** fn(cameraId) returns the start of a recording in progress, or null. */
   setLive(fn) { this.#live = fn; }
@@ -69,11 +71,12 @@ export class Timeline {
 
   // --- Geometry ---
   get #width() { return this.root.clientWidth; }
-  get #gutter() { return this.#width > 700 ? 132 : 0; }
-  get #laneHeight() { return this.#lanes.length > 6 ? 22 : this.#lanes.length > 3 ? 28 : 36; }
+  get #gutter() { return this.#width > 700 ? this.#names : 0; }
+  get #ruler() { return Math.round(26 * this.#k); }
+  get #laneHeight() { return Math.round((this.#lanes.length > 6 ? 22 : this.#lanes.length > 3 ? 28 : 36) * this.#k); }
   #x(ms) { return this.#gutter + ((ms - this.start) / this.span) * (this.#width - this.#gutter); }
   #ms(x) { return this.start + ((x - this.#gutter) / (this.#width - this.#gutter)) * this.span; }
-  #laneAt(y) { return this.#lanes[Math.floor((y - RULER) / this.#laneHeight)]; }
+  #laneAt(y) { return this.#lanes[Math.floor((y - this.#ruler) / this.#laneHeight)]; }
 
   // --- Drawing ---
   draw() {
@@ -83,7 +86,7 @@ export class Timeline {
   }
 
   #paint() {
-    const width = this.#width, laneH = this.#laneHeight, gutter = this.#gutter;
+    const width = this.#width, laneH = this.#laneHeight, RULER = this.#ruler;
     if (!width) return;
     const height = RULER + laneH * Math.max(1, this.#lanes.length);
     const dpr = window.devicePixelRatio || 1;
@@ -99,12 +102,14 @@ export class Timeline {
     const g = this.ctx;
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
     g.clearRect(0, 0, width, height);
-    g.font = `12px ${color('--ha-font-family-body') || 'sans-serif'}`;
+    g.font = `${Math.round(12 * Math.max(.92, this.#k))}px ${color('--ha-font-family-body') || 'sans-serif'}`;
     g.textBaseline = 'middle';
+    this.#names = Math.min(220, Math.max(100, ...this.#lanes.map(lane => Math.ceil(g.measureText(lane.name).width) + 28)));
+    const gutter = this.#gutter;
 
     // Ruler and grid, aligned to local time
     const pxPerMs = (width - gutter) / this.span;
-    const step = STEPS.find(s => s * pxPerMs >= 70) || DAY;
+    const step = STEPS.find(s => s * pxPerMs >= 70 * this.#k) || DAY;
     const offset = new Date(this.start).getTimezoneOffset() * MINUTE;
     const first = Math.ceil((this.start - offset) / step) * step + offset;
     for (let ms = first; ms <= this.end; ms += step) {
@@ -210,7 +215,7 @@ export class Timeline {
       this.#gesture = { type: 'pinch', dist: Math.max(20, Math.abs(a.x - b.x)), span: this.span, anchor: this.#ms((a.x + b.x) / 2) };
     } else if (this.#pointers.size === 1) {
       const edge = this.#edgeAt(p.x, e.pointerType === 'mouse' ? 7 : 20);
-      const scrub = p.y < RULER || (e.pointerType === 'mouse' && Math.abs(p.x - this.#x(this.cursor)) < 5);
+      const scrub = p.y < this.#ruler || (e.pointerType === 'mouse' && Math.abs(p.x - this.#x(this.cursor)) < 5);
       this.#gesture = { type: edge ? 'range' : scrub ? 'scrub' : 'tap', edge, x: p.x, start: this.start };
       if (scrub && !edge) this.on.scrub(this.#ms(p.x), false);
     }

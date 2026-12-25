@@ -1,14 +1,15 @@
 <p align="center">
-  <img src="go2rtc_nvr/logo.png" alt="go2rtc NVR" width="360" />
+  <img src="go2rtc_nvr/logo.png" alt="NVR (go2rtc)" width="360" />
 </p>
 
 <p align="center">
-  <strong>A network video recorder for <a href="https://github.com/AlexxIT/go2rtc">go2rtc</a> that costs almost no CPU<br />and feels like a part of Home Assistant.</strong>
+  <strong>A network video recorder for <a href="https://github.com/AlexxIT/go2rtc">go2rtc</a> that costs almost no CPU.<br />A part of Home Assistant, or on its own in Docker.</strong>
 </p>
 
 <p align="center">
   <a href="https://github.com/AlexxIT/go2rtc"><img src="https://img.shields.io/badge/Powered%20by-go2rtc-009ac7?style=flat-square" alt="Powered by go2rtc" /></a>
   <img src="https://img.shields.io/badge/Home%20Assistant-Add--on-18BCF2?style=flat-square&logo=homeassistant&logoColor=white" alt="Home Assistant add-on" />
+  <img src="https://img.shields.io/badge/Docker-amd64%20%7C%20arm64-2496ED?style=flat-square&logo=docker&logoColor=white" alt="Docker for amd64 and arm64" />
   <img src="https://img.shields.io/badge/Pure%20Go-single%20binary-00ADD8?style=flat-square&logo=go&logoColor=white" alt="Pure Go" />
   <img src="https://img.shields.io/badge/Transcoding-none-43a047?style=flat-square" alt="No transcoding" />
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-grey?style=flat-square" alt="MIT license" /></a>
@@ -24,13 +25,13 @@
 - **All cameras at the same moment.** Play them together against one clock, or one by one, on a timeline with a lane for each camera.
 - **At home in Home Assistant.** Its header, menus, font, language and your theme, on a computer and on a phone.
 
-**Contents:** [Screenshots](#screenshots) · [Features](#features) · [Install in Home Assistant](#install-in-home-assistant) · [Run standalone](#run-standalone) · [Motion detection](#motion-detection) · [Shortcuts](#shortcuts) · [Security](#security) · [Development](#development)
+**Contents:** [Screenshots](#screenshots) · [Features](#features) · [Install in Home Assistant](#install-in-home-assistant) · [Run with Docker](#run-with-docker) · [Motion detection](#motion-detection) · [Shortcuts](#shortcuts) · [Security](#security) · [Development](#development)
 
 ## Screenshots
 
-| Live view | Camera details |
+| Live view | One camera |
 | :---: | :---: |
-| ![Live view](docs/screenshots/live-dark.png) | ![Camera details](docs/screenshots/camera-dark.png) |
+| ![Live view](docs/screenshots/live-dark.png) | ![One camera](docs/screenshots/camera-dark.png) |
 | **Events** | **Settings** |
 | ![Events](docs/screenshots/events-light.png) | ![Settings](docs/screenshots/settings-dark.png) |
 
@@ -47,7 +48,7 @@
 ```mermaid
 flowchart LR
   C[Cameras] --> G[go2rtc]
-  G -- "one stream per camera, copied" --> N[go2rtc NVR]
+  G -- "one stream per camera, copied" --> N["NVR (go2rtc)"]
   G -. "snapshot, only when needed" .-> N
   N --> D[(MP4 clips on a disk or NAS)]
   N --> H[Home Assistant panel or browser]
@@ -59,25 +60,37 @@ The NVR keeps one connection per camera and shares it between recording, motion 
 
 **Playback**
 - Several cameras in sync, 0.5× to 16×. Enlarge one of them without losing the moment.
-- Timeline from days to minutes, with scrubbing, thumbnails and filters. Time without recordings is skipped.
+- Zoom into the picture with the wheel or two fingers, live and recorded.
+- One button from a recording to the live picture of the same camera and back.
+- A slider for the current recording, and a timeline from days to minutes, with scrubbing, thumbnails and filters. Time without recordings is skipped.
+- A picture preview above the slider, before you jump there.
+- Fullscreen with controls. The layout scales with the window, from a phone to a large monitor.
 - Export a section as one MP4 per camera, joined from many clips without loss of quality.
 - Save a picture, or copy a link to a moment and send it to somebody else in your home.
 
 **Recording**
 - A few seconds before the event are always saved with it.
 - The oldest clips make room for new ones by size, by age, and when something else fills the disk.
-- Locked clips are never deleted. An accidental delete can be undone.
+- Locked clips are never deleted. An accidental delete can be undone, and one button clears the disk.
 - Clips interrupted by a power cut are repaired on the next start. Stalled streams reconnect by themselves.
 
 **Live view and events**
-- Light SD streams in the grid, HD in the camera details. Nothing is streamed into a hidden page.
+- Light SD streams in the grid, HD for a single camera. Nothing is streamed into a hidden page.
+- Messages with a picture to your phone through [ntfy](https://ntfy.sh), also without Home Assistant.
+- Less data on a mobile connection: the live view switches to the smaller stream.
 - Manual recording, sound, snapshots, picture in picture, a camera wall and your own order of cameras.
-- Gallery of events with a calendar. New ones since your last visit are counted and marked.
+- Clips close to each other are one event, also across cameras. Gallery with a calendar. New ones since your last visit are counted and marked.
+
+**Fewer false alarms**
+- Zones and a smallest size of motion for each camera, so that a cat does not start a recording.
+- Mark needless clips as false alarms. The NVR calculates which setting would have avoided them, and what else it would have missed.
 
 **Servers and storage**
+- Rights for each user and camera, from live only to deleting recordings.
 - Any number of go2rtc servers, with a login or a self-signed certificate. Cameras are found automatically.
 - Local folders, the network storage of Home Assistant, or an SMB share.
-- English and Slovak.
+- History of outages, errors and deleted recordings, and of who changed what.
+- English, with Slovak as a second language.
 
 ## Install in Home Assistant
 
@@ -87,13 +100,36 @@ You need a running go2rtc, for example its [add-on](https://github.com/AlexxIT/g
    ```text
    https://github.com/kubonm/go2rtc-nvr
    ```
-2. Install **go2rtc NVR**. Home Assistant builds it on your machine, which takes a few minutes.
+2. Install **NVR (go2rtc)**. Home Assistant builds it on your machine, which takes a few minutes.
 3. On the **Configuration** page check `go2rtc_url` (`http://127.0.0.1:1984` is go2rtc on the same machine) and `storage_path`.
 4. Start it, turn on **Show in sidebar** and enable your cameras in the live view or in the settings.
 
 All options, tuning and advice for a NAS are in the [documentation of the add-on](go2rtc_nvr/DOCS.md). What is new is in the [changelog](CHANGELOG.md).
 
-## Run standalone
+## Run with Docker
+
+Home Assistant is not needed. [docker-compose.yml](docker-compose.yml) starts the NVR together with go2rtc, on `amd64` and `arm64`:
+
+```bash
+mkdir nvr && cd nvr
+curl -O https://raw.githubusercontent.com/kubonm/go2rtc-nvr/main/docker-compose.yml
+docker compose up -d
+```
+
+1. Add your cameras in go2rtc at **http://localhost:1984**. That page has no password, so it opens only on the computer that runs Docker. If you already have go2rtc, remove the service from the file and enter its address in `GO2RTC_URL`.
+2. Open **http://\<address\>:8090** and choose a password. A short guide then finds the cameras and starts recording.
+
+| Variable | Description |
+| --- | --- |
+| `TZ` | Time zone, for example `Europe/Bratislava` |
+| `GO2RTC_URL` | Address of go2rtc, read on the first start only |
+| `NVR_PASSWORD` | Sets the password of `admin` at every start. Without it the browser asks for a new one |
+
+Settings are in `/config` and recordings in `/recordings`. Put the second one on a large disk. To update, run `docker compose pull && docker compose up -d`.
+
+**Forgotten password:** start the container once with `NVR_PASSWORD`. Passwords of other users can be changed in **Settings → Users**.
+
+## Run without Docker
 
 It is a single binary for Linux, Windows and macOS. Building it takes only Go 1.24 or newer:
 
@@ -101,7 +137,7 @@ It is a single binary for Linux, Windows and macOS. Building it takes only Go 1.
 git clone https://github.com/kubonm/go2rtc-nvr.git
 cd go2rtc-nvr
 CGO_ENABLED=0 go build -C go2rtc_nvr/src -ldflags="-s -w" -o ../../go2rtc-nvr .
-./go2rtc-nvr -go2rtc http://127.0.0.1:1984 -discover
+./go2rtc-nvr -go2rtc http://127.0.0.1:1984
 ```
 
 <details>
@@ -110,27 +146,31 @@ CGO_ENABLED=0 go build -C go2rtc_nvr/src -ldflags="-s -w" -o ../../go2rtc-nvr .
 ```powershell
 $env:CGO_ENABLED="0"
 go build -C go2rtc_nvr/src -ldflags="-s -w" -o ../../go2rtc-nvr.exe .
-.\go2rtc-nvr.exe -go2rtc http://127.0.0.1:1984 -discover
+.\go2rtc-nvr.exe -go2rtc http://127.0.0.1:1984
 ```
 
 </details>
 
-Then open **http://localhost:8090**.
+Then open **http://localhost:8090** and choose a password.
 
 <details>
 <summary>Command line options</summary>
+
+The variables of the Docker image work here as well.
 
 | Option | Default | Description |
 | --- | --- | --- |
 | `-config` | `config.json` | Configuration file |
 | `-data` | `nvr_data` | Folder for recordings (together with `-ha-options` for this run only) |
 | `-addr` | `:8090` | Address to listen on |
-| `-name` | `go2rtc NVR` | Name shown in the header |
+| `-name` | `NVR (go2rtc)` | Name shown in the header |
 | `-go2rtc` | — | Adds a go2rtc server |
-| `-discover` | `false` | Looks for cameras on the go2rtc servers at the start |
+| `-discover` | `false` | Looks for cameras on the go2rtc servers at every start, not only the first one |
 | `-enable-active` | `false` | Enables cameras that are in use when they are first found |
+| `-no-login` | `false` | Asks for no password, for example behind a proxy that does (`NVR_NO_LOGIN=1`) |
 | `-ingress-only` | `false` | Accepts only requests from Home Assistant ingress and from this machine |
 | `-ha-options` | — | Options of the Home Assistant add-on (`/data/options.json`) |
+| `-health` | — | Checks a running NVR and ends |
 
 </details>
 
@@ -146,27 +186,41 @@ Then open **http://localhost:8090**.
 
 go2rtc starts `ffmpeg` for every snapshot of an H.264 or H.265 stream, and that is the most expensive part of the whole setup. `hybrid` therefore asks for as few as it can. Choose `bitrate` for the lowest possible load.
 
-If a camera records too much or too little, turn on **⋮ → Motion diagnostics** in the live view and see [Tuning motion detection](go2rtc_nvr/DOCS.md#tuning-motion-detection).
+If a camera records too much, mark the needless clips as **false alarms** and apply what the NVR suggests. For more, see [Tuning motion detection](go2rtc_nvr/DOCS.md#tuning-motion-detection).
 
 ## Shortcuts
 
-| Key | In Playback |
+| Key | In Playback and the live view |
 | --- | --- |
 | `Space` | Play or pause |
-| `J` / `L` | 10 seconds back / forward |
-| `←` / `→` | Previous / next clip |
+| `←` / `→` | 10 seconds back / forward, also `J` / `L` |
+| `↑` / `↓` | Newer / older clip |
 | `,` / `.` | One frame back / forward |
 | `1`–`9` / `0` | Choose a camera / all of them |
+| `N` | Live picture of the camera |
+| `X` | Mark or unmark a false alarm |
 | `I` / `O` | Start / end of the section to export |
 | `S` | Save the picture |
 | `F` / `M` | Fullscreen / sound |
 | `+` / `-` | Zoom the timeline |
 
-Double-click a camera to enlarge it. On a phone, double-tap the side of the picture to skip 10 seconds.
+A click on the picture plays and pauses, a double click enlarges a camera or opens fullscreen. The wheel zooms at the cursor and dragging moves the picture. On a phone, double-tap the side of the picture to skip 10 seconds and zoom with two fingers.
 
 ## Security
 
-Port `8090` has no login. The add-on therefore answers only to Home Assistant, where you are already signed in, unless you turn off `ingress_only`. **Never expose the port of a standalone installation to the internet**; anybody who can reach it can watch and delete the recordings.
+- **In Home Assistant** you are already signed in, so the NVR asks for nothing and answers only to Home Assistant. Its administrators may do everything, other users only what you allow them. If you turn off `ingress_only`, port `8090` opens without a password and with all rights to everybody in your network.
+- **Everywhere else** it asks for a name and password. The owner is `admin`; add others in **Settings → Users**. The login protects the NVR in a home network, but the connection is not encrypted. For access from the internet use a VPN, or a reverse proxy with HTTPS.
+- **go2rtc** has no password by default. Do not open its port `1984` to others.
+
+**Settings → Users** gives each user a level for all cameras and, if needed, another one for a single camera:
+
+| Level | What it allows |
+| :--- | :--- |
+| No access | The user does not even see the name of the camera |
+| Live only | Live picture and snapshots |
+| Live and recordings | Also play, download and export recordings |
+| Watch and control | Also record by hand, lock clips and mark false alarms |
+| Control and delete | Also delete recordings |
 
 ## Development
 
@@ -177,7 +231,7 @@ go test -C go2rtc_nvr/src ./...
 docker build --target test go2rtc_nvr   # all checks including the race detector
 ```
 
-Home Assistant builds the add-on from this repository. To release a version, raise `version` in [`config.yaml`](go2rtc_nvr/config.yaml), describe it in both changelogs and push to `main`.
+Home Assistant builds the add-on from this repository. To release a version, raise `version` in [`config.yaml`](go2rtc_nvr/config.yaml), describe it in both changelogs and push to `main`. A tag such as `v2.0.0` on GitHub publishes the Docker image.
 
 ## Credits
 

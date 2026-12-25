@@ -1,5 +1,35 @@
 # Changelog
 
+## [2.1.0] - 2026-12-25
+- **Rights of users** for each camera: no access, live only, live and recordings, control, or also delete. They are set in Settings → Users and the server enforces them.
+- **In Home Assistant** the panel is now visible to all users, but those who are not administrators see nothing until you allow them something. See "Users" in the documentation if the panel does not appear for them.
+- **Outside of Home Assistant** you can add accounts with a name and password of their own. The owner signs in as `admin` with the existing password; everybody has to sign in once after the update.
+- **Picture preview** above the slider of the player, before you jump there.
+- **Notifications through ntfy** with a picture when something moves, with or without Home Assistant. See Settings → Notifications.
+- **History shows who** deleted recordings or changed settings, cameras, servers and rights.
+- **Save data**: on mobile data the live view uses the smaller stream.
+- **Playback starts by itself** when you open Playback, another day, a link or the next clip.
+
+## [2.0.0] - 2026-12-24
+- **New name in the sidebar**: NVR (go2rtc). Settings and recordings stay.
+- **False alarms**: mark a needless clip and the NVR suggests a better setting for that camera.
+- **Smallest size of motion** for each camera, for example to ignore cats.
+- **New live view** with the layout of Playback and a player for a single camera. The player has a button that goes live.
+- **Zoom** into the picture with the wheel or two fingers, live and recorded.
+- **Clips close to each other are one event** in the lists.
+- **Keys**: `←` `→` skip 10 seconds, `↑` `↓` change the clip, a click on the picture plays and pauses.
+- **Clear disk** and a **history** of outages and deletions in Settings.
+- The NVR also runs without Home Assistant, in Docker and with its own password.
+
+## [1.9.1] - 2026-12-24
+- **The player is now in the picture** and fades out while a recording plays; move the mouse to bring it back. On a phone it stays below the picture.
+- The time over the slider is no longer cut off.
+
+## [1.9.0] - 2026-12-24
+- **Slider under the picture** to move within a recording without zooming the timeline.
+- **Better use of the screen in Playback**: a larger picture without black bars, clips and cameras next to it, sizes that follow the window.
+- **Controls in fullscreen**, including the slider.
+
 ## [1.8.0] - 2026-12-24
 - **Native look**: the NVR now uses the header, tabs, cards, menus, font, language and colors of Home Assistant. Phones show one header instead of two.
 - **Camera details** in HD open with a click, with recording, sound, snapshot and the latest clips.

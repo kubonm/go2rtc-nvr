@@ -105,8 +105,8 @@ func TestHybridNeedsVisibleChange(t *testing.T) {
 	eventually(t, "reference frame", func() bool {
 		r.jpegMu.Lock()
 		defer r.jpegMu.Unlock()
-		_, percent, _ := r.jpeg.Observe(testmedia.JPEG(false))
-		return percent == 0
+		c, _ := r.jpeg.Observe(testmedia.JPEG(false))
+		return c.Area == 0
 	})
 	time.Sleep(600 * time.Millisecond) // bitrate baseline
 	r.fake.FrameSize.Store(6000)
@@ -122,6 +122,9 @@ func TestHybridNeedsVisibleChange(t *testing.T) {
 	eventually(t, "motion recording", func() bool { return r.Status().RecordingTrigger == triggerMotion })
 	r.fake.FrameSize.Store(1000)
 	eventually(t, "clip to end", func() bool { return len(r.clips()) == 1 })
+	if c := r.clips()[0]; c.MotionSize < 5 || c.MotionRatio < 1.5 || len(c.MotionMap) != 9 {
+		t.Errorf("motion was not measured: %+v", c)
+	}
 }
 
 func TestHybridSavesSnapshots(t *testing.T) {

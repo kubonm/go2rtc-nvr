@@ -23,8 +23,8 @@ const (
 )
 
 const (
-	currentVersion    = 3
-	defaultServerName = "go2rtc NVR"
+	currentVersion    = 4
+	defaultServerName = "NVR (go2rtc)"
 	defaultListenAddr = ":8090"
 	defaultDataDir    = "nvr_data"
 )
@@ -84,6 +84,7 @@ type Camera struct {
 	BitrateMinBytes    int     `json:"bitrate_min_bytes,omitempty"`
 	BitrateConsecutive int     `json:"bitrate_consecutive,omitempty"`
 	JPEGAreaPercent    float64 `json:"jpeg_area_percent,omitempty"`
+	MinMotionPercent   float64 `json:"min_motion_percent,omitempty"` // smaller objects are ignored
 	Zones              []Zone  `json:"zones,omitempty"`
 }
 
@@ -107,6 +108,12 @@ type HAOptions struct {
 	MaxStorageGB  float64 `json:"max_storage_gb"`
 }
 
+// Login holds the password of the owner of an NVR outside of Home Assistant.
+type Login struct {
+	Hash string `json:"hash"`
+	Key  string `json:"key"` // signs the sessions of all accounts
+}
+
 // Data is the plain configuration document as stored on disk.
 type Data struct {
 	Version    int        `json:"config_version,omitempty"`
@@ -116,6 +123,9 @@ type Data struct {
 	Servers    []Server   `json:"servers"`
 	Defaults   Defaults   `json:"defaults"`
 	Cameras    []Camera   `json:"cameras"`
+	Login      Login      `json:"login,omitzero"`
+	Users      []User     `json:"users,omitempty"`
+	Notify     Notify     `json:"notify"`
 	HAOptions  *HAOptions `json:"ha_options,omitempty"`
 
 	// Single-server fields of the first releases, migrated on load.
@@ -225,6 +235,15 @@ func (c *Config) SetDataDir(dir string) error {
 		c.dataDirOverride = ""
 	}
 	return err
+}
+
+// Sibling returns the path of a file next to the configuration, or "" when the
+// configuration is only in memory.
+func (c *Config) Sibling(name string) string {
+	if c.path == "" {
+		return ""
+	}
+	return filepath.Join(filepath.Dir(c.path), name)
 }
 
 func (c *Config) Save() error {
@@ -371,6 +390,11 @@ func (d Data) clone() Data {
 	for i := range d.Cameras {
 		d.Cameras[i].Zones = slices.Clone(d.Cameras[i].Zones)
 	}
+	d.Users = slices.Clone(d.Users)
+	for i := range d.Users {
+		d.Users[i] = d.Users[i].clone()
+	}
+	d.Notify = d.Notify.clone()
 	if d.HAOptions != nil {
 		opt := *d.HAOptions
 		d.HAOptions = &opt

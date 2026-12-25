@@ -1,11 +1,13 @@
 // Gallery of all recordings, newest first.
-import { $, api, attempt, dayKey, dayName, dayStart, h, icon, iconButton, parseDay, pref, toClip, videoURL } from './util.js';
+import { $, api, attempt, clock, dayKey, dayName, dayStart, h, icon, iconButton, parseDay, pref, toClip, videoURL } from './util.js';
 import { t } from './i18n.js';
-import { state } from './state.js';
+import { can, state } from './state.js';
 import { openMenu } from './menu.js';
 import { openCalendar } from './calendar.js';
 import { clipCard } from './live.js';
-import { clips, deleteClips, openRecording, toggleLock } from './playback.js';
+import { clips, groupEvents } from './clips.js';
+import { deleteClips, openRecording, toggleLock } from './playback.js';
+import { markFalse } from './tuning.js';
 
 const PAGE = 60;
 let active = false, trigger = '', date = '', dates = [], list = [], request = 0;
@@ -42,6 +44,7 @@ async function load(more) {
   if ($('ev-cam').value) query.set('camera', $('ev-cam').value);
   if (date) query.set('date', date);
   if (trigger === 'locked') query.set('locked', 1);
+  else if (trigger === 'false_alarm') query.set('false_alarm', 1);
   else if (trigger) query.set('trigger', trigger);
   if (more && list.length) query.set('to', list.at(-1).start_time);
   const data = await api.get('api/recordings?' + query);
@@ -55,14 +58,14 @@ async function load(more) {
 }
 
 function renderFilters() {
-  const names = new Map([...state.recorded, ...state.cameras].map(c => [c.id, c.name]));
+  const names = new Map([...state.recorded, ...state.cameras.filter(c => can('view', c.id))].map(c => [c.id, c.name]));
   const select = $('ev-cam'), value = select.value;
   select.replaceChildren(...[['', t('all_cameras')], ...names].map(([v, text]) => h('option', { value: v }, text)));
   select.value = names.has(value) ? value : '';
   $('ev-date').lastElementChild.textContent = date ? dayName(parseDay(date)) : t('all_days');
-  $('ev-triggers').replaceChildren(...['', 'motion', 'manual', 'continuous', 'locked'].map(name =>
+  $('ev-triggers').replaceChildren(...['', 'motion', 'manual', 'continuous', 'locked', 'false_alarm'].map(name =>
     h('button', { type: 'button', class: `chip t-${name}`, 'aria-pressed': String(trigger === name), onclick: () => { trigger = name; attempt(load); } },
-      name === 'locked' ? icon('lock') : name && h('span', { class: 'dot' }), name ? t(name) : t('all'))));
+      name === 'locked' ? icon('lock') : name === 'false_alarm' ? icon('false-alarm') : name && h('span', { class: 'dot' }), name ? t(name) : t('all'))));
 }
 
 function pickDate() {
@@ -71,32 +74,55 @@ function pickDate() {
   openCalendar($('ev-date'), { day: list[0]?.start || Date.now(), dates: new Set(dates), onPick: ms => pick(dayKey(ms)) });
 }
 
-function clipMenu(anchor, clip) {
+const opened = new Set(); // events shown with all their clips, by the id of the first one
+
+function clipMenu(anchor, event) {
+  const [clip] = event, one = event.length === 1, motion = event.filter(c => c.trigger === 'motion');
+  const all = need => event.every(c => can(need, c.camera_id));
+  const marked = motion.length > 0 && motion.every(c => c.false_alarm), locked = event.every(c => c.locked);
   openMenu(anchor, [
-    { icon: 'download', label: t('download'), href: videoURL(clip, true) },
-    { icon: clip.locked ? 'lock-open' : 'lock', label: t(clip.locked ? 'unlock' : 'lock'), run: async () => { await toggleLock(clip); render(); } },
+    one && { icon: 'download', label: t('download'), href: videoURL(clip, true) },
+    all('control') && { icon: locked ? 'lock-open' : 'lock', label: t(locked ? 'unlock' : 'lock'), run: async () => {
+      for (const c of event) if (!!c.locked === locked) await toggleLock(c);
+      render();
+    } },
+    motion.length > 0 && all('control') && { icon: 'false-alarm', label: t('false_alarm'), checked: marked, run: async () => { await markFalse(motion, !marked); render(); } },
     '-',
-    { icon: 'delete', label: t('delete'), danger: true, disabled: clip.locked, run: () => deleteClips([clip.id]) },
+    all('delete') && { icon: 'delete', label: t('delete'), danger: true, disabled: locked, run: () => deleteClips(event.map(c => c.id)) },
   ]);
 }
 
 function render() {
   const names = new Map(state.cameras.map(c => [c.id, c.name]));
+  const name = clip => names.get(clip.camera_id) || clip.camera_name;
   const nodes = [];
   let day = null, grid;
-  for (const clip of list) {
-    if (clips.hidden.has(clip.id)) continue;
-    if (dayStart(clip.start) !== day) {
-      day = dayStart(clip.start);
+
+  const card = event => {
+    const [first] = event, many = event.length > 1, cams = [...new Set(event.map(c => c.camera_id))];
+    const shown = !many ? first : { ...first, count: event.length, duration_sec: (Math.max(...event.map(c => c.end)) - first.start) / 1000 };
+    const more = iconButton('dots', t('more'), () => clipMenu(more, event));
+    return h('div', { class: 'event' },
+      clipCard({ ...shown, camera_name: [...new Set(event.map(name))].join(', ') }, () => openRecording(cams, first.start)),
+      h('div', { class: 'marks' },
+        marked && event.some(c => c.start > marked) && h('span', { class: 'new' }, t('new')),
+        event.some(c => c.locked) && icon('lock'),
+        event.every(c => c.false_alarm) && icon('false-alarm')),
+      many && iconButton('down', t('expand_event'), () => { opened.add(first.id); render(); }, 'expand'),
+      (!many || can('control')) && more);
+  };
+
+  for (const event of groupEvents(list.filter(c => !clips.hidden.has(c.id)))) {
+    const [first] = event;
+    if (dayStart(first.start) !== day) {
+      day = dayStart(first.start);
       nodes.push(h('h2', { class: 'day-title' }, dayName(day)), grid = h('div', { class: 'events-grid' }));
     }
-    const more = iconButton('dots', t('more'), () => clipMenu(more, clip));
-    grid.append(h('div', { class: 'event' },
-      clipCard({ ...clip, camera_name: names.get(clip.camera_id) || clip.camera_name }, () => openRecording(clip.camera_id, clip.start)),
-      h('div', { class: 'marks' },
-        marked && clip.start > marked && h('span', { class: 'new' }, t('new')),
-        clip.locked && icon('lock')),
-      more));
+    if (event.length === 1 || !opened.has(first.id)) { grid.append(card(event)); continue; }
+    grid.append(h('section', { class: 'event-open' },
+      h('header', {}, h('strong', {}, `${clock(first.start)} – ${clock(Math.max(...event.map(c => c.end)))}`), h('span', { class: 'spacer' }),
+        iconButton('up', t('collapse_event'), () => { opened.delete(first.id); render(); })),
+      h('div', { class: 'events-grid' }, event.toReversed().map(clip => card([clip])))));
   }
   if (!nodes.length) nodes.push(h('div', { class: 'empty' }, icon('history'), h('p', {}, t('no_recordings'))));
   $('ev-list').replaceChildren(...nodes);

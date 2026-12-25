@@ -5,12 +5,14 @@ import (
 	"context"
 	"errors"
 	"flag"
+	"fmt"
 	"log"
 	"net"
 	"net/http"
 	"os"
 	"os/signal"
 	"slices"
+	"strconv"
 	"syscall"
 	"time"
 
@@ -33,6 +35,8 @@ type flags struct {
 	discover     bool
 	enableActive bool
 	ingressOnly  bool
+	noLogin      bool
+	health       bool
 }
 
 func parseFlags() flags {
@@ -46,13 +50,27 @@ func parseFlags() flags {
 	flag.BoolVar(&f.discover, "discover", false, "Discover cameras from all go2rtc servers on startup")
 	flag.BoolVar(&f.enableActive, "enable-active", false, "Enable discovered streams that are active in go2rtc")
 	flag.BoolVar(&f.ingressOnly, "ingress-only", false, "Accept only requests from Home Assistant ingress and from this machine")
+	flag.BoolVar(&f.noLogin, "no-login", envBool("NVR_NO_LOGIN"), "Do not ask for a password, for example behind a proxy that does")
+	flag.BoolVar(&f.health, "health", false, "Ask the running NVR whether it works and exit")
 	flag.Parse()
 	return f
 }
 
+func envBool(name string) bool {
+	on, _ := strconv.ParseBool(os.Getenv(name))
+	return on
+}
+
 func main() {
+	f := parseFlags()
+	if f.health {
+		if err := checkHealth(f); err != nil {
+			log.Fatal(err)
+		}
+		return
+	}
 	log.Printf("go2rtc-nvr %s", version)
-	if err := run(parseFlags()); err != nil {
+	if err := run(f); err != nil {
 		log.Fatal(err)
 	}
 }
@@ -74,8 +92,20 @@ func run(f flags) error {
 			log.Printf("warning: add-on options ignored: %v", err)
 		}
 	}
+	if firstStart {
+		// Only a starting point; later the web UI decides.
+		setIfEmpty(&f.go2rtcURL, os.Getenv("GO2RTC_URL"))
+		setIfEmpty(&f.data, os.Getenv("NVR_DATA"))
+	}
 	if err := applyFlags(cfg, f, firstStart); err != nil {
 		return err
+	}
+	// Home Assistant signs its users in by itself.
+	askPassword := f.haOptions == "" && !f.ingressOnly && !f.noLogin
+	if password := os.Getenv("NVR_PASSWORD"); askPassword && password != "" {
+		if err := web.EnsurePassword(cfg, password); err != nil {
+			return fmt.Errorf("NVR_PASSWORD: %w", err)
+		}
 	}
 
 	snap := cfg.Snapshot()
@@ -89,7 +119,14 @@ func run(f flags) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	handler := web.NewServer(cfg, store, mgr, client, version).Handler()
+	server := web.NewServer(cfg, store, mgr, client, version)
+	if askPassword {
+		server = server.WithLogin()
+	}
+	if f.haOptions != "" || f.ingressOnly {
+		server = server.WithHomeAssistant(!f.ingressOnly)
+	}
+	handler := server.Handler()
 	if f.ingressOnly {
 		handler = web.IngressOnly(handler)
 	}
@@ -104,6 +141,9 @@ func run(f flags) error {
 		return err
 	}
 	log.Printf("listening on %s, recordings in %s", ln.Addr(), snap.DataDir)
+	if askPassword && cfg.Snapshot().Login.Hash == "" {
+		log.Printf("no password yet: open the NVR in a browser and choose one")
+	}
 
 	mgr.Start()
 	if firstStart || f.discover {
@@ -182,4 +222,39 @@ func discover(ctx context.Context, mgr *nvr.Manager, enableActive bool) {
 		case <-time.After(delay):
 		}
 	}
+}
+
+func setIfEmpty(v *string, def string) {
+	if *v == "" {
+		*v = def
+	}
+}
+
+// checkHealth serves the health check of the Docker image, which has no curl.
+func checkHealth(f flags) error {
+	addr := f.addr
+	if addr == "" {
+		cfg, _, err := config.Load(f.config)
+		if err != nil {
+			return err
+		}
+		addr = cfg.Snapshot().ListenAddr
+	}
+	host, port, err := net.SplitHostPort(addr)
+	if err != nil {
+		return err
+	}
+	if ip := net.ParseIP(host); host == "" || (ip != nil && ip.IsUnspecified()) {
+		host = "127.0.0.1"
+	}
+	client := http.Client{Timeout: 5 * time.Second}
+	resp, err := client.Get("http://" + net.JoinHostPort(host, port) + "/api/ping")
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return fmt.Errorf("the NVR answers %s", resp.Status)
+	}
+	return nil
 }

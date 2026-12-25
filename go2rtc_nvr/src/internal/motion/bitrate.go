@@ -148,10 +148,31 @@ func (d *BitrateDetector) AverageBytes() int { return int(math.Round(d.average))
 // BaselineBytes is the usual P-frame size of a quiet scene.
 func (d *BitrateDetector) BaselineBytes() float64 { return d.baseline }
 
+// NoiseRise is how far the noise of the camera alone lifts the threshold,
+// relative to the usual frame size.
+func (d *BitrateDetector) NoiseRise() float64 {
+	return d.noise * noiseFactor / max(d.baseline, d.minBytes)
+}
+
+// SensitivityAbove returns the lowest sensitivity setting with which frames of
+// the given ratio to a quiet scene no longer count as motion. It is the inverse
+// of ThresholdBytes.
+func SensitivityAbove(ratio, noiseRise float64) float64 {
+	rise := ratio - 1
+	if noiseRise >= rise {
+		return 1 + rise/maxRise
+	}
+	return 1 + rise/minRise
+}
+
+// ThresholdRatio is the ratio at which a sensitivity setting triggers.
+func ThresholdRatio(sensitivity, noiseRise float64) float64 {
+	rise := sensitivity - 1
+	return 1 + min(max(noiseRise, rise*minRise), rise*maxRise)
+}
+
 // ThresholdBytes is the average size that counts as motion. The sensitivity sets
 // the rise for a camera with ordinary noise.
 func (d *BitrateDetector) ThresholdBytes() float64 {
-	base := max(d.baseline, d.minBytes)
-	rise := base * (d.sensitivity - 1)
-	return base + min(max(d.noise*noiseFactor, rise*minRise), rise*maxRise)
+	return max(d.baseline, d.minBytes) * ThresholdRatio(d.sensitivity, d.NoiseRise())
 }

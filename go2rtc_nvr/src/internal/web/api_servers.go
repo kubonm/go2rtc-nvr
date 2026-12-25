@@ -53,6 +53,7 @@ func (s *Server) createServer(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
+	s.did(r, "server_new", srv.Name)
 	resp := map[string]any{"id": srv.ID, "added": 0}
 	if r.URL.Query().Get("discover") == "1" {
 		added, err := s.mgr.Discover(r.Context(), srv.ID, false)
@@ -73,16 +74,21 @@ func (s *Server) updateServer(w http.ResponseWriter, r *http.Request) error {
 	if err := s.cfg.UpdateServer(r.PathValue("id"), patch.Apply); err != nil {
 		return err
 	}
+	if srv, err := s.cfg.Server(r.PathValue("id")); err == nil {
+		s.did(r, "server", srv.Name)
+	}
 	s.mgr.SyncCameras()
 	return s.listServers(w, r)
 }
 
 func (s *Server) deleteServer(w http.ResponseWriter, r *http.Request) error {
 	withCameras := r.URL.Query().Get("delete_cameras") != "0"
+	old, _ := s.cfg.Server(r.PathValue("id"))
 	err := s.cfg.Update(func(d *config.Data) error { return d.RemoveServer(r.PathValue("id"), withCameras) })
 	if err != nil {
 		return err
 	}
+	s.did(r, "server_gone", old.Name)
 	s.mgr.SyncCameras()
 	return s.listServers(w, r)
 }
