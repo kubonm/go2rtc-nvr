@@ -14,18 +14,18 @@ function lastBefore(list, ms) {
   return lo - 1;
 }
 
-const EVENT_GAP = 60e3;
+const EVENT_GAP = 60e3, LONG = 2 * 60e3;
 
 /**
  * Joins clips that follow each other closely, also of several cameras, into
  * events. Returns the newest event first, and each one as its clips from the
- * oldest. Continuous recording has no events.
+ * oldest. Continuous recording has no events, also not the one of a Tapo camera.
  */
 export function groupEvents(list) {
   const events = [];
   let open = null, end = 0;
   for (const clip of list.toSorted(byStart)) {
-    if (clip.trigger === 'continuous') {
+    if (clip.trigger === 'continuous' || (clip.external && clip.end - clip.start > LONG)) {
       events.push([clip]);
     } else if (open && clip.start - end <= EVENT_GAP) {
       open.push(clip);
@@ -138,6 +138,16 @@ export class ClipIndex extends EventTarget {
       if (ms < list[i].end) return list[i];
     }
     return null;
+  }
+
+  /** {clip, distance in ms} of the clip closest to ms that passes the test, or null. */
+  nearest(cameraIds, ms, test) {
+    let best = null;
+    for (const clip of cameraIds.flatMap(id => this.of(id))) {
+      const distance = Math.max(clip.start - ms, ms - clip.end, 0);
+      if ((!best || distance < best.distance) && test(clip)) best = { clip, distance };
+    }
+    return best;
   }
 
   next(cameraId, ms) { return this.of(cameraId)[lastBefore(this.of(cameraId), ms) + 1] || null; }

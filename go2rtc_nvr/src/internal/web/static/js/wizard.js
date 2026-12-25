@@ -26,7 +26,7 @@ export async function openWizard() {
     await loadCameras();
     if (!state.cameras.length) throw new Error(t('wizard_no_streams'));
     const boxes = state.cameras.map(c => [c, toggle('', { checked: c.enabled || state.cameras.length <= 8, 'aria-label': c.name })]);
-    const mode = select(['hybrid', 'bitrate', 'continuous', 'off'].map(m => [m, t('mode_' + m)]), config.defaults.motion_mode);
+    const mode = select(['hybrid', 'bitrate', 'continuous', 'off', 'live'].map(m => [m, t('mode_' + m)]), config.defaults.motion_mode);
     choice = { boxes, mode };
     const { health } = state;
     body.replaceChildren(h('p', { class: 'muted' }, t('wizard_cameras')),

@@ -50,6 +50,35 @@ export const wsURL = path => url(path).replace(/^http/, 'ws');
 export const thumbURL = clip => url(`api/recordings/${encodeURIComponent(clip.id)}/thumb.jpg`);
 export const videoURL = (clip, download) => url(`api/recordings/${encodeURIComponent(clip.id)}/video.mp4${download ? '?download=1' : ''}`);
 
+/**
+ * Draws a list again without moving what somebody is looking at: new rows may
+ * come above it. Rows are recognized by data-clip, loaded pictures are reused.
+ */
+export function redraw(box, nodes, scroller = box) {
+  const top = () => (scroller === document.scrollingElement ? 0 : scroller.getBoundingClientRect().top);
+  const place = el => el.getBoundingClientRect().top - top();
+  const scroll = scroller.scrollTop;
+  const seen = scroll > 0 && [...box.querySelectorAll('[data-clip]')].find(el => place(el) + el.offsetHeight > 0);
+  const offset = seen && place(seen);
+  const pictures = new Map([...box.querySelectorAll('img')].filter(img => img.complete).map(img => [img.src, img]));
+  box.replaceChildren(...nodes);
+  for (const img of box.querySelectorAll('img')) {
+    const loaded = pictures.get(img.src);
+    if (loaded && !loaded.isConnected) img.replaceWith(loaded);
+  }
+  scroller.scrollTop = scroll;
+  const same = seen && box.querySelector(`[data-clip="${CSS.escape(seen.dataset.clip)}"]`);
+  if (same) scroller.scrollTop += place(same) - offset;
+}
+
+/** Whether what el shows has changed. Drawing it for nothing would take buttons away under a finger. */
+export function outdated(el, ...what) {
+  const key = JSON.stringify(what);
+  if (el.shownKey === key) return false;
+  el.shownKey = key;
+  return true;
+}
+
 async function call(method, path, body) {
   const res = await fetch(url(path), {
     method,

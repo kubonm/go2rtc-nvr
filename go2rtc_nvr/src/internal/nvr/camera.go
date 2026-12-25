@@ -122,7 +122,7 @@ func NewCameraWorker(cfg config.EffectiveCamera, client *go2rtc.Client, store *S
 func (w *CameraWorker) Start() {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	if w.ctx != nil || !w.cfg.Enabled || w.cfg.Server.URL == "" {
+	if w.ctx != nil || !w.cfg.Enabled || w.cfg.Server.URL == "" || w.cfg.MotionMode == config.ModeLive {
 		return
 	}
 	w.ctx, w.cancel = context.WithCancel(context.Background())
@@ -229,7 +229,7 @@ func (w *CameraWorker) statusLocked() CameraStatus {
 		PostRecordSeconds:  w.cfg.PostRecordSeconds,
 		BitrateSensitivity: w.cfg.BitrateSensitivity,
 		MinMotionPercent:   w.cfg.MinMotionPercent,
-		Connected:          w.init != nil,
+		Connected:          w.init != nil || (w.cfg.Enabled && w.cfg.MotionMode == config.ModeLive), // on demand
 		Codecs:             w.codecs,
 		FPS:                w.fps,
 		BitrateKbps:        w.kbps,

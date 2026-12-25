@@ -62,6 +62,7 @@ The NVR keeps one connection per camera and shares it between recording, motion 
 - Several cameras in sync, 0.5× to 16×. Enlarge one of them without losing the moment.
 - Zoom into the picture with the wheel or two fingers, live and recorded.
 - One button from a recording to the live picture of the same camera and back.
+- Recordings of Tapo cameras that Home Assistant copies from their SD cards, in the same timeline.
 - A slider for the current recording, and a timeline from days to minutes, with scrubbing, thumbnails and filters. Time without recordings is skipped.
 - A picture preview above the slider, before you jump there.
 - Fullscreen with controls. The layout scales with the window, from a phone to a large monitor.

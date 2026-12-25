@@ -14,6 +14,7 @@ const views = { live: liveView, playback: playbackView, events: eventsView, sett
 const each = (method, ...args) => Object.values(views).forEach(view => view[method]?.(...args));
 const tabs = [...document.querySelectorAll('.tabs button')];
 let current = null;
+const places = new Map(); // how far the views are scrolled
 
 /** Opens "#view" or "#view/argument/argument"; the arguments are used once. */
 function route() {
@@ -22,7 +23,9 @@ function route() {
   const next = name in views && !tabs.find(btn => btn.dataset.tab === name).hidden ? name : 'live';
   if (args.length) history.replaceState(null, '', '#' + next);
   if (next === current && !args.length) return;
-  if (next !== current) {
+  const changed = next !== current;
+  if (changed) {
+    places.set(current, scrollY);
     views[current]?.hide();
     current = next;
     for (const btn of tabs) btn.setAttribute('aria-selected', String(btn.dataset.tab === next));
@@ -32,6 +35,7 @@ function route() {
     setPanelPath('/' + next);
   }
   views[next].show(...args);
+  if (changed && !args.length && next !== 'playback') scrollTo(0, places.get(next) || 0);
 }
 
 /** The address of the panel in Home Assistant changed, e.g. by a link in a dashboard. */

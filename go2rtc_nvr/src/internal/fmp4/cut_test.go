@@ -2,6 +2,7 @@ package fmp4
 
 import (
 	"bytes"
+	"encoding/binary"
 	"errors"
 	"os"
 	"path/filepath"
@@ -135,5 +136,47 @@ func TestReadClipSurvivesDamage(t *testing.T) {
 	}
 	for n := range raw[moov:] {
 		_, _ = ReadClip(bytes.NewReader(raw[:moov+n]))
+	}
+}
+
+// shortOffsets rewrites co64 tables as stco, the way ffmpeg saves small files.
+func shortOffsets(b []byte) (out []byte) {
+	for len(b) >= 8 {
+		size := binary.BigEndian.Uint32(b)
+		name, body := string(b[4:8]), b[8:size]
+		switch name {
+		case "moov", "trak", "mdia", "minf", "stbl":
+			body = shortOffsets(body)
+		case "co64":
+			name = "stco"
+			short := bytes.Clone(body[:8])
+			for i := 8; i < len(body); i += 8 {
+				short = append(short, body[i+4:i+8]...)
+			}
+			body = short
+		}
+		out = binary.BigEndian.AppendUint32(out, uint32(8+len(body)))
+		out = append(append(out, name...), body...)
+		b = b[size:]
+	}
+	return out
+}
+
+func TestReadClipOfOtherPrograms(t *testing.T) {
+	raw, want := finalized(t, testmedia.Init(), 0, 50)
+	pos, err := findMoov(bytes.NewReader(raw))
+	if err != nil {
+		t.Fatal(err)
+	}
+	moov := shortOffsets(raw[pos:])
+	if !bytes.Contains(moov, []byte("stco")) {
+		t.Fatal("the test did not change anything")
+	}
+	got, err := ReadClip(bytes.NewReader(append(bytes.Clone(raw[:pos]), moov...)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(got.tracks, want.tracks) {
+		t.Error("the samples differ")
 	}
 }

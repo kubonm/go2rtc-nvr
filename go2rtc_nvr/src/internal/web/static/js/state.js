@@ -20,6 +20,9 @@ export function can(need, cameraId) {
   return enough(me.level) || Object.values(me.cameras || {}).some(enough);
 }
 
+/** Whether there are recordings from Tapo folders. */
+export const hasTapo = () => state.recorded.some(c => c.external);
+
 export async function loadMe() { state.me = await api.get('api/me'); }
 
 const changed = name => document.dispatchEvent(new CustomEvent(name));

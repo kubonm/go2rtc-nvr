@@ -2,6 +2,16 @@
 
 All notable changes to **NVR (go2rtc)** are documented in this file.
 
+## [2.2.0] - 2026-12-25
+- **Recordings of Tapo cameras in the timeline**: clips that the integration “Tapo: Cameras Control” copies from SD cards are shown next to the clips of the NVR, in Playback, Events and exports. Map each folder to its go2rtc camera in Settings → Recordings of Tapo cameras. The NVR only reads the files.
+- **Only watch**: a camera can be used just for the live view. Nothing is recorded and its stream is open only while somebody watches.
+- **Live view with less delay**: the picture comes through WebRTC straight from go2rtc when the browser can reach it, and as before otherwise. A camera that is not on the screen of the phone is not streamed.
+- **The timeline stays where you move it** while a recording plays. It follows the playback again when you bring the playhead back into view, choose a clip or skip.
+- **A click into an empty place of the timeline** plays the closest clip. Any click on the timeline starts playing.
+- **Player above the list of clips**: slider, pause, skipping and the next clip, the same as in the picture. A click on the clip that plays pauses it.
+- **Lists do not jump**: a new clip, another day on the timeline or the next clip no longer move what you are looking at, and pictures do not flicker. Events continue where you left them after you open a recording.
+- **Longer clips**: recording goes on for 25 seconds after motion instead of 10, so a clip has at least half a minute and there are fewer of them. A length you have chosen yourself stays; see Settings → Recording and motion to change it.
+
 ## [2.1.2] - 2026-12-25
 - **Sound of more cameras**: G.711 and PCM sound (PCMA, PCMU) is now recorded and played too. Until now only AAC was. Older recordings of such cameras stay silent.
 - **Sound does not stop at the next clip** in the app of Home Assistant and on iPhones.

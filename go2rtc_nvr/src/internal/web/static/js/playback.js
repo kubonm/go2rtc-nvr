@@ -2,14 +2,14 @@
 // timeline and clip list.
 import {
   $, addDays, api, attempt, bytes, clock, copyText, dayName, dayStart, debounce, duration, h, icon, iconButton,
-  keepAwake, parseDay, pref, pressed, saveBlob, setIcon, stamp, thumbURL, toast, toClip, url, videoURL,
+  keepAwake, outdated, parseDay, pref, redraw, pressed, saveBlob, setIcon, stamp, thumbURL, toast, toClip, url, videoURL,
 } from './util.js';
 import { linkTo } from './ha.js';
 import { openMenu } from './menu.js';
 import { openCalendar } from './calendar.js';
 import { t } from './i18n.js';
 import { confirmDialog, openDialog } from './dialogs.js';
-import { can, state } from './state.js';
+import { can, hasTapo, state } from './state.js';
 import { clips, groupEvents } from './clips.js';
 import { SyncPlayer } from './syncplayer.js';
 import { SeekBar } from './seekbar.js';
@@ -18,24 +18,28 @@ import { Stage } from './stage.js';
 import { sound } from './sound.js';
 import { markFalse } from './tuning.js';
 
-const TRIGGERS = ['motion', 'manual', 'continuous'];
+const TRIGGERS = () => ['motion', 'manual', 'continuous', ...(hasTapo() ? ['tapo'] : [])];
 const SPANS = [['24h', 24 * 3600e3], ['6h', 6 * 3600e3], ['1h', 3600e3], ['10m', 600e3]];
 const RATES = [.5, 1, 2, 4, 8, 16];
 
 const player = new SyncPlayer($('pb-stage'), clips);
 const timeline = new Timeline($('pb-timeline'), clips, {
-  seek: ms => goTo(snap(ms), { follow: false }),
+  seek: (ms, lane) => attempt(() => playAt(ms, lane)),
   scrub: (ms, done) => scrub(ms, done),
   view: () => { loadView(); updateSpans(); },
   range: (edge, ms) => setEdge(edge, ms),
 });
 
-const seekBar = new SeekBar($('pb-seek'), clips, (ms, done) => scrub(ms, done));
+// The player is in the picture and once more above the list of clips.
+const seekBars = [
+  new SeekBar($('pb-seek'), clips, (ms, done) => scrub(ms, done)),
+  new SeekBar($('cl-seek'), clips, (ms, done) => scrub(ms, done), { pictures: false }),
+];
 
 let mode = pref.get('pb.mode', 'single');
 let single = pref.get('pb.cam', '');
 let chosen = new Set(pref.get('pb.cams', [])); // empty = all cameras
-let triggers = new Set(pref.get('pb.triggers', TRIGGERS));
+let hidden = new Set(pref.get('pb.hidden', [])); // kinds of clips that are not shown
 let day = 0;
 let active = false, positioned = false, resume = false;
 let selecting = false;
@@ -46,7 +50,7 @@ const selected = new Set();
 const cameras = () => {
   const recorded = new Set(state.recorded.map(c => c.id));
   const known = new Set(state.cameras.map(c => c.id));
-  return [...state.cameras.filter(c => can('view', c.id) && (c.enabled || recorded.has(c.id))), ...state.recorded.filter(c => !known.has(c.id)).map(c => ({ ...c, removed: true }))];
+  return [...state.cameras.filter(c => can('view', c.id) && (c.enabled || recorded.has(c.id))), ...state.recorded.filter(c => !known.has(c.id)).map(c => ({ ...c, removed: !c.external }))];
 };
 const current = () => {
   const all = cameras();
@@ -58,26 +62,40 @@ const current = () => {
   }
   return [all.find(c => c.id === single) || all[0]].filter(Boolean);
 };
-const matches = clip => triggers.has(clip.trigger);
+const matches = clip => !hidden.has(clip.trigger);
 
 // --- Position ---
 
-/** Moves a click that just misses a clip onto its beginning. */
-function snap(ms) {
-  const slack = timeline.span / 150;
-  let best = null;
-  for (const cam of current()) {
-    if (clips.at(cam.id, ms)) return ms;
-    const next = clips.next(cam.id, ms);
-    if (next && next.start - ms < slack && (!best || next.start < best.start)) best = next;
+let lastClick = 0;
+/** A click on the timeline plays that moment, or the closest clip when there is none. */
+async function playAt(ms, lane) {
+  const click = ++lastClick, ids = current().map(c => c.id);
+  const slack = timeline.span / 150; // short clips are easy to miss
+  let hit = lane && clips.nearest([lane], ms, matches);
+  if (!(hit?.distance < slack)) {
+    hit = clips.nearest(ids, ms, matches);
+    if (hit?.distance !== 0) { // days not loaded yet may have a closer one
+      const reach = Math.min(hit?.distance ?? Infinity, 7 * SPANS[0][1]);
+      await clips.ensure(ms - reach, ms + reach);
+      if (click !== lastClick || !active) return;
+      hit = clips.nearest(ids, ms, matches);
+    }
   }
-  return best ? best.start : ms;
+  scrubSeek(null);
+  resumeAfterScrub = false;
+  if (!hit) return toast(t('no_recordings'));
+  goTo(hit.distance ? hit.clip.start : ms, { play: true });
 }
 
-function goTo(ms, { play = player.playing, follow = true } = {}) {
+function goTo(ms, { play = player.playing } = {}) {
+  listAway = false;
+  listTouched = -Infinity;
   player.seek(ms);
   if (play) player.play();
-  if (follow && (ms < timeline.start || ms > timeline.end)) timeline.setView(ms - timeline.span / 2);
+  reveal(ms);
+}
+function reveal(ms) {
+  if (!timeline.shows(ms)) timeline.setView(ms - timeline.span / 2);
 }
 
 let resumeAfterScrub = false;
@@ -100,8 +118,9 @@ const scrubSeek = (() => { // one seek at a time, so that every one shows its pi
 })();
 function scrub(ms, done) {
   if (player.playing) { resumeAfterScrub = true; player.pause(); }
-  if (!done) return scrubSeek(ms);
   scrubSeek(ms);
+  if (!done) return;
+  reveal(ms);
   if (resumeAfterScrub) { resumeAfterScrub = false; setTimeout(() => player.play(), 120); }
 }
 
@@ -188,12 +207,13 @@ function renderToolbar() {
   const chip = (label, on, click, removed) => h('button', { type: 'button', class: 'chip' + (removed ? ' removed' : ''), title: removed ? t('cam_removed') : '', 'aria-pressed': String(on), onclick: click },
     on && icon('check'), label);
   const all = cameras();
+  if (!outdated($('pb-cams'), mode, t('all'), [...shown], [...chosen], [...hidden], TRIGGERS(), all.map(c => [c.id, c.name, c.removed]))) return;
   $('pb-cams').replaceChildren(...[
     mode === 'together' && all.length > 1 && chip(t('all'), !all.some(c => chosen.has(c.id)), () => choose(null)),
     ...all.map(cam => chip(cam.name, shown.has(cam.id), () => choose(cam.id), cam.removed)),
   ].filter(Boolean));
-  $('pb-triggers').replaceChildren(...TRIGGERS.map(name =>
-    h('button', { type: 'button', class: `chip t-${name}`, 'aria-pressed': String(triggers.has(name)), onclick: () => toggleTrigger(name) },
+  $('pb-triggers').replaceChildren(...TRIGGERS().map(name =>
+    h('button', { type: 'button', class: `chip t-${name}`, 'aria-pressed': String(!hidden.has(name)), onclick: () => toggleTrigger(name) },
       h('span', { class: 'dot' }), t(name))));
 }
 
@@ -216,10 +236,9 @@ function saveChoice() {
 }
 
 function toggleTrigger(name) {
-  if (triggers.has(name) && triggers.size > 1) triggers.delete(name);
-  else if (triggers.has(name)) triggers = new Set(TRIGGERS); // never hide everything
-  else triggers.add(name);
-  pref.set('pb.triggers', [...triggers]);
+  if (!hidden.delete(name)) hidden.add(name);
+  if (TRIGGERS().every(kind => hidden.has(kind))) hidden.clear(); // never hide everything
+  pref.set('pb.hidden', [...hidden]);
   timeline.setFilter(matches);
   renderToolbar();
   renderList();
@@ -230,7 +249,7 @@ function renderTime() {
   const ms = player.cursor;
   $('pb-time').textContent = clock(ms);
   timeline.setCursor(ms, player.playing);
-  seekBar.show(player.visible.map(x => x.cam.id), ms);
+  for (const bar of seekBars) bar.show(player.visible.map(x => x.cam.id), ms);
   if (dayStart(ms) !== day) {
     day = dayStart(ms);
     $('pb-day').lastElementChild.textContent = dayName(ms);
@@ -248,7 +267,7 @@ function renderTime() {
 
 function renderLock() {
   const clip = player.currentClip;
-  $('pb-lock').hidden = !can('control', clip?.camera_id);
+  $('pb-lock').hidden = !can('control', clip?.camera_id) || !!clip?.external;
   $('pb-lock').disabled = !clip;
   pressed($('pb-lock'), clip?.locked);
   setIcon($('pb-lock'), clip?.locked ? 'lock' : 'lock-open');
@@ -256,20 +275,30 @@ function renderLock() {
 }
 
 let rows = [], listed = [], marked = '';
+let shownFor = '';
+let listAway = false, listTouched = -Infinity; // scrolled by hand, away from what plays
 function renderList() {
   if (!day) return;
   const cams = current();
   listed = clips.range(cams.map(c => c.id), day, addDays(day, 1)).filter(c => matches(c) && c.start >= day);
   for (const id of selected) if (!listed.some(c => c.id === id)) selected.delete(id);
   const names = new Map(cams.map(c => [c.id, c.name]));
-  const scroll = $('clips-list').scrollTop;
+  const what = [day, ...hidden, ...cams.map(c => c.id)].join();
+  if (what !== shownFor) { shownFor = what; listAway = false; }
+  $('clips-title').textContent = t('clips_n', { n: listed.length });
+  if (outdated($('clips-list'), what, t('motion'), selecting, [...opened], [...names.values()], listed.map(c => [c.id, c.locked, c.false_alarm]))) drawList(names);
+  markCurrent();
+  renderSelection();
+}
+
+function drawList(names) {
   rows = [];
   const nodes = [];
   let hour = null;
   for (const event of groupEvents(listed)) {
     const [first] = event, at = new Date(first.start).getHours();
     if (at !== hour) { hour = at; nodes.push(h('div', { class: 'hour' }, `${String(at).padStart(2, '0')}:00`)); }
-    const row = list => clipRow(list, names, cams.length > 1);
+    const row = list => clipRow(list, names, names.size > 1);
     if (event.length === 1) { nodes.push(row(event)); continue; }
     const open = opened.has(first.id);
     const toggle = iconButton(open ? 'up' : 'down', t(open ? 'collapse_event' : 'expand_event'), () => {
@@ -281,21 +310,18 @@ function renderList() {
     if (open) nodes.push(h('div', { class: 'event-clips' }, event.toReversed().map(clip => row([clip]))));
   }
   if (!listed.length) nodes.push(h('div', { class: 'empty' }, t('no_recordings')));
-  $('clips-list').replaceChildren(...nodes);
-  $('clips-list').scrollTop = scroll;
-  $('clips-title').textContent = t('clips_n', { n: listed.length });
+  redraw($('clips-list'), nodes);
   marked = '';
-  markCurrent();
-  renderSelection();
 }
 
 /** One clip, or an event made of several. */
 function clipRow(list, names, named) {
   const first = list[0], end = Math.max(...list.map(c => c.end)), many = list.length > 1;
   const cameras = [...new Set(list.map(c => names.get(c.camera_id)))];
-  const el = h('button', { type: 'button', class: 'clip', onclick: () => clickClip(list, el) },
+  const el = h('button', { type: 'button', class: 'clip' + (named ? ' named' : ''), data: { clip: (many ? 'event ' : '') + first.id }, onclick: () => clickClip(list, el) },
     selecting && h('input', { type: 'checkbox', tabIndex: -1 }),
     h('span', { class: 'shot' + (many ? ' stack' : '') }, first.has_thumb && h('img', { src: thumbURL(first), loading: 'lazy', alt: '' }),
+      h('span', { class: 'shot-state' }, icon('play'), icon('pause')),
       h('span', { class: 'len' }, duration((end - first.start) / 1000))),
     h('span', { class: 'clip-info' }, h('strong', {}, many ? `${clock(first.start)} – ${clock(end)}` : clock(first.start)),
       named && h('div', { title: cameras.join(', ') }, cameras.join(', ')),
@@ -306,26 +332,31 @@ function clipRow(list, names, named) {
   return el;
 }
 
+/** The row of what plays; in an open event the clip, not the event. */
+function currentRow() {
+  const now = rows.filter(([, row]) => row.classList.contains('now'));
+  return (now.find(([list]) => list.length === 1) || now[0])?.[1];
+}
+
 function markCurrent() {
   const playing = new Set(player.visible.map(x => x.clip?.id).filter(Boolean));
   const key = [...playing].join();
   if (key === marked) return;
   marked = key;
-  let first = null;
-  for (const [list, row] of rows) {
-    const on = list.some(clip => playing.has(clip.id));
-    row.classList.toggle('now', on);
-    if (on) first ??= row;
-  }
-  if (first && !selecting) { // scroll only the list, never the page
-    const box = $('clips-list');
-    const top = first.getBoundingClientRect().top - box.getBoundingClientRect().top + box.scrollTop;
-    if (top < box.scrollTop + 40 || top + first.offsetHeight > box.scrollTop + box.clientHeight) box.scrollTop = top - box.clientHeight / 3;
+  for (const [list, row] of rows) row.classList.toggle('now', list.some(clip => playing.has(clip.id)));
+  const row = currentRow();
+  if (row && !selecting && !listAway) { // scroll only the list, never the page
+    const box = $('clips-list'), HOUR_ROW = 28;
+    const top = row.getBoundingClientRect().top - box.getBoundingClientRect().top - HOUR_ROW, bottom = top + HOUR_ROW + row.offsetHeight - box.clientHeight;
+    if (top >= 0 && bottom <= 0) return;
+    if (performance.now() - listTouched < 15e3) { listAway = true; return; }
+    if (top < -row.offsetHeight || bottom > row.offsetHeight) box.scrollTop += top - box.clientHeight / 3;
+    else box.scrollTop += top < 0 ? top : bottom;
   }
 }
 
-function clickClip(list) {
-  if (!selecting) return goTo(list[0].start, { play: true });
+function clickClip(list, row) {
+  if (!selecting) return row.classList.contains('now') ? player.toggle() : goTo(list[0].start, { play: true });
   const all = list.every(c => selected.has(c.id));
   for (const clip of list) all ? selected.delete(clip.id) : selected.add(clip.id);
   renderSelection();
@@ -334,7 +365,7 @@ function clickClip(list) {
 function renderSelection() {
   pressed($('clips-select'), selecting);
   $('clips-select').hidden = !can('control');
-  const chosenClips = listed.filter(c => selected.has(c.id)), allowed = need => chosenClips.every(c => can(need, c.camera_id));
+  const chosenClips = listed.filter(c => selected.has(c.id)), allowed = need => chosenClips.every(c => can(need, c.camera_id) && !c.external);
   $('clips-all').hidden = !selecting;
   $('clips-delete').hidden = !selecting || !selected.size || !allowed('delete');
   $('clips-false').hidden = !selecting || !selected.size || !allowed('control');
@@ -474,7 +505,7 @@ function showMenu() {
     { icon: 'jump', label: t('skip_gaps'), checked: player.skipGaps, run: () => { player.skipGaps = !player.skipGaps; pref.set('pb.gaps', player.skipGaps); } },
     clip?.trigger === 'motion' && can('control', clip.camera_id) && { icon: 'false-alarm', label: t('false_alarm') + ' (X)', checked: !!clip.false_alarm, run: () => toggleFalse([clip]) },
     '-',
-    can('delete', clip?.camera_id) && { icon: 'delete', label: t('delete'), danger: true, disabled: !clip || clip.locked, run: () => deleteClips([clip.id]) },
+    can('delete', clip?.camera_id) && !clip?.external && { icon: 'delete', label: t('delete'), danger: true, disabled: !clip || clip.locked, run: () => deleteClips([clip.id]) },
   ]);
 }
 
@@ -518,7 +549,8 @@ function updateSpans() {
 }
 
 function updateButtons() {
-  setIcon($('pb-play'), player.playing ? 'pause' : 'play');
+  for (const id of ['pb-play', 'cl-play']) setIcon($(id), player.playing ? 'pause' : 'play');
+  $('clips-list').classList.toggle('playing', player.playing);
   $('pb-rate').textContent = `${player.rate}×`;
   keepAwake(active && player.playing);
   setIcon($('pb-mute'), sound.audible && !player.silent ? 'volume-on' : 'volume-off');
@@ -530,7 +562,7 @@ const view = new Stage($('tab-playback'), {
   size: (W, H) => (player.visible.length ? player.arrange(W, H) : null),
   onScale: k => timeline.setScale(k),
   running: () => player.playing,
-  busy: () => seekBar.dragging,
+  busy: () => seekBars.some(bar => bar.dragging),
 });
 player.controlsHidden = () => view.asleep;
 player.onFullscreen = () => view.toggleFull();
@@ -578,11 +610,13 @@ export function initPlayback() {
       applyCameras();
     };
   }
-  $('pb-play').onclick = () => player.toggle();
-  $('pb-back').onclick = KEYS.j;
-  $('pb-fwd').onclick = KEYS.l;
-  $('pb-prev').onclick = () => step(-1);
-  $('pb-next').onclick = () => step(1);
+  for (const place of ['pb', 'cl']) {
+    $(place + '-play').onclick = () => player.toggle();
+    $(place + '-back').onclick = KEYS.j;
+    $(place + '-fwd').onclick = KEYS.l;
+    $(place + '-prev').onclick = () => step(-1);
+    $(place + '-next').onclick = () => step(1);
+  }
   $('pb-live').onclick = goLive;
   $('pb-rate').onclick = showRates;
   $('pb-more').onclick = showMenu;
@@ -595,6 +629,13 @@ export function initPlayback() {
   $('range-to').onclick = KEYS.o;
   $('range-save').onclick = () => attempt(exportRange);
   $('range-close').onclick = () => setRange(null);
+  for (const name of ['wheel', 'pointerdown', 'touchmove']) $('clips-list').addEventListener(name, () => { listTouched = performance.now(); }, { passive: true });
+  $('clips-list').addEventListener('scroll', () => {
+    const row = currentRow();
+    if (!row) return;
+    const box = $('clips-list').getBoundingClientRect(), at = row.getBoundingClientRect();
+    listAway = at.bottom < box.top || at.top > box.bottom;
+  }, { passive: true });
   $('clips-select').onclick = () => { selecting = !selecting; selected.clear(); renderList(); };
   $('clips-all').onclick = () => {
     const all = selected.size < listed.length;

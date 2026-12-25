@@ -60,6 +60,7 @@ const T = {
   motion: ['Motion', 'Pohyb'],
   manual: ['Manual', 'Ručne'],
   continuous: ['Continuous', 'Nepretržite'],
+  tapo: ['Tapo', 'Tapo'],
   record: ['Record now', 'Nahrávať'],
   record_stop: ['Stop recording', 'Zastaviť nahrávanie'],
   snapshot: ['Snapshot', 'Snímka'],
@@ -112,6 +113,26 @@ const T = {
   lock: ['Lock: never delete automatically', 'Zamknúť: nikdy nemazať automaticky'],
   unlock: ['Unlock', 'Odomknúť'],
   locked: ['Locked', 'Zamknuté'],
+  is_external: ['Recordings of Tapo cameras are managed by their integration.', 'Nahrávky Tapo kamier spravuje ich rozšírenie.'],
+  tapo_title: ['Recordings of Tapo cameras', 'Nahrávky Tapo kamier'],
+  tapo_hint: ['Shows recordings that the integration “Tapo: Cameras Control” copies from SD cards. The NVR only reads them, it never deletes or changes them.', 'Ukáže záznamy, ktoré rozšírenie „Tapo: Cameras Control“ kopíruje z SD kariet. NVR ich iba číta, nikdy ich nemaže ani nemení.'],
+  tapo_find: ['Find folders', 'Nájsť priečinky'],
+  tapo_add: ['Add a folder', 'Pridať priečinok'],
+  tapo_path: ['Folder', 'Priečinok'],
+  tapo_path_hint: ['The storage path from the integration. It has the folder “videos” in it.', 'Cesta úložiska z nastavenia rozšírenia. Je v nej priečinok „videos“.'],
+  tapo_camera: ['Live view from go2rtc', 'Živý obraz z go2rtc'],
+  tapo_camera_hint: ['A camera that is off gets turned on for the live view only. The NVR does not record it.', 'Vypnutá kamera sa zapne iba pre živý obraz. NVR ju nebude nahrávať.'],
+  tapo_own: ['None, recordings only', 'Žiadny, iba záznamy'],
+  tapo_map_hint: ['Choose the go2rtc camera for each folder. A camera that is off gets turned on for the live view only.', 'Ku každému priečinku vyberte kameru z go2rtc. Vypnutá kamera sa zapne iba pre živý obraz.'],
+  tapo_twice: ['One camera is chosen for two folders.', 'Jedna kamera je vybraná pre dva priečinky.'],
+  tapo_since: ['since {time}', 'od {time}'],
+  tapo_no_live: ['no live view', 'bez živého obrazu'],
+  tapo_remove: ['Do not show', 'Nezobrazovať'],
+  tapo_remove_text: ['The recordings of {name} disappear from the NVR. The files stay where they are.', 'Nahrávky {name} zmiznú z NVR. Súbory ostanú, kde sú.'],
+  tapo_none: ['No new recordings of Tapo cameras in /media and /share. In Home Assistant:', 'V /media a /share nie sú žiadne ďalšie nahrávky Tapo kamier. V Home Assistante:'],
+  tapo_step1: ['Open Settings → Devices & services → Tapo: Cameras Control and choose Configure → Configure media for the camera.', 'Otvorte Nastavenia → Zariadenia a služby → Tapo: Cameras Control a pri kamere zvoľte Konfigurovať → Configure media.'],
+  tapo_step2: ['Set the storage path to a folder of its own, for example /media/tapo_control/garden, and the number of hours to synchronize. The integration moves the existing files by itself.', 'Ako cestu úložiska zadajte pre každú kameru vlastný priečinok, napríklad /media/tapo_control/zahrada, a počet hodín na synchronizáciu. Doterajšie súbory rozšírenie presunie samo.'],
+  tapo_step3: ['Wait until the first recordings are downloaded and search again.', 'Počkajte, kým sa stiahnu prvé záznamy, a hľadajte znova.'],
   is_locked: ['The recording is locked. Unlock it first.', 'Záznam je zamknutý. Najprv ho odomknite.'],
   locked_kept: ['Locked recordings were kept: {n}', 'Zamknuté záznamy zostali: {n}'],
   export: ['Export a section', 'Exportovať úsek'],
@@ -188,6 +209,9 @@ const T = {
 
   did_settings: ['Settings changed', 'Zmenené nastavenia'],
   did_notify: ['Notifications changed', 'Zmenené upozornenia'],
+  did_folder: ['Tapo recordings of {name} changed', 'Zmenené Tapo nahrávky {name}'],
+  did_folder_new: ['Tapo recordings of {name} added', 'Pridané Tapo nahrávky {name}'],
+  did_folder_gone: ['Tapo recordings of {name} no longer shown', 'Tapo nahrávky {name} sa už nezobrazujú'],
   did_camera: ['Camera {name} changed', 'Zmenená kamera {name}'],
   did_camera_on: ['Camera {name} enabled', 'Zapnutá kamera {name}'],
   did_camera_off: ['Camera {name} disabled', 'Vypnutá kamera {name}'],
@@ -321,6 +345,8 @@ const T = {
   mode_jpeg: ['Motion by snapshots', 'Pohyb podľa snímok'],
   mode_continuous: ['Always', 'Stále'],
   mode_off: ['Only manually', 'Iba ručne'],
+  live_only: ['Only watch', 'Iba pozerať'],
+  mode_live: ['Live view only, no recording', 'Iba naživo, bez nahrávania'],
   mode_hint: ['go2rtc needs ffmpeg to make a snapshot of an H.264/H.265 camera. Hybrid asks for one only when it has to; detection by bitrate never does.', 'Na snímku z H.264/H.265 kamery potrebuje go2rtc ffmpeg. Hybrid si ju pýta, len keď treba, detekcia podľa bitrate nikdy.'],
   pre_buffer: ['Before motion (s)', 'Pred pohybom (s)'],
   post_record: ['After motion (s)', 'Po pohybe (s)'],
@@ -341,7 +367,7 @@ const HELP = {
     <ul>
       <li><b>One camera</b> shows a single camera in full size, <b>Together</b> plays several cameras at the same moment.</li>
       <li>The slider of the player moves within the current recording, the timeline through the whole day.</li>
-      <li>Click the timeline to jump. Drag it to move, use the wheel or two fingers to zoom. Drag the time ruler to scrub.</li>
+      <li>Click the timeline to play from there, or the closest clip. Drag it to move, use the wheel or two fingers to zoom. Drag the time ruler to scrub.</li>
       <li><kbd>I</kbd> and <kbd>O</kbd> mark the start and end of a section to <b>export</b> as one file. <b>Locked</b> clips are never deleted automatically.</li>
       <li>Zoom into the picture with the wheel or two fingers and drag it to move, also in the live view.</li>
       <li>Clips close to each other are listed as one <b>event</b>; the arrow next to it shows all of them.</li>
@@ -368,7 +394,7 @@ const HELP = {
     <ul>
       <li><b>Jedna kamera</b> ukáže jednu kameru na celú plochu, <b>Spolu</b> prehráva viac kamier v tom istom okamihu.</li>
       <li>Posuvník prehrávača posúva v práve prehrávanom zázname, časová os v celom dni.</li>
-      <li>Kliknutím na časovú os skočíte na daný čas. Ťahaním ju posúvate, kolieskom alebo dvoma prstami približujete. Ťahaním po pravítku s časom prechádzate záznamom.</li>
+      <li>Kliknutím na časovú os spustíte daný čas alebo najbližší klip. Ťahaním ju posúvate, kolieskom alebo dvoma prstami približujete. Ťahaním po pravítku s časom prechádzate záznamom.</li>
       <li><kbd>I</kbd> a <kbd>O</kbd> označia začiatok a koniec úseku, ktorý sa dá <b>exportovať</b> ako jeden súbor. <b>Zamknuté</b> klipy sa nikdy nezmažú samé.</li>
       <li>Obraz priblížite kolieskom alebo dvoma prstami a ťahaním ho posúvate, aj v živom pohľade.</li>
       <li>Klipy tesne po sebe sú v zozname ako jedna <b>udalosť</b>, šípka pri nej ukáže všetky.</li>

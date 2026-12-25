@@ -13,6 +13,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/gorilla/websocket"
 )
 
 const (
@@ -117,6 +119,7 @@ type Go2RTC struct {
 	Sound     atomic.Bool  // the camera sends G.711 sound
 	Stall     atomic.Bool  // streams stay open but silent
 	Viewers   atomic.Int64 // open streams
+	Signals   atomic.Int64 // open WebSockets
 }
 
 func NewGo2RTC(t *testing.T) *Go2RTC {
@@ -139,6 +142,26 @@ func NewGo2RTC(t *testing.T) *Go2RTC {
 			return
 		}
 		_, _ = w.Write(JPEG(g.Motion.Load()))
+	})
+	mux.HandleFunc("/api/ws", func(w http.ResponseWriter, r *http.Request) {
+		ws, err := (&websocket.Upgrader{}).Upgrade(w, r, nil)
+		if err != nil {
+			return
+		}
+		defer ws.Close()
+		g.Signals.Add(1)
+		defer g.Signals.Add(-1)
+		for {
+			var msg struct{ Type, Value string }
+			if ws.ReadJSON(&msg) != nil {
+				return
+			}
+			if msg.Type == "webrtc/offer" {
+				_ = ws.WriteJSON(map[string]string{"type": "webrtc/answer", "value": r.URL.Query().Get("src") + ":" + msg.Value})
+			} else {
+				_ = ws.WriteJSON(map[string]string{"type": "error", "value": msg.Type + " from 10.0.0.5"})
+			}
+		}
 	})
 	mux.HandleFunc("/api/stream.mp4", func(w http.ResponseWriter, r *http.Request) {
 		g.Viewers.Add(1)

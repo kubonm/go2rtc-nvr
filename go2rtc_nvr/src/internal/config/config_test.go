@@ -2,6 +2,7 @@ package config
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -180,5 +181,18 @@ func TestOldDefaultNameIsReplaced(t *testing.T) {
 	_ = cfg.Update(func(d *Data) error { d.ServerName = "go2rtc NVR"; return nil })
 	if got := cfg.Snapshot().ServerName; got != "go2rtc NVR" {
 		t.Errorf("chosen name became %q", got)
+	}
+}
+
+func TestClipsGetLonger(t *testing.T) {
+	for _, tc := range []struct{ version, before, after int }{
+		{4, 10, 25}, // the old default
+		{4, 15, 15}, // chosen by the user
+		{5, 10, 10}, // chosen after the update
+	} {
+		d := load(t, fmt.Sprintf(`{"config_version":%d,"defaults":{"post_record_seconds":%d}}`, tc.version, tc.before))
+		if got := d.Snapshot().Defaults.PostRecordSeconds; got != tc.after {
+			t.Errorf("version %d: %d s after motion became %d, want %d", tc.version, tc.before, got, tc.after)
+		}
 	}
 }

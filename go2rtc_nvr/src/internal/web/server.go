@@ -66,6 +66,12 @@ func (s *Server) Handler() http.Handler {
 	admin("PUT /api/notify", s.updateNotify)
 	admin("POST /api/notify/test", s.testNotify)
 
+	admin("GET /api/folders", s.listFolders)
+	admin("POST /api/folders", s.createFolder)
+	admin("POST /api/folders/find", s.findFolders)
+	admin("PUT /api/folders/{id}", s.updateFolder)
+	admin("DELETE /api/folders/{id}", s.deleteFolder)
+
 	admin("GET /api/servers", s.listServers)
 	admin("POST /api/servers", s.createServer)
 	admin("PUT /api/servers/{id}", s.updateServer)
@@ -141,7 +147,7 @@ func (fn apiFunc) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case errors.Is(err, config.ErrNotFound):
 		code = http.StatusNotFound
-	case errors.Is(err, config.ErrConflict), errors.Is(err, nvr.ErrLocked):
+	case errors.Is(err, config.ErrConflict), errors.Is(err, nvr.ErrLocked), errors.Is(err, nvr.ErrReadOnly):
 		code = http.StatusConflict
 	case errors.Is(err, config.ErrInvalid):
 		code = http.StatusBadRequest

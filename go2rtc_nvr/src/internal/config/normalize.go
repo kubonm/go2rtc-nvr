@@ -24,7 +24,7 @@ func factoryDefaults() Defaults {
 	return Defaults{
 		MotionMode:         ModeHybrid,
 		PreBufferSeconds:   6,
-		PostRecordSeconds:  10,
+		PostRecordSeconds:  25, // with the pre-buffer a clip has at least half a minute
 		MaxClipSeconds:     300,
 		RetentionDays:      14,
 		MaxStorageGB:       50,
@@ -105,6 +105,10 @@ func (d *Data) migrate() {
 	if d.Version < 4 && (d.ServerName == "go2rtc NVR" || d.ServerName == "Home Assistant NVR") {
 		d.ServerName = defaultServerName
 	}
+	// Until 2.1.2 a short motion made a clip of 16 seconds, and many of them.
+	if d.Version < 5 && d.Defaults.PostRecordSeconds == 10 {
+		d.Defaults.PostRecordSeconds = def.PostRecordSeconds
+	}
 	d.Version = max(d.Version, currentVersion)
 }
 
@@ -168,7 +172,7 @@ func clamp[T int | float64](v *T, def, limit T) {
 
 func ValidMode(mode string) bool {
 	switch mode {
-	case ModeBitrate, ModeHybrid, ModeJPEG, ModeContinuous, ModeOff:
+	case ModeBitrate, ModeHybrid, ModeJPEG, ModeContinuous, ModeOff, ModeLive:
 		return true
 	}
 	return false

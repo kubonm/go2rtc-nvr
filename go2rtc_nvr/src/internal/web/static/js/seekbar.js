@@ -11,8 +11,8 @@ export class SeekBar {
   #part = null; #dragging = false; #pointer = false; #ids = []; #wanted = null; #idle = 0;
 
   /** @param scrub (ms, done) */
-  constructor(root, clips, scrub) {
-    this.root = root; this.clips = clips;
+  constructor(root, clips, scrub, { pictures = true } = {}) {
+    this.root = root; this.clips = clips; this.pictures = pictures;
     this.input = root.querySelector('input');
     [this.elapsed, this.total] = root.querySelectorAll('span');
     this.video = h('video', { muted: true, playsInline: true, preload: 'auto', tabIndex: -1 });
@@ -105,7 +105,7 @@ export class SeekBar {
   // has nothing to do. Of several cameras the first one with a clip is shown.
   #preview(ms) {
     clearTimeout(this.#idle);
-    const clip = this.#ids.map(id => this.clips.at(id, ms)).find(Boolean);
+    const clip = this.pictures && this.#ids.map(id => this.clips.at(id, ms)).find(Boolean);
     this.video.hidden = !clip;
     if (!clip) return;
     this.#load(clip);

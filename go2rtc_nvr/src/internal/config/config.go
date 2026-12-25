@@ -20,10 +20,11 @@ const (
 	ModeJPEG       = "jpeg"       // periodic JPEG grid diff
 	ModeContinuous = "continuous" // 24/7 segmented recording
 	ModeOff        = "off"        // live view and manual recording only
+	ModeLive       = "live"       // live view only; connected just while somebody watches
 )
 
 const (
-	currentVersion    = 4
+	currentVersion    = 5
 	defaultServerName = "NVR (go2rtc)"
 	defaultListenAddr = ":8090"
 	defaultDataDir    = "nvr_data"
@@ -125,6 +126,7 @@ type Data struct {
 	Cameras    []Camera   `json:"cameras"`
 	Login      Login      `json:"login,omitzero"`
 	Users      []User     `json:"users,omitempty"`
+	Folders    []Folder   `json:"folders,omitempty"`
 	Notify     Notify     `json:"notify"`
 	HAOptions  *HAOptions `json:"ha_options,omitempty"`
 
@@ -394,6 +396,7 @@ func (d Data) clone() Data {
 	for i := range d.Users {
 		d.Users[i] = d.Users[i].clone()
 	}
+	d.Folders = slices.Clone(d.Folders)
 	d.Notify = d.Notify.clone()
 	if d.HAOptions != nil {
 		opt := *d.HAOptions

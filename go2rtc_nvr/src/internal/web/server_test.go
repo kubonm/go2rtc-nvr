@@ -295,3 +295,46 @@ func TestCameraOrder(t *testing.T) {
 		t.Errorf("order after an edit = %s", got)
 	}
 }
+
+// A page may switch from the video of the NVR to WebRTC, which it negotiates
+// with go2rtc through the same socket.
+func TestWebRTCSignaling(t *testing.T) {
+	t.Parallel()
+	r := newRig(t)
+	r.call("POST", "/api/cameras", map[string]any{"stream": "yard_hd", "detect_stream": "yard_sd"}, 201)
+	conn, _, err := websocket.DefaultDialer.Dial("ws"+strings.TrimPrefix(r.url, "http")+"/api/cameras/yard_hd/ws?quality=sd", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = conn.SetReadDeadline(time.Now().Add(10 * time.Second))
+	next := func(prefix string) go2rtc.Message { // skips the video
+		t.Helper()
+		for {
+			kind, raw, err := conn.ReadMessage()
+			if err != nil {
+				t.Fatalf("waiting for %s: %v", prefix, err)
+			}
+			var msg go2rtc.Message
+			if kind == websocket.TextMessage && json.Unmarshal(raw, &msg) == nil && strings.HasPrefix(msg.Type, prefix) {
+				return msg
+			}
+		}
+	}
+	next("mime")
+	_ = conn.WriteJSON(go2rtc.Message{Type: "webrtc/offer", Value: "sdp"})
+	if msg := next("webrtc"); msg.Type != "webrtc/answer" || msg.Value != "yard_sd:sdp" {
+		t.Errorf("answer = %+v", msg)
+	}
+	_ = conn.WriteJSON(go2rtc.Message{Type: "webrtc/candidate", Value: "x"})
+	if msg := next("webrtc"); msg.Type != "webrtc/error" || msg.Value != "" {
+		t.Errorf("an error of go2rtc arrived as %+v", msg)
+	}
+
+	_ = conn.WriteJSON(go2rtc.Message{Type: "stop"})
+	waitFor(t, "the video to stop", func() bool { return r.fake.Viewers.Load() == 0 })
+	if r.fake.Signals.Load() != 1 {
+		t.Error("the socket was closed with the video")
+	}
+	conn.Close()
+	waitFor(t, "go2rtc to be released", func() bool { return r.fake.Signals.Load() == 0 })
+}

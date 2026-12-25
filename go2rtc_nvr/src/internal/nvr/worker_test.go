@@ -243,3 +243,15 @@ func TestSoundIsRecorded(t *testing.T) {
 		}
 	}
 }
+
+func TestLiveOnlyCameraKeepsNoStreamOpen(t *testing.T) {
+	t.Parallel()
+	r := newRig(t, config.ModeLive, nil)
+	time.Sleep(200 * time.Millisecond)
+	if n := r.fake.Viewers.Load(); n != 0 {
+		t.Errorf("%d streams are open although nobody watches", n)
+	}
+	if err := r.SetManualRecording(true); err == nil {
+		t.Error("recording started without a stream")
+	}
+}

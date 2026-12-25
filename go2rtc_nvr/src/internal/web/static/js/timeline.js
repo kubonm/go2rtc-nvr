@@ -5,6 +5,7 @@ import { t } from './i18n.js';
 
 const MINUTE = 60e3, HOUR = 3600e3, DAY = 24 * HOUR;
 const MIN_SPAN = 2 * MINUTE, MAX_SPAN = 7 * DAY;
+const HANDS_OFF = 15e3; // the view stays where a hand has put it
 const STEPS = [5e3, 10e3, 30e3, MINUTE, 2 * MINUTE, 5 * MINUTE, 10 * MINUTE, 30 * MINUTE, HOUR, 2 * HOUR, 3 * HOUR, 6 * HOUR, 12 * HOUR, DAY];
 
 export class Timeline {
@@ -13,10 +14,12 @@ export class Timeline {
   #k = 1; #names = 132; // width of the column with camera names
   range = null; // {from, to}: section chosen for export
   #drawQueued = false; #pointers = new Map(); #gesture = null; #tipClip = undefined;
+  #moved = -HANDS_OFF; #away = false; // moved by hand, to a place without the playhead
 
   /**
    * @param clips ClipIndex
-   * @param on {seek(ms, cameraId), scrub(ms, done), view(), range()}
+   * @param on {seek(ms, cameraId), scrub(ms, done), view(), range()}; a click
+   *   on the ruler starts as a scrub and ends as a seek
    */
   constructor(root, clips, on) {
     this.root = root; this.#clips = clips; this.on = on;
@@ -47,11 +50,17 @@ export class Timeline {
   setLive(fn) { this.#live = fn; }
   get end() { return this.start + this.span; }
 
+  shows(ms) { return ms >= this.start && ms <= this.end; }
+
+  /**
+   * With follow the view goes along with the playhead, unless somebody has just
+   * moved it to look elsewhere. Then it waits until the playhead is back in it.
+   */
   setCursor(ms, follow) {
     this.cursor = ms;
-    if (follow && !this.#gesture && (ms < this.start || ms > this.end - this.span * .04)) {
-      this.setView(ms - this.span * .15, this.span);
-    }
+    if (this.shows(ms)) this.#away = false;
+    else if (this.#gesture || performance.now() - this.#moved < HANDS_OFF) this.#away = true;
+    else if (follow && !this.#away) this.setView(ms - this.span * .15, this.span);
     this.draw();
   }
 
@@ -61,6 +70,11 @@ export class Timeline {
     this.start = Math.min(start, Math.max(Date.now(), this.cursor) + this.span * .5 - this.span * .1);
     this.draw();
     this.on.view();
+  }
+
+  #movedByHand() {
+    this.#moved = performance.now();
+    this.#away = !this.shows(this.cursor);
   }
 
   zoom(factor, anchor = this.cursor) {
@@ -98,7 +112,7 @@ export class Timeline {
     const css = getComputedStyle(document.documentElement);
     const color = name => css.getPropertyValue(name).trim();
     const text = color('--primary-text-color'), muted = color('--secondary-text-color'), line = color('--divider-color');
-    const colors = { motion: color('--warning-color'), manual: color('--error-color'), continuous: color('--primary-color') };
+    const colors = { motion: color('--warning-color'), manual: color('--error-color'), continuous: color('--primary-color'), tapo: color('--tapo') };
     const g = this.ctx;
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
     g.clearRect(0, 0, width, height);
@@ -243,16 +257,20 @@ export class Timeline {
       const span = gesture.span * gesture.dist / Math.max(20, Math.abs(a.x - b.x));
       const ratio = ((a.x + b.x) / 2 - this.#gutter) / (this.#width - this.#gutter);
       this.setView(gesture.anchor - ratio * Math.min(MAX_SPAN, Math.max(MIN_SPAN, span)), span);
+      this.#movedByHand();
     } else if (gesture.type === 'range') {
       this.on.range(gesture.edge, this.#ms(p.x));
       this.#showTip(e, p);
     } else if (gesture.type === 'scrub') {
+      if (!gesture.moved && Math.abs(p.x - gesture.x) <= 3) return;
+      gesture.moved = true;
       this.on.scrub(this.#ms(p.x), false);
       this.#showTip(e, p);
     } else if (gesture.type === 'pan' || Math.abs(p.x - gesture.x) > 5) {
       gesture.type = 'pan';
       this.canvas.classList.add('grabbing');
       this.setView(gesture.start - ((p.x - gesture.x) / (this.#width - this.#gutter)) * this.span);
+      this.#movedByHand();
     }
   }
 
@@ -260,8 +278,8 @@ export class Timeline {
     const gesture = this.#gesture;
     if (!this.#pointers.delete(e.pointerId) || !gesture) return;
     const p = this.#pos(e);
-    if (gesture.type === 'scrub') this.on.scrub(this.#ms(p.x), true);
-    else if (gesture.type === 'tap' && !cancelled && p.x >= this.#gutter) this.on.seek(this.#ms(p.x), this.#laneAt(p.y)?.id);
+    if (gesture.type === 'scrub' && (gesture.moved || cancelled)) this.on.scrub(this.#ms(p.x), true);
+    else if (['tap', 'scrub'].includes(gesture.type) && !cancelled && p.x >= this.#gutter) this.on.seek(this.#ms(p.x), this.#laneAt(p.y)?.id);
     // After a pinch the remaining finger must not start panning with a jump.
     if (this.#pointers.size === 0 || gesture.type === 'pinch') this.#gesture = null;
     this.canvas.classList.remove('grabbing');
@@ -278,6 +296,7 @@ export class Timeline {
       e.preventDefault();
       this.zoom(Math.exp(Math.max(-120, Math.min(120, e.deltaY * unit)) * .0022), this.#ms(this.#pos(e).x));
     }
+    this.#movedByHand();
   }
 
   #showTip(e, p) {

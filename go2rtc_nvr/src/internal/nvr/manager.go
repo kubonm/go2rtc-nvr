@@ -24,6 +24,7 @@ type Manager struct {
 	events  broker
 	history *History
 	notify  *Notifier
+	tapo    tapoArchive
 
 	mu      sync.RWMutex
 	syncMu  sync.Mutex // serializes SyncCameras and Stop
@@ -46,6 +47,7 @@ func NewManager(cfg *config.Config, store *Store, client *go2rtc.Client) *Manage
 		client:  client,
 		history: history,
 		notify:  newNotifier(ctx, cfg, history),
+		tapo:    tapoArchive{store: store},
 		workers: make(map[string]*CameraWorker),
 		ctx:     ctx,
 		cancel:  cancel,
@@ -65,7 +67,7 @@ func (m *Manager) Changed(user, what, name string) { m.history.changed(user, wha
 func (m *Manager) DeleteRecordings(user string, ids ...string) (int, error) {
 	var sizes int64
 	for _, id := range ids {
-		if _, rec, found := m.store.VideoPath(id); found && !rec.Locked {
+		if _, rec, found := m.store.VideoPath(id); found && !rec.Locked && !rec.External {
 			sizes += rec.SizeBytes
 		}
 	}
@@ -78,6 +80,7 @@ func (m *Manager) Start() {
 	m.history.add(HistoryEntry{Kind: HistoryStarted})
 	m.SyncCameras()
 	go m.retentionLoop()
+	go m.folderLoop()
 	go m.statusLoop()
 	go func() {
 		if m.store.RecoverInterrupted() > 0 {

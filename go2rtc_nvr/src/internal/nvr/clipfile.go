@@ -146,7 +146,7 @@ func recoverClip(base, stem string) (Recording, error) {
 // are opened for the first time.
 func (s *Store) Seekable(id string) (string, Recording, bool) {
 	name, rec, ok := s.VideoPath(id)
-	if !ok || isIndexed(name) {
+	if !ok || rec.External || isIndexed(name) {
 		return name, rec, ok
 	}
 	s.indexing.Lock()

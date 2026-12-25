@@ -1,0 +1,116 @@
+// Recordings that the Home Assistant integration "Tapo: Cameras Control" copies
+// from SD cards. Each folder is mapped to a camera of go2rtc for the live view.
+import { api, attempt, bytes, clockShort, dateShort, h, icon, iconButton, toast } from './util.js';
+import { t } from './i18n.js';
+import { openMenu } from './menu.js';
+import { state } from './state.js';
+import { confirmDialog, field, openDialog, select } from './dialogs.js';
+
+const button = (label, onclick, cls = '') => h('button', { type: 'button', class: 'btn ' + cls, onclick }, label);
+const path = id => 'api/folders/' + encodeURIComponent(id);
+const when = time => { const ms = Date.parse(time); return `${dateShort(ms)} ${clockShort(ms)}`; };
+const base = dir => dir.split(/[\\/]/).filter(Boolean).pop() || dir;
+
+const plain = text => text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+const words = text => new Set(plain(text).split(/[^a-z0-9]+/).filter(w => w.length > 1 && !['tapo', 'tb', 'camera', 'cam', 'kamera', 'stream', 'hd', 'sd'].includes(w)));
+
+/** The camera whose name or stream shares most words with the folder, or ''. */
+export function guessCamera(folder, cameras) {
+  const wanted = words(folder);
+  let best = '', most = 0, tie = false;
+  for (const cam of cameras) {
+    const known = words(`${cam.name} ${cam.stream}`);
+    const shared = [...wanted].filter(w => known.has(w)).length / Math.max(1, wanted.size);
+    if (shared > most) [best, most, tie] = [cam.id, shared, false];
+    else if (shared === most) tie = true;
+  }
+  return most >= .5 && !tie ? best : '';
+}
+
+/** Cameras that do not have recordings of another folder. */
+const cameraSelect = (value, taken) => select(
+  [['', t('tapo_own')], ...state.cameras.filter(c => c.id === value || !taken.has(c.id)).map(c => [c.id, c.name])],
+  state.cameras.some(c => c.id === value) ? value : '');
+
+/** The card for administrators. onChange redraws the settings. */
+export async function tapoCard(onChange) {
+  const { folders } = await api.get('api/folders');
+  const taken = new Set(folders.map(f => f.id));
+
+  const remove = folder => attempt(async () => {
+    if (!await confirmDialog(t('tapo_remove'), t('tapo_remove_text', { name: folder.name }), t('tapo_remove'))) return;
+    await api.del(path(folder.id));
+    await onChange();
+  });
+
+  const edit = folder => {
+    const dir = h('input', { type: 'text', value: folder?.path || '/media/tapo_control/', required: true, autocomplete: 'off', spellcheck: false });
+    const cam = cameraSelect(folder?.id || '', taken);
+    const name = h('input', { type: 'text', value: folder?.name || '', maxLength: 64, autocomplete: 'off', placeholder: base(folder?.path || '') });
+    const named = field(t('name'), name);
+    const describe = () => { named.hidden = !!cam.value; };
+    cam.onchange = describe;
+    describe();
+    openDialog({
+      title: folder?.name || t('tapo_add'), submit: t('save'),
+      body: h('div', { class: 'form' },
+        h('div', { class: 'full' }, field(t('tapo_path'), dir, t('tapo_path_hint'))),
+        h('div', { class: 'full' }, field(t('tapo_camera'), cam, t('tapo_camera_hint'))), named),
+      onSubmit: () => attempt(async () => {
+        const own = folder && !state.cameras.some(c => c.id === folder.id) ? folder.id : '';
+        const body = { id: cam.value || own, name: cam.value ? '' : name.value, path: dir.value, child: folder?.child || '' };
+        if (folder) await api.put(path(folder.id), body); else await api.post('api/folders', body);
+        toast(t('saved'));
+        await onChange();
+        return true;
+      }).then(done => done === true),
+    });
+  };
+
+  /** All folders that were found at once, each with the camera it probably belongs to. */
+  const find = () => attempt(async () => {
+    const { found } = await api.post('api/folders/find');
+    if (!found.length) return openDialog({ title: t('tapo_title'), body: [h('p', {}, t('tapo_none')), h('ol', { class: 'steps' }, [1, 2, 3].map(n => h('li', {}, t('tapo_step' + n))))] });
+    const free = state.cameras.filter(c => !taken.has(c.id)), used = new Set();
+    const rows = found.map(f => {
+      const guess = guessCamera(base(f.path), free.filter(c => !used.has(c.id)));
+      if (guess) used.add(guess);
+      const on = h('input', { type: 'checkbox', checked: true, 'aria-label': f.path });
+      return { f, on, cam: cameraSelect(guess, taken) };
+    });
+    openDialog({
+      title: t('tapo_title'), submit: t('save'),
+      body: [h('p', { class: 'muted', style: 'padding-bottom:16px' }, t('tapo_map_hint')),
+        ...rows.map(({ f, on, cam }) => h('div', { class: 'tapo-row' },
+          h('label', {}, on, h('span', {}, h('strong', {}, base(f.path)), h('small', {}, [f.path, f.child, t('clips_n', { n: f.clips }), when(f.newest)].filter(Boolean).join(' · ')))),
+          field(t('tapo_camera'), cam)))],
+      onSubmit: () => attempt(async () => {
+        const chosen = rows.filter(r => r.on.checked), cams = chosen.map(r => r.cam.value).filter(Boolean);
+        if (new Set(cams).size < cams.length) throw new Error(t('tapo_twice'));
+        for (const { f, on, cam } of chosen) {
+          await api.post('api/folders', { id: cam.value, path: f.path, child: f.child || '' });
+          on.checked = false; // done, should a later one fail
+          on.disabled = true;
+        }
+        toast(t('saved'));
+        await onChange();
+        return true;
+      }).then(done => done === true),
+    });
+  });
+
+  const row = f => {
+    const more = iconButton('dots', t('more'), () => openMenu(more, [
+      { icon: 'pencil', label: t('edit'), run: () => edit(f) }, '-',
+      { icon: 'delete', label: t('tapo_remove'), danger: true, run: () => remove(f) },
+    ]));
+    const live = state.cameras.some(c => c.id === f.id);
+    const text = f.error ? f.error : [t('clips_n', { n: f.clips }), bytes(f.bytes), f.clips > 0 && t('tapo_since', { time: when(f.oldest) }), !live && t('tapo_no_live')].filter(Boolean).join(' · ');
+    return h('div', { class: 'list-row' + (f.error ? ' problem' : '') }, icon(f.error ? 'alert' : 'video'),
+      h('button', { type: 'button', class: 'list-main', onclick: () => edit(f) }, h('strong', {}, f.name), h('small', {}, text), h('small', {}, f.path)), more);
+  };
+  return h('section', { class: 'card' }, h('h2', { class: 'card-header' }, t('tapo_title')),
+    h('p', { class: 'card-content muted' }, t('tapo_hint')),
+    folders.length > 0 && h('div', { class: 'list' }, folders.map(row)),
+    h('div', { class: 'card-actions' }, button(t('tapo_add'), () => edit(null), 'plain'), button(t('tapo_find'), find, 'plain')));
+}

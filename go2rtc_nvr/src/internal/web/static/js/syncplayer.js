@@ -254,7 +254,9 @@ export class SyncPlayer extends EventTarget {
 
   jumpToNext(cameraId) {
     const next = this.clips.next(cameraId, this.cursor);
-    if (next) this.seek(next.start);
+    if (!next) return;
+    this.seek(next.start);
+    this.play();
   }
 
   #tick(now) {

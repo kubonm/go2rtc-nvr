@@ -9,6 +9,7 @@ import { zoneEditor } from './zones.js';
 import { openTuning } from './tuning.js';
 import { usersCard } from './users.js';
 import { notifyCard } from './notify.js';
+import { tapoCard } from './tapo.js';
 
 let active = false;
 let config = null;
@@ -20,7 +21,7 @@ const card = (title, ...content) => h('section', { class: 'card' }, h('h2', { cl
 const row = (label, control, hint) => h('label', { class: 'setting' }, h('span', {}, label, hint && h('small', {}, hint)), control);
 const path = (kind, id, rest = '') => `api/${kind}/${encodeURIComponent(id)}${rest}`;
 
-const MODES = () => ['hybrid', 'bitrate', 'jpeg', 'continuous', 'off'].map(m => [m, t('mode_' + m)]);
+const MODES = () => ['hybrid', 'bitrate', 'jpeg', 'continuous', 'off', 'live'].map(m => [m, t('mode_' + m)]);
 
 /** Reads inputs keyed by API field; numbers stay numbers. */
 const values = inputs => Object.fromEntries(Object.entries(inputs).map(([k, el]) =>
@@ -108,7 +109,7 @@ function clearDisk() {
   const total = { id: '', name: t('all_cameras'), clips: 0, bytes: 0, locked: 0 };
   for (const cam of state.recorded) for (const key of ['clips', 'bytes', 'locked']) total[key] += cam[key];
   const names = new Map(state.cameras.map(c => [c.id, c.name]));
-  const all = [total, ...state.recorded];
+  const all = [total, ...state.recorded.filter(c => c.clips || c.locked)];
   if (!total.clips) return toast(t(total.locked ? 'only_locked' : 'no_recordings'));
   const which = select(all.map(c => [c.id, `${names.get(c.id) || c.name} (${bytes(c.bytes)})`]), '');
   const info = h('p');
@@ -365,9 +366,9 @@ async function render() {
     return $('tab-settings').replaceChildren(...(state.me.login ? [accessCard()] : []), appearanceCard(), h('p', { class: 'about' }, `NVR (go2rtc) ${state.health.version}`));
   }
   if (!config) return;
-  const [storage, history, users, notify] = await Promise.all([storageCard(), historyCard(), usersCard(reload), notifyCard(reload)]);
+  const [storage, history, users, notify, tapo] = await Promise.all([storageCard(), historyCard(), usersCard(reload), notifyCard(reload), tapoCard(reload)]);
   const { health } = state;
-  $('tab-settings').replaceChildren(camerasCard(), defaultsCard(), notify, storage, serversCard(), users, history, ...(health.login ? [accessCard()] : []), appearanceCard(),
+  $('tab-settings').replaceChildren(camerasCard(), tapo, defaultsCard(), notify, storage, serversCard(), users, history, ...(health.login ? [accessCard()] : []), appearanceCard(),
     h('p', { class: 'about' }, `NVR (go2rtc) ${health.version} · ${t('about_line', { n: health.stats.total_recordings, mb: health.sys_mb.toFixed(0) })}`, h('br'), 'made by ',
       h('a', { href: 'https://kjubounmedia.com/', target: '_blank', rel: 'noopener' }, 'kjubounmedia'), ' & AI'));
 }

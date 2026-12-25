@@ -4,7 +4,7 @@
 // Cards are kept between updates, so a changed filter or a started recording
 // never interrupts the running video.
 import {
-  $, api, attempt, clock, dayName, dayStart, debounce, duration, h, icon, iconButton, keepAwake, pref, pressed, saveBlob, saving, setIcon, stamp, thumbURL, toast, toClip, url,
+  $, api, attempt, clock, dayName, dayStart, debounce, duration, h, icon, iconButton, keepAwake, outdated, pref, pressed, redraw, saveBlob, saving, setIcon, stamp, thumbURL, toast, toClip, url,
 } from './util.js';
 import { t } from './i18n.js';
 import { can, state, loadCameras, updateCamera } from './state.js';
@@ -41,6 +41,12 @@ const record = cam => can('control', cam.id) && attempt(async () => updateCamera
 
 const enable = (cam, enabled) => attempt(async () => {
   await api.post(path(cam, 'enable'), { enabled });
+  await loadCameras();
+});
+
+/** Turns recording off, and with it the stream that is open all the time, or on again. */
+const liveOnly = (cam, on) => attempt(async () => {
+  await api.put(`api/cameras/${encodeURIComponent(cam.id)}`, { enabled: true, motion_mode: on ? 'live' : '' });
   await loadCameras();
 });
 
@@ -82,13 +88,25 @@ function applySound() {
   renderPlayer();
 }
 
+/** Whether the NVR records the camera at all, see the mode "live". */
+const records = cam => cam.motion_mode !== 'live';
 const pip = () => {
   if (document.pictureInPictureElement) return document.exitPictureInPicture();
   soloCard()?.video.requestPictureInPicture().catch(() => toast(t('pip_failed'), true));
 };
 
+/** Cameras that were scrolled out of the window for a while are not streamed. */
+const onScreen = new IntersectionObserver(entries => {
+  for (const { target, isIntersecting } of entries) {
+    const { card } = target;
+    clearTimeout(card.leaving);
+    if (isIntersecting) { card.near = true; card.sync(); }
+    else card.leaving = setTimeout(() => { card.near = false; card.sync(); }, 5000);
+  }
+}, { rootMargin: '150px' });
+
 class Card {
-  player = null; previewing = false; forcedHD = false;
+  player = null; previewing = false; forcedHD = false; near = true; leaving = 0;
 
   constructor(cam) {
     this.cam = cam;
@@ -106,6 +124,8 @@ class Card {
     this.view.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target === this.view) this.view.click(); });
     this.diag = h('div', { class: 'cam-diag' }, h('div', {}, h('span'), h('span')), h('div', { class: 'meter' }, h('i')));
     this.el = h('article', { class: 'cam' }, this.view, this.diag);
+    this.el.card = this;
+    onScreen.observe(this.el);
     this.update(cam);
   }
 
@@ -113,7 +133,7 @@ class Card {
   sync() {
     const { cam } = this;
     // Picture-in-picture is meant to be watched next to other pages.
-    const seen = !hidden || document.pictureInPictureElement === this.video;
+    const seen = (!hidden && this.near) || document.pictureInPictureElement === this.video;
     const wanted = active && seen && this.el.isConnected && (cam.enabled || this.previewing);
     this.play(!wanted ? null : !hasSD(cam) || this.forcedHD || (!saving() && (cols === 1 || solo === cam.id)) ? 'hd' : 'sd');
     if (!cam.enabled && !this.previewing) this.showNote('disabled');
@@ -136,6 +156,7 @@ class Card {
     else if (status === 'disabled') {
       this.note.replaceChildren(icon('video-off'), h('div', { class: 'chips' },
         state.me.admin && h('button', { type: 'button', class: 'btn small', onclick: () => enable(this.cam, true) }, t('enable')),
+        state.me.admin && h('button', { type: 'button', class: 'btn tonal small', title: t('mode_live'), onclick: () => liveOnly(this.cam, true) }, t('live_only')),
         h('button', { type: 'button', class: 'btn tonal small', onclick: () => { this.previewing = true; this.sync(); } }, t('preview'))));
     }
   }
@@ -144,7 +165,7 @@ class Card {
     const { cam } = this, alone = solo === cam.id, { admin } = state.me;
     return [
       !alone && can('view', cam.id) && { icon: 'history', label: t('open_recordings'), run: () => openLatest(cam) },
-      !alone && cam.enabled && can('control', cam.id) && { icon: cam.manual_hold ? 'stop' : 'record', label: t(cam.manual_hold ? 'record_stop' : 'record'), disabled: !cam.connected, run: () => record(cam) },
+      !alone && cam.enabled && records(cam) && can('control', cam.id) && { icon: cam.manual_hold ? 'stop' : 'record', label: t(cam.manual_hold ? 'record_stop' : 'record'), disabled: !cam.connected, run: () => record(cam) },
       !alone && cam.enabled && { icon: 'camera', label: t('snapshot'), run: () => snapshot(cam) },
       !alone && cam.enabled && { icon: 'volume-on', label: t('sound'), checked: !this.video.muted, run: () => { this.video.muted = !this.video.muted; } },
       cam.enabled && hasSD(cam) && (saving() || (!alone && cols !== 1)) && { icon: 'hd', label: t('quality'), checked: this.forcedHD, run: () => { this.forcedHD = !this.forcedHD; this.sync(); } },
@@ -154,6 +175,7 @@ class Card {
       !alone && admin && { icon: 'right', label: t('move_after'), disabled: !this.el.nextElementSibling, run: () => move(cam, this.el.nextElementSibling, 1) },
       !alone && '-',
       admin && { icon: 'pencil', label: t('edit'), run: () => attempt(() => editCamera(cam.id)) },
+      admin && cam.enabled && { icon: 'video', label: t('live_only'), checked: !records(cam), run: () => liveOnly(cam, records(cam)) },
       admin && { icon: cam.enabled ? 'video-off' : 'video', label: t(cam.enabled ? 'disable' : 'enable'), run: () => enable(cam, !cam.enabled) },
     ];
   }
@@ -184,7 +206,7 @@ class Card {
       : jpeg ? t('diag_jpeg', { n: score.toFixed(1) })
       : bitrate ? t('diag_gop', { last: cam.last_p_bytes, limit: Math.round(cam.threshold_p_bytes) })
       : cam.motion_mode === 'continuous' ? t('continuous') : t('diag_none');
-    right.textContent = cam.enabled ? `${cam.fps.toFixed(0)} fps · ${(cam.bitrate_kbps / 1000).toFixed(1)} Mbit/s` : '';
+    right.textContent = cam.enabled ? [this.player?.mode, records(cam) && `${cam.fps.toFixed(0)} fps · ${(cam.bitrate_kbps / 1000).toFixed(1)} Mbit/s`].filter(Boolean).join(' · ') : '';
     const meter = this.diag.lastChild;
     meter.hidden = !cam.enabled || (!jpeg && !bitrate);
     meter.classList.toggle('hot', cam.motion_active);
@@ -270,7 +292,8 @@ function render() {
   $('live-servers').hidden = !!solo || state.servers.length < 2;
   $('live-servers').replaceChildren(...[['', t('all')], ...state.servers.map(s => [s.id, s.name])].map(([id, name]) => chip(name, server === id, () => { server = id; render(); })));
   $('live-cams').hidden = usable.length < 2;
-  $('live-cams').replaceChildren(...(solo && !query ? usable : found).map(c => chip(c.name, c.id === solo, () => show(c.id))));
+  const shown = solo && !query ? usable : found;
+  if (outdated($('live-cams'), solo, shown.map(c => [c.id, c.name]))) $('live-cams').replaceChildren(...shown.map(c => chip(c.name, c.id === solo, () => show(c.id))));
   renderPlayer();
   keepAwake(active && (!!solo || view.full));
 }
@@ -280,7 +303,7 @@ function renderPlayer() {
   $('live-name').textContent = cam ? [cam.name, soloCard()?.problem].filter(Boolean).join(' · ') : '';
   for (const id of ['live-rec', 'live-history', 'live-shot', 'live-sound', 'live-more']) $(id).hidden = !cam;
   if (cam) {
-    $('live-rec').hidden = !can('control', cam.id);
+    $('live-rec').hidden = !can('control', cam.id) || !records(cam);
     $('live-history').hidden = !can('view', cam.id);
     $('live-more').hidden = !soloCard()?.menu().some(item => item && item !== '-');
   }
@@ -321,7 +344,7 @@ const loadRecent = debounce(async () => {
   for (const event of groupEvents(recordings.map(toClip))) {
     const [first] = event, cams = [...new Set(event.map(c => c.camera_id))];
     if (dayStart(first.start) !== day) { day = dayStart(first.start); nodes.push(h('div', { class: 'hour' }, dayName(day))); }
-    nodes.push(h('button', { type: 'button', class: 'clip', onclick: () => openRecording(cams, first.start) },
+    nodes.push(h('button', { type: 'button', class: 'clip' + (solo ? '' : ' named'), data: { clip: first.id }, onclick: () => openRecording(cams, first.start) },
       h('span', { class: 'shot' + (event.length > 1 ? ' stack' : '') }, first.has_thumb && h('img', { src: thumbURL(first), loading: 'lazy', alt: '' }),
         h('span', { class: 'len' }, duration((Math.max(...event.map(c => c.end)) - first.start) / 1000))),
       h('span', { class: 'clip-info' }, h('strong', {}, clock(first.start)),
@@ -329,7 +352,7 @@ const loadRecent = debounce(async () => {
         h('span', { class: `tag t-${first.trigger}` }, event.length > 1 ? t('clips_n', { n: event.length }) : t(first.trigger)))));
   }
   if (!nodes.length) nodes.push(h('div', { class: 'empty' }, t('no_recordings')));
-  $('recent-list').replaceChildren(...nodes);
+  redraw($('recent-list'), nodes);
 }, 200);
 
 const KEYS = {

@@ -2,20 +2,25 @@ package web
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"io"
 	"net/http"
+	"sync"
 	"time"
 
 	"github.com/gorilla/websocket"
 
 	"go2rtc-nvr/internal/config"
 	"go2rtc-nvr/internal/fmp4"
+	"go2rtc-nvr/internal/go2rtc"
+	"go2rtc-nvr/internal/nvr"
 )
 
 const (
 	wsWriteTimeout = 5 * time.Second
 	recheckRights  = 5 * time.Second // of ordinary users while they are connected
+	maxSignal      = 64 << 10        // of one message from the page
 )
 
 var upgrader = websocket.Upgrader{
@@ -30,34 +35,73 @@ type liveSource struct {
 	next   func() ([]byte, error)
 }
 
+// liveConn is the WebSocket of a viewer, written to by several goroutines.
+type liveConn struct {
+	*websocket.Conn
+	mu sync.Mutex
+}
+
 // cameraLive sends live video over a WebSocket: a JSON message with the codecs,
 // then the init segment and media packets as binary messages.
+//
+// Meanwhile the page may offer a direct WebRTC connection to go2rtc, whose
+// messages are passed on. Once it works, the page sends "stop" and gets no more
+// media. The socket stays open: when it closes, the page ends the video, too.
 func (s *Server) cameraLive(w http.ResponseWriter, r *http.Request) {
 	worker, err := s.mgr.Worker(r.PathValue("id"))
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusNotFound)
 		return
 	}
-	conn, err := upgrader.Upgrade(w, r, nil)
+	ws, err := upgrader.Upgrade(w, r, nil)
 	if err != nil {
 		return // Upgrade has already replied
 	}
+	conn := &liveConn{Conn: ws}
 	defer conn.Close()
+	conn.SetReadLimit(maxSignal)
+
+	st := worker.Status()
+	direct := st.Stream
+	if r.URL.Query().Get("quality") == "sd" && st.DetectStream != "" {
+		direct = st.DetectStream
+	}
+	srv, srvErr := s.cfg.Server(st.ServerID)
 
 	// A hijacked request is not cancelled when the client leaves, so watch the
 	// socket to release the camera stream right away.
 	ctx, cancel := context.WithCancel(r.Context())
 	defer cancel()
+	media, stopMedia := context.WithCancel(ctx)
+	defer stopMedia()
 	go func() {
 		defer cancel()
+		var offers chan go2rtc.Message
 		for {
-			if _, _, err := conn.ReadMessage(); err != nil {
+			_, raw, err := conn.ReadMessage()
+			if err != nil {
 				return
+			}
+			var msg go2rtc.Message
+			if json.Unmarshal(raw, &msg) != nil {
+				continue
+			}
+			switch {
+			case msg.Type == "stop":
+				stopMedia()
+			case msg.Type == "webrtc/offer" && offers == nil && srvErr == nil:
+				offers = make(chan go2rtc.Message, 32)
+				offers <- msg
+				go s.signal(ctx, conn, srv, direct, offers)
+			case msg.Type == "webrtc/candidate" && offers != nil:
+				select {
+				case offers <- msg:
+				default: // nobody has that many addresses
+				}
 			}
 		}
 	}()
 
-	st := worker.Status()
 	a := from(r)
 	if !a.admin() || a.user.ID != "" {
 		go func() {
@@ -78,41 +122,100 @@ func (s *Server) cameraLive(w http.ResponseWriter, r *http.Request) {
 		}()
 	}
 
-	direct := st.Stream
-	if r.URL.Query().Get("quality") == "sd" && st.DetectStream != "" {
-		direct = st.DetectStream
-	}
-
-	// Full quality is already flowing for recording and is shared from memory.
-	// Everything else is proxied from go2rtc.
+	err = srvErr
+	var sub *nvr.LiveSub
+	var unsubscribe func()
 	if direct == st.Stream {
-		if sub, unsubscribe, err := worker.SubscribeLive(); err == nil {
-			defer unsubscribe()
-			pump(conn, liveSource{codecs: sub.Codecs, init: sub.Init, next: func() ([]byte, error) {
-				select {
-				case <-ctx.Done():
-					return nil, ctx.Err()
-				case pkt, open := <-sub.C:
-					if !open {
-						return nil, io.EOF
-					}
-					return pkt, nil
+		sub, unsubscribe, _ = worker.SubscribeLive()
+	}
+	if sub != nil {
+		// Full quality is already flowing for recording and is shared from memory.
+		pump(conn, liveSource{codecs: sub.Codecs, init: sub.Init, next: func() ([]byte, error) {
+			select {
+			case <-media.Done():
+				return nil, media.Err()
+			case pkt, open := <-sub.C:
+				if !open {
+					return nil, io.EOF
 				}
-			}})
+				return pkt, nil
+			}
+		}})
+		unsubscribe()
+		err = nil
+	} else if err == nil { // everything else is proxied from go2rtc
+		err = s.proxyLive(media, conn, srv, direct)
+	}
+	if media.Err() != nil {
+		conn.keepOpen(ctx)
+	} else if err != nil {
+		_ = conn.sendJSON("error", a.explain(err).Error())
+	}
+}
+
+// signal passes WebRTC messages between a viewer and go2rtc. The stream is
+// chosen here, so the page cannot ask for another one.
+func (s *Server) signal(ctx context.Context, conn *liveConn, srv config.Server, stream string, offers <-chan go2rtc.Message) {
+	up, err := s.client.Signaling(ctx, srv, stream)
+	if err != nil {
+		_ = conn.sendJSON("webrtc/error", "")
+		return
+	}
+	stop := context.AfterFunc(ctx, func() { up.Close() })
+	defer stop()
+	defer up.Close()
+	go func() {
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case msg := <-offers:
+				_ = up.SetWriteDeadline(time.Now().Add(wsWriteTimeout))
+				if up.WriteJSON(msg) != nil {
+					return
+				}
+			}
+		}
+	}()
+	for {
+		var msg struct {
+			Type  string `json:"type"`
+			Value any    `json:"value"`
+		}
+		if up.ReadJSON(&msg) != nil {
+			return // a connection that works does not need it any more
+		}
+		value, _ := msg.Value.(string)
+		switch msg.Type {
+		case "webrtc/answer", "webrtc/candidate":
+			err = conn.sendJSON(msg.Type, value)
+		case "error":
+			err = conn.sendJSON("webrtc/error", "") // the text may contain addresses
+		}
+		if err != nil {
 			return
 		}
 	}
-	srv, err := s.cfg.Server(st.ServerID)
-	if err == nil {
-		err = s.proxyLive(ctx, conn, srv, direct)
-	}
-	if err != nil && ctx.Err() == nil {
-		sendJSON(conn, "error", a.explain(err).Error())
+}
+
+// keepOpen waits until the viewer leaves. Proxies would close a silent socket.
+func (c *liveConn) keepOpen(ctx context.Context) {
+	ticker := time.NewTicker(20 * time.Second)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			if c.sendJSON("ping", "") != nil {
+				return
+			}
+		}
 	}
 }
 
 // proxyLive reports only errors that happen before the first packet.
-func (s *Server) proxyLive(ctx context.Context, conn *websocket.Conn, srv config.Server, stream string) error {
+func (s *Server) proxyLive(ctx context.Context, conn *liveConn, srv config.Server, stream string) error {
 	ms, err := s.client.OpenStream(ctx, srv, stream)
 	if err != nil {
 		return err
@@ -133,8 +236,8 @@ func (s *Server) proxyLive(ctx context.Context, conn *websocket.Conn, srv config
 	return nil
 }
 
-func pump(conn *websocket.Conn, src liveSource) {
-	if sendJSON(conn, "mime", src.codecs) != nil || sendBinary(conn, src.init) != nil {
+func pump(conn *liveConn, src liveSource) {
+	if conn.sendJSON("mime", src.codecs) != nil || conn.sendBinary(src.init) != nil {
 		return
 	}
 	for {
@@ -146,18 +249,22 @@ func pump(conn *websocket.Conn, src liveSource) {
 			}
 			return
 		}
-		if sendBinary(conn, pkt) != nil {
+		if conn.sendBinary(pkt) != nil {
 			return
 		}
 	}
 }
 
-func sendJSON(conn *websocket.Conn, kind, value string) error {
-	_ = conn.SetWriteDeadline(time.Now().Add(wsWriteTimeout))
-	return conn.WriteJSON(map[string]string{"type": kind, "value": value})
+func (c *liveConn) sendJSON(kind, value string) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	_ = c.SetWriteDeadline(time.Now().Add(wsWriteTimeout))
+	return c.WriteJSON(go2rtc.Message{Type: kind, Value: value})
 }
 
-func sendBinary(conn *websocket.Conn, data []byte) error {
-	_ = conn.SetWriteDeadline(time.Now().Add(wsWriteTimeout))
-	return conn.WriteMessage(websocket.BinaryMessage, data)
+func (c *liveConn) sendBinary(data []byte) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	_ = c.SetWriteDeadline(time.Now().Add(wsWriteTimeout))
+	return c.WriteMessage(websocket.BinaryMessage, data)
 }

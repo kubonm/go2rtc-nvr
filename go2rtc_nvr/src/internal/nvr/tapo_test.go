@@ -1,0 +1,208 @@
+package nvr
+
+import (
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"slices"
+	"testing"
+	"time"
+
+	"go2rtc-nvr/internal/config"
+	"go2rtc-nvr/internal/go2rtc"
+)
+
+type tapoRig struct {
+	*Manager
+	dir string // the folder of the integration
+}
+
+func newTapoRig(t *testing.T) tapoRig {
+	t.Helper()
+	data := t.TempDir()
+	cfg := config.New()
+	if err := cfg.Update(func(d *config.Data) error {
+		d.DataDir = data
+		_, err := d.AddCamera(config.Camera{ID: "garden", Name: "Garden", Stream: "garden"})
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	store, err := NewStore(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := NewManager(cfg, store, go2rtc.NewClient())
+	t.Cleanup(m.Stop)
+	r := tapoRig{m, filepath.Join(t.TempDir(), "front")}
+	for _, sub := range []string{tapoVideos, tapoThumbs} {
+		if err := os.MkdirAll(filepath.Join(r.dir, sub), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return r
+}
+
+func (r tapoRig) write(t *testing.T, name string) {
+	t.Helper()
+	if err := os.WriteFile(filepath.Join(r.dir, filepath.FromSlash(name)), []byte("video"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func (r tapoRig) files(t *testing.T) (out []string) {
+	t.Helper()
+	_ = filepath.WalkDir(r.dir, func(p string, e os.DirEntry, err error) error {
+		if err == nil && !e.IsDir() {
+			raw, _ := os.ReadFile(p)
+			out = append(out, e.Name()+"="+string(raw))
+		}
+		return nil
+	})
+	return out
+}
+
+func TestTapoFolder(t *testing.T) {
+	r := newTapoRig(t)
+	now := time.Now().Truncate(time.Second)
+	stem := func(ago time.Duration) string {
+		at := now.Add(-ago)
+		return fmt.Sprintf("%d-%d", at.Unix(), at.Unix()+40)
+	}
+	old, late := stem(20*24*time.Hour), stem(time.Hour)
+	r.write(t, "videos/"+old+".mp4")
+	r.write(t, "videos/"+late+".mp4")
+	r.write(t, "thumbs/"+late+".jpg")
+	for _, other := range []string{"notes.txt", "1700000000.mp4", "1700000050-1700000000.mp4", "hub1-" + late + ".mp4"} {
+		r.write(t, "videos/"+other)
+	}
+	own := addClip(t, r.store, "cellar", now.Add(-2*time.Hour), 100)
+	before := r.files(t)
+
+	if _, err := r.SetFolder("", config.Folder{ID: "garden", Path: r.dir}); err != nil {
+		t.Fatal(err)
+	}
+	cam := r.cfg.Snapshot().Cameras[0]
+	if !cam.Enabled || cam.MotionMode != config.ModeLive {
+		t.Errorf("the unused camera became %+v", cam)
+	}
+
+	all := r.store.List(RecordingFilter{})
+	if len(all) != 3 || all[0].CameraID != "garden" || all[1].ID != own.ID || all[2].CameraID != "garden" {
+		t.Fatalf("clips = %+v", all)
+	}
+	clip := all[0]
+	if clip.Trigger != triggerTapo || !clip.External || !clip.HasThumb || all[2].HasThumb || clip.DurationSec != 40 ||
+		!clip.StartTime.Equal(now.Add(-time.Hour)) || clip.CameraName != "Garden" || clip.SizeBytes != 5 {
+		t.Errorf("clip = %+v", clip)
+	}
+	if n := len(r.store.Dates("garden")); n != 2 {
+		t.Errorf("%d days, want 2", n)
+	}
+	if path, _, ok := r.store.Seekable(clip.ID); !ok || path != filepath.Join(r.dir, "videos", late+".mp4") {
+		t.Errorf("video = %q, %v", path, ok)
+	}
+	if path, ok := r.store.ThumbPath(clip.ID); !ok || path != filepath.Join(r.dir, "thumbs", late+".jpg") {
+		t.Errorf("thumb = %q, %v", path, ok)
+	}
+
+	// Nothing may touch the files of the integration.
+	yes := true
+	if _, err := r.store.SetMarks(clip.ID, Marks{Locked: &yes}); !errors.Is(err, ErrReadOnly) {
+		t.Errorf("locking: %v", err)
+	}
+	if n, err := r.DeleteRecordings("me", clip.ID); n != 0 || !errors.Is(err, ErrReadOnly) {
+		t.Errorf("deleting: %d, %v", n, err)
+	}
+	r.store.EnforceRetention(Limits{Days: 1, Bytes: 1, Need: 1 << 40})
+	if _, _, err := r.ClearRecordings("me", ""); err != nil {
+		t.Error(err)
+	}
+	if _, _, err := r.ClearRecordings("me", "garden"); err != nil {
+		t.Error(err)
+	}
+	if st := r.store.Stats(); st.TotalBytes != 0 || st.TotalRecordings != 0 {
+		t.Errorf("stats count foreign clips: %+v", st)
+	}
+	if after := r.files(t); !slices.Equal(before, after) {
+		t.Errorf("files changed from %v to %v", before, after)
+	}
+	if n := len(r.store.List(RecordingFilter{})); n != 2 {
+		t.Errorf("%d clips left, want the 2 foreign ones", n)
+	}
+}
+
+func TestTapoFolderFollowsChanges(t *testing.T) {
+	r := newTapoRig(t)
+	r.write(t, "videos/1700000000-1700000040.mp4")
+	if _, err := r.SetFolder("", config.Folder{Name: "Front door", Path: filepath.Join(r.dir, "videos")}); err != nil {
+		t.Fatal(err)
+	}
+	id := r.Folders()[0].ID
+	if id != "tapo_front_door" {
+		t.Errorf("id = %q", id)
+	}
+	events, done := r.SubscribeEvents()
+	defer done()
+	r.write(t, "videos/1700000100-1700000140.mp4")
+	r.ScanFolders()
+	if ev := <-events; ev.Recording == nil || ev.CameraID != id || ev.Recording.StartTime.Unix() != 1700000100 {
+		t.Errorf("event = %+v", ev)
+	}
+	// The integration removes old files.
+	if err := os.Remove(filepath.Join(r.dir, "videos", "1700000000-1700000040.mp4")); err != nil {
+		t.Fatal(err)
+	}
+	r.ScanFolders()
+	if n := len(r.store.List(RecordingFilter{})); n != 1 {
+		t.Errorf("%d clips, want 1", n)
+	}
+	// A share that is gone for a while does not empty the timeline.
+	if err := os.Rename(r.dir, r.dir+"_gone"); err != nil {
+		t.Fatal(err)
+	}
+	r.ScanFolders()
+	if st := r.Folders()[0]; st.Error == "" || st.Clips != 1 || len(r.store.List(RecordingFilter{})) != 1 {
+		t.Errorf("status = %+v", st)
+	}
+	if err := r.RemoveFolder(id); err != nil || len(r.store.List(RecordingFilter{})) != 0 {
+		t.Errorf("removing: %v", err)
+	}
+}
+
+func TestTapoFolderSearchAndHubs(t *testing.T) {
+	r := newTapoRig(t)
+	for _, name := range []string{"1700000000-1700000040", "hub_a-1700000000-1700000050", "hub_a-1700000100-1700000150"} {
+		r.write(t, "videos/"+name+".mp4")
+	}
+	root := filepath.Dir(filepath.Dir(r.dir))
+	found := r.findFolders(root)
+	if len(found) != 2 || found[0].Clips+found[1].Clips != 3 {
+		t.Fatalf("found = %+v", found)
+	}
+	if _, err := r.SetFolder("", config.Folder{Name: "Hub", Path: r.dir, Child: "hub_a"}); err != nil {
+		t.Fatal(err)
+	}
+	if n := len(r.store.List(RecordingFilter{})); n != 2 {
+		t.Errorf("%d clips of the device, want 2", n)
+	}
+	if found = r.findFolders(root); len(found) != 1 || found[0].Child != "" {
+		t.Errorf("found again = %+v", found)
+	}
+	for name, f := range map[string]config.Folder{
+		"twice":     {Name: "Again", Path: r.dir, Child: "hub_a"},
+		"relative":  {Name: "x", Path: "media/x"},
+		"missing":   {Name: "x", Path: filepath.Join(root, "nothing")},
+		"own clips": {Name: "x", Path: filepath.Join(r.store.BaseDir(), "x")},
+	} {
+		if name == "own clips" {
+			if err := os.MkdirAll(filepath.Join(f.Path, tapoVideos), 0o755); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if _, err := r.SetFolder("", f); err == nil {
+			t.Errorf("%s was accepted", name)
+		}
+	}
+}

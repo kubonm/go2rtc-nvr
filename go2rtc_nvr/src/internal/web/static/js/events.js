@@ -1,7 +1,7 @@
 // Gallery of all recordings, newest first.
-import { $, api, attempt, clock, dayKey, dayName, dayStart, h, icon, iconButton, parseDay, pref, toClip, videoURL } from './util.js';
+import { $, api, attempt, clock, dayKey, dayName, dayStart, h, icon, iconButton, outdated, parseDay, pref, redraw, toClip, videoURL } from './util.js';
 import { t } from './i18n.js';
-import { can, state } from './state.js';
+import { can, hasTapo, state } from './state.js';
 import { openMenu } from './menu.js';
 import { openCalendar } from './calendar.js';
 import { clipCard } from './live.js';
@@ -11,6 +11,7 @@ import { markFalse } from './tuning.js';
 
 const PAGE = 60;
 let active = false, trigger = '', date = '', dates = [], list = [], request = 0;
+let stale = false; // there is something new, but the list is being read
 
 // --- What happened since the last visit ---
 
@@ -40,6 +41,7 @@ async function countFresh() {
 
 async function load(more) {
   const id = ++request;
+  if (!more) stale = false;
   const query = new URLSearchParams({ limit: PAGE + 1 });
   if ($('ev-cam').value) query.set('camera', $('ev-cam').value);
   if (date) query.set('date', date);
@@ -60,10 +62,12 @@ async function load(more) {
 function renderFilters() {
   const names = new Map([...state.recorded, ...state.cameras.filter(c => can('view', c.id))].map(c => [c.id, c.name]));
   const select = $('ev-cam'), value = select.value;
-  select.replaceChildren(...[['', t('all_cameras')], ...names].map(([v, text]) => h('option', { value: v }, text)));
-  select.value = names.has(value) ? value : '';
+  if (outdated(select, t('all_cameras'), [...names])) { // an open menu would close
+    select.replaceChildren(...[['', t('all_cameras')], ...names].map(([v, text]) => h('option', { value: v }, text)));
+    select.value = names.has(value) ? value : '';
+  }
   $('ev-date').lastElementChild.textContent = date ? dayName(parseDay(date)) : t('all_days');
-  $('ev-triggers').replaceChildren(...['', 'motion', 'manual', 'continuous', 'locked', 'false_alarm'].map(name =>
+  if (outdated($('ev-triggers'), trigger, t('all'), hasTapo())) $('ev-triggers').replaceChildren(...['', 'motion', 'manual', 'continuous', ...(hasTapo() ? ['tapo'] : []), 'locked', 'false_alarm'].map(name =>
     h('button', { type: 'button', class: `chip t-${name}`, 'aria-pressed': String(trigger === name), onclick: () => { trigger = name; attempt(load); } },
       name === 'locked' ? icon('lock') : name === 'false_alarm' ? icon('false-alarm') : name && h('span', { class: 'dot' }), name ? t(name) : t('all'))));
 }
@@ -78,7 +82,7 @@ const opened = new Set(); // events shown with all their clips, by the id of the
 
 function clipMenu(anchor, event) {
   const [clip] = event, one = event.length === 1, motion = event.filter(c => c.trigger === 'motion');
-  const all = need => event.every(c => can(need, c.camera_id));
+  const all = need => event.every(c => can(need, c.camera_id) && !c.external);
   const marked = motion.length > 0 && motion.every(c => c.false_alarm), locked = event.every(c => c.locked);
   openMenu(anchor, [
     one && { icon: 'download', label: t('download'), href: videoURL(clip, true) },
@@ -102,14 +106,14 @@ function render() {
     const [first] = event, many = event.length > 1, cams = [...new Set(event.map(c => c.camera_id))];
     const shown = !many ? first : { ...first, count: event.length, duration_sec: (Math.max(...event.map(c => c.end)) - first.start) / 1000 };
     const more = iconButton('dots', t('more'), () => clipMenu(more, event));
-    return h('div', { class: 'event' },
+    return h('div', { class: 'event', data: { clip: (many ? 'event ' : '') + first.id } },
       clipCard({ ...shown, camera_name: [...new Set(event.map(name))].join(', ') }, () => openRecording(cams, first.start)),
       h('div', { class: 'marks' },
         marked && event.some(c => c.start > marked) && h('span', { class: 'new' }, t('new')),
         event.some(c => c.locked) && icon('lock'),
         event.every(c => c.false_alarm) && icon('false-alarm')),
       many && iconButton('down', t('expand_event'), () => { opened.add(first.id); render(); }, 'expand'),
-      (!many || can('control')) && more);
+      (!many || (can('control') && !event.every(c => c.external))) && more);
   };
 
   for (const event of groupEvents(list.filter(c => !clips.hidden.has(c.id)))) {
@@ -125,21 +129,33 @@ function render() {
       h('div', { class: 'events-grid' }, event.toReversed().map(clip => card([clip])))));
   }
   if (!nodes.length) nodes.push(h('div', { class: 'empty' }, icon('history'), h('p', {}, t('no_recordings'))));
-  $('ev-list').replaceChildren(...nodes);
+  redraw($('ev-list'), nodes, document.scrollingElement);
 }
 
-const refresh = () => { if (active && scrollY < 200) attempt(load); }; // never move the list under the user
+/** Loads new recordings, but only at the top: never move the list under the user. */
+const catchUp = () => { if (active && stale && scrollY < 200) attempt(load); };
+const refresh = () => { stale = true; catchUp(); };
 
 export function initEvents() {
   $('ev-cam').onchange = () => attempt(load);
   $('ev-date').onclick = pickDate;
   $('ev-more').onclick = () => attempt(() => load(true));
   clips.addEventListener('change', () => { if (active) render(); });
+  addEventListener('scroll', catchUp, { passive: true });
   countFresh().catch(() => {});
 }
 
 export const eventsView = {
-  show() { active = true; marked = seen; markSeen(); renderFilters(); return attempt(load); },
+  show() {
+    active = true;
+    marked = seen;
+    markSeen();
+    renderFilters();
+    if (!list.length) return attempt(load);
+    render(); // whoever comes back from a recording continues where they were
+    stale = true;
+    requestAnimationFrame(catchUp);
+  },
   hide() { active = false; markSeen(); },
   relabel() { renderFilters(); if (active) attempt(load); },
   camerasChanged() { if (active) renderFilters(); },

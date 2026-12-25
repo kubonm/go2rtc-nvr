@@ -35,7 +35,7 @@ type Recording struct {
 	ID          string    `json:"id"`
 	CameraID    string    `json:"camera_id"`
 	CameraName  string    `json:"camera_name"`
-	Trigger     string    `json:"trigger"` // "motion", "manual", "continuous"
+	Trigger     string    `json:"trigger"` // "motion", "manual", "continuous", "tapo"
 	StartTime   time.Time `json:"start_time"`
 	EndTime     time.Time `json:"end_time"`
 	DurationSec float64   `json:"duration_sec"`
@@ -45,6 +45,7 @@ type Recording struct {
 	NoAudio     bool      `json:"no_audio,omitempty"`    // unknown for clips before 2.1.2
 	Locked      bool      `json:"locked,omitempty"`      // kept until it is unlocked
 	FalseAlarm  bool      `json:"false_alarm,omitempty"` // marked by the user, see Tuning
+	External    bool      `json:"external,omitempty"`    // from a Tapo folder, see tapo.go
 
 	// The strongest motion of the clip, as far as it was measured.
 	MotionSize  float64    `json:"motion_size,omitempty"`  // largest moving thing in percent of the picture
@@ -52,6 +53,8 @@ type Recording struct {
 	MotionMap   motion.Map `json:"motion_map,omitempty"`
 
 	Stem string `json:"-"` // slash separated, without extension
+
+	folder string // of external recordings
 }
 
 func (r *Recording) end() time.Time {
@@ -89,6 +92,9 @@ type Store struct {
 	items []*Recording // newest first
 	byID  map[string]*Recording
 	bytes int64
+
+	foreign     []*Recording // from Tapo folders, newest first; never changed or deleted
+	foreignByID map[string]*Recording
 
 	interrupted []string   // stems of clips cut off by a crash, found on start
 	indexing    sync.Mutex // serializes adding seek indexes to old clips
@@ -256,6 +262,9 @@ func (s *Store) SetMarks(id string, m Marks) (Recording, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	rec, ok := s.byID[id]
+	if s.foreignByID[id] != nil {
+		return Recording{}, ErrReadOnly
+	}
 	if !ok {
 		return Recording{}, fmt.Errorf("recording %q: %w", id, config.ErrNotFound)
 	}
@@ -310,6 +319,9 @@ func (s *Store) ThumbPath(id string) (string, bool) {
 func (s *Store) file(id, ext string) (string, Recording, bool) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
+	if rec, ok := s.foreignByID[id]; ok {
+		return rec.foreignPath(ext), *rec, true
+	}
 	rec, ok := s.byID[id]
 	if !ok {
 		return "", Recording{}, false
@@ -330,7 +342,7 @@ func (s *Store) list(f RecordingFilter, match func(*Recording) bool) []Recording
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	out := []Recording{}
-	for _, r := range s.items {
+	for r := range s.everything() {
 		if !match(r) ||
 			(len(f.CameraIDs) > 0 && !slices.Contains(f.CameraIDs, r.CameraID)) ||
 			(f.Trigger != "" && r.Trigger != f.Trigger) ||
@@ -353,7 +365,7 @@ func (s *Store) Dates(cameraIDs ...string) []string {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	dates := []string{}
-	for _, r := range s.items {
+	for r := range s.everything() {
 		if len(cameraIDs) > 0 && !slices.Contains(cameraIDs, r.CameraID) {
 			continue
 		}
@@ -372,6 +384,8 @@ type CameraRef struct {
 	Clips  int    `json:"clips"` // without locked ones
 	Bytes  int64  `json:"bytes"` // of these clips
 	Locked int    `json:"locked"`
+	// Recordings from Tapo folders, which the numbers above leave out.
+	External int `json:"external,omitempty"`
 }
 
 func (s *Store) Cameras() []CameraRef {
@@ -379,14 +393,16 @@ func (s *Store) Cameras() []CameraRef {
 	defer s.mu.RUnlock()
 	out := []CameraRef{}
 	index := make(map[string]int)
-	for _, r := range s.items {
+	for r := range s.everything() {
 		i, seen := index[r.CameraID]
 		if !seen {
 			i = len(out)
 			index[r.CameraID] = i
 			out = append(out, CameraRef{ID: r.CameraID, Name: r.CameraName})
 		}
-		if r.Locked {
+		if r.External {
+			out[i].External++
+		} else if r.Locked {
 			out[i].Locked++
 		} else {
 			out[i].Clips++
@@ -419,6 +435,8 @@ func (s *Store) Delete(ids ...string) (int, error) {
 	for _, id := range ids {
 		if rec, ok := s.byID[id]; ok && rec.Locked {
 			errs = append(errs, ErrLocked)
+		} else if s.foreignByID[id] != nil {
+			errs = append(errs, ErrReadOnly)
 		} else if ok {
 			victims = append(victims, *rec)
 		}

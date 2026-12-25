@@ -49,6 +49,7 @@
   --motion: var(--warning-color);
   --manual: var(--error-color);
   --continuous: var(--primary-color);
+  --tapo: #8e5bd0;
   --shadow-m: 0 3px 6px -1px rgba(0, 0, 0, .35), 0 8px 16px -2px rgba(0, 0, 0, .45);
   --shadow-l: 0 6px 12px -3px rgba(0, 0, 0, .4), 0 16px 32px -6px rgba(0, 0, 0, .55);
   --safe-top: env(safe-area-inset-top, 0px);
@@ -247,6 +248,7 @@ select option { background: var(--card-background-color); color: var(--primary-t
 .t-motion { --c: var(--motion); }
 .t-manual { --c: var(--manual); }
 .t-continuous { --c: var(--continuous); }
+.t-tapo { --c: var(--tapo); }
 .empty { padding: 48px 16px; text-align: center; color: var(--secondary-text-color); display: flex; flex-direction: column; align-items: center; gap: 16px; }
 .empty > .icon { width: 48px; height: 48px; opacity: .6; }
 
@@ -429,14 +431,30 @@ select option { background: var(--card-background-color); color: var(--primary-t
 .clips { grid-area: clips; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
 .clips-head { display: flex; flex-wrap: wrap; align-items: center; gap: 0 4px; padding: 0 0 0 16px; min-height: 48px; border-bottom: 1px solid var(--divider-color); }
 .clips-head strong { font-size: 16px; font-weight: 500; }
+.clips-player { flex: none; border-bottom: 1px solid var(--divider-color); }
+.clips-player .controls-row { justify-content: center; }
 /* A wide panel shows several columns */
 .clips-list { overflow-y: auto; flex: 1; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, calc(250px * var(--k))), 1fr)); align-content: start; }
 .clips-list > .hour, .clips-list > .empty { grid-column: 1 / -1; }
 .hour { position: sticky; top: 0; z-index: 1; padding: 6px 16px; font-size: 12px; font-weight: 500; line-height: 16px; color: var(--secondary-text-color); background: var(--card-background-color); }
-.clip { display: flex; align-items: center; gap: 16px; width: 100%; padding: 6px 16px; border: 0; background: none; text-align: left; content-visibility: auto; contain-intrinsic-size: 300px calc(66px * var(--k)); }
+.clip { display: flex; align-items: center; gap: 16px; width: 100%; padding: 6px 16px; border: 0; background: none; text-align: left; content-visibility: auto; contain-intrinsic-size: auto 300px auto max(49.5px * var(--k), 39px * var(--kt)); }
+.clip.named { contain-intrinsic-size: auto 300px auto calc(57px * var(--kt)); } /* a line more */
 @media (hover: hover) { .clip:hover { background: var(--hover); } }
 .clip.now { background: color-mix(in srgb, var(--primary-color) 12%, transparent); }
 .clip.now .clip-info strong { color: var(--primary-color); }
+/* Mapping of Tapo folders to cameras */
+.tapo-row { display: grid; gap: 8px; padding: 12px 0; border-top: 1px solid var(--divider-color); }
+.tapo-row > label { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.tapo-row > label span { min-width: 0; overflow-wrap: anywhere; }
+.tapo-row > label :is(strong, small) { display: block; }
+.tapo-row > label small { color: var(--secondary-text-color); }
+.tapo-row input[type=checkbox] { width: 18px; height: 18px; flex: none; accent-color: var(--primary-color); }
+.steps { margin: 12px 0 0; padding-left: 20px; display: grid; gap: 8px; }
+/* What plays now can be stopped and started in the list */
+.shot-state { position: absolute; inset: 0; display: none; place-items: center; background: rgba(0, 0, 0, .35); color: #fff; }
+.clip.now .shot-state { display: grid; }
+.clip.now .len { display: none; } /* the slider tells it */
+.clips-list.playing .shot-state .icon:first-child, .clips-list:not(.playing) .shot-state .icon:last-child { display: none; }
 .clip .shot { width: calc(88px * var(--k)); flex: none; border-radius: 8px; }
 .clip-info { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; font-size: calc(12px * var(--kt)); line-height: 1.5; color: var(--secondary-text-color); }
 .clip-info strong { display: block; font-size: calc(14px * var(--kt)); font-weight: 400; color: var(--primary-text-color); }

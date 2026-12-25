@@ -52,14 +52,30 @@ The quota limits only the recordings. If something else fills the disk, the NVR 
 - **Lock** a clip in Playback or Events and it is never deleted, neither automatically nor by hand, until you unlock it.
 - **Export**: click the scissors above the timeline, drag the ends of the section (or press `I` and `O`) and download one MP4 per camera. Up to 3 hours, joined without the gaps and without loss of quality. The file may start a few seconds earlier, at the nearest keyframe. Nothing is stored on the disk of the NVR.
 
+## Recordings of Tapo cameras
+
+Tapo cameras that record to their own SD card do not have to be recorded a second time. The integration [Tapo: Cameras Control](https://github.com/JurajNyiri/HomeAssistant-Tapo-Control) can copy their recordings to Home Assistant, and the NVR shows them in the same timeline as its own clips.
+
+1. In Home Assistant open **Settings → Devices & services → Tapo: Cameras Control → Configure → Configure media** for the camera. Set the storage path to a folder of its own, for example `/media/tapo_control/garden`, and the number of hours to synchronize. The default folder is inside the configuration of Home Assistant, which add-ons cannot see. The integration moves its existing files by itself.
+2. In the NVR open **Settings → Recordings of Tapo cameras → Find folders** and choose the go2rtc camera for each folder. The live view then comes from go2rtc and the recordings from the folder. A camera that was off is turned on in the mode **Live view only**.
+
+- The NVR never changes or deletes these files, and they do not count to its limits. How long they stay is set in the integration. Locking, deleting and false alarms are therefore not available for them; downloading and export are.
+- New recordings appear within a minute after the integration has downloaded them, which can be some time after they were made.
+- Rights of users apply to them like to any other recordings of the camera.
+- Outside of Home Assistant, give the container read access to the folder and add its path by hand.
+
 ## Everyday use
 
 - **Click a camera** in the live view to see it in HD, with recording, sound and its latest clips. The **⋮** menu on a camera changes its position, edits or disables it.
+- **Only watch** (**⋮** on a camera, or the button on a camera that is off): nothing is recorded and the stream is open only while somebody watches it.
+- **Delay of the live view**: the picture starts through the NVR and changes to WebRTC when the browser can reach go2rtc directly, usually at home (port 8555 of go2rtc, UDP or TCP). Away from home it stays with the NVR and needs no open port. WebRTC cannot carry AAC sound, so a camera with it goes through the NVR while its sound is on. **⋮ → Motion diagnostics** tells which way is used. The NVR checks the rights before it lets a browser connect; a browser that is connected learns the address of go2rtc.
 - **Live** in the player leaves the recording and shows the same camera live.
 - **Zoom** into any picture with the wheel or two fingers and drag it to move. The number in the corner shows the whole picture again.
 - **Sound** is recorded when the camera sends AAC, G.711 (PCMA, PCMU) or PCM. The choice of sound on or off is remembered on each device. With several cameras you hear the first one that has a recording with sound at that moment.
 - **Events**: clips less than a minute apart are listed as one event, also from different cameras. The arrow next to it shows all of them. The files stay separate.
-- **Move within a recording** with the slider in the picture (below it on a phone), which shows a preview of the place under the cursor or finger, through the day with the timeline below it.
+- **Move within a recording** with the slider in the picture (below it on a phone), which shows a preview of the place under the cursor or finger, through the day with the timeline below it. The same player is above the list of clips; a click on the clip that plays pauses it.
+- **Timeline**: a click plays that moment, or the closest clip when there is none. While something plays, the timeline goes along with it, but once you move it away it stays there until you choose a clip, skip or bring the playhead back into view.
+- **Length of clips**: 6 seconds before the motion and 25 seconds after it. Both can be changed under **Settings → Recording and motion**, or for a single camera.
 - **Copy link to this moment** (**⋮** in Playback) gives an address that you can send to another user of your Home Assistant or use in a dashboard. `/playback/<camera_id>` after the address of the panel opens the latest recording of a camera, `/live/<camera_id>` its live video.
 - **A deleted recording** can be brought back for 7 seconds. After that the file is gone.
 - The number on **Events** counts recordings of motion since your last visit on this device.

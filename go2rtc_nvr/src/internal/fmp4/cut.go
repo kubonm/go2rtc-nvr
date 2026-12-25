@@ -102,6 +102,7 @@ func eachSampleTable(moov []byte, fn func(trackID uint32, stbl []byte) error) er
 // parseSampleTable is the inverse of sampleTable.
 func parseSampleTable(stbl []byte) ([]indexedSample, error) {
 	var bad bool
+	var common uint32
 	entries := make(map[string]func() uint32) // reads the next value of a table
 	counts := make(map[string]uint32)
 	err := walkBoxes(stbl[8:], func(name string, b []byte) error {
@@ -110,7 +111,7 @@ func parseSampleTable(stbl []byte) ([]indexedSample, error) {
 		}
 		f := &fields{b: b[12:]}
 		if name == "stsz" {
-			f.u32() // common size, never used by this program
+			common = f.u32() // of all samples, 0 = they are listed
 		}
 		counts[name] = f.u32()
 		entries[name] = func() uint32 {
@@ -121,7 +122,11 @@ func parseSampleTable(stbl []byte) ([]indexedSample, error) {
 		return nil
 	})
 	total := counts["stsz"]
-	if err != nil || entries["stts"] == nil || entries["stsc"] == nil || entries["co64"] == nil ||
+	offsets := "co64"
+	if entries[offsets] == nil {
+		offsets = "stco" // other programs save the high halves
+	}
+	if err != nil || entries["stts"] == nil || entries["stsc"] == nil || entries[offsets] == nil || common != 0 ||
 		uint64(total)*4 > uint64(len(stbl)) {
 		return nil, ErrInvalidBox
 	}
@@ -165,12 +170,15 @@ func parseSampleTable(stbl []byte) ([]indexedSample, error) {
 		return first, per
 	}
 	nextRun, nextPer := readRun()
-	for chunk := uint32(1); chunk <= counts["co64"] && !bad; chunk++ {
+	for chunk := uint32(1); chunk <= counts[offsets] && !bad; chunk++ {
 		if chunk == nextRun {
 			perChunk = nextPer
 			nextRun, nextPer = readRun()
 		}
-		pos := int64(uint64(entries["co64"]())<<32 | uint64(entries["co64"]()))
+		pos := int64(entries[offsets]())
+		if offsets == "co64" {
+			pos = pos<<32 | int64(entries[offsets]())
+		}
 		for n := perChunk; n > 0 && i < len(samples); n-- {
 			samples[i].pos = pos
 			pos += int64(samples[i].size)
