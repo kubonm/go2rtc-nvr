@@ -226,3 +226,43 @@ func TestMakeTapoFolder(t *testing.T) {
 		t.Error("a folder was made where nothing is shared")
 	}
 }
+
+// A folder is offered before the integration has saved anything to it.
+func TestTapoFolderWaitsForRecordings(t *testing.T) {
+	r := newTapoRig(t)
+	root := filepath.Join(t.TempDir(), "Tapo")
+	for _, dir := range []string{"new", "synced/videos", "synced/thumbs"} {
+		if err := os.MkdirAll(filepath.Join(root, filepath.FromSlash(dir)), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if found := r.findFolders(root); len(found) != 2 || found[0].Clips != 0 {
+		t.Fatalf("found = %+v", found)
+	}
+	r.dir = filepath.Join(root, "new")
+	if _, err := r.SetFolder("", config.Folder{Name: "New", Path: r.dir}); err != nil {
+		t.Fatal(err)
+	}
+	if st := r.Folders(); len(st) != 1 || st[0].Error != "" {
+		t.Errorf("status = %+v", st)
+	}
+	if found := r.findFolders(root); len(found) != 1 {
+		t.Errorf("found again = %+v", found)
+	}
+	if err := os.Mkdir(filepath.Join(r.dir, tapoVideos), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	r.write(t, "videos/1700000000-1700000040.mp4")
+	r.ScanFolders()
+	if n := len(r.store.List(RecordingFilter{})); n != 1 {
+		t.Errorf("%d clips after the first download, want 1", n)
+	}
+	// An empty folder that had clips is a drive that is not mounted.
+	if err := os.RemoveAll(filepath.Join(r.dir, tapoVideos)); err != nil {
+		t.Fatal(err)
+	}
+	r.ScanFolders()
+	if n := len(r.store.List(RecordingFilter{})); n != 1 || r.Folders()[0].Error == "" {
+		t.Errorf("%d clips and status %+v without the drive", n, r.Folders())
+	}
+}

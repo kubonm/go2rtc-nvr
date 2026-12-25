@@ -16,6 +16,11 @@ func (s *Server) findFolders(w http.ResponseWriter, r *http.Request) error {
 	return ok(w, map[string]any{"found": s.mgr.FindFolders()})
 }
 
+// newCameras lists what go2rtc has and the NVR does not know yet.
+func (s *Server) newCameras(w http.ResponseWriter, r *http.Request) error {
+	return ok(w, map[string]any{"cameras": s.mgr.NewCameras(r.Context())})
+}
+
 // makeFolder prepares an empty folder for the integration to save to.
 func (s *Server) makeFolder(w http.ResponseWriter, r *http.Request) error {
 	var body struct {

@@ -14,10 +14,12 @@ const views = { live: liveView, playback: playbackView, events: eventsView, sett
 const each = (method, ...args) => Object.values(views).forEach(view => view[method]?.(...args));
 const tabs = [...document.querySelectorAll('.tabs button')];
 let current = null;
+let ready = false; // the rights and the cameras are known
 const places = new Map(); // how far the views are scrolled
 
 /** Opens "#view" or "#view/argument/argument"; the arguments are used once. */
 function route() {
+  if (!ready) return; // Home Assistant tells the path of the panel right away
   const decode = part => { try { return decodeURIComponent(part); } catch { return ''; } };
   const [name, ...args] = location.hash.slice(1).split('/').map(decode);
   const next = name in views && !tabs.find(btn => btn.dataset.tab === name).hidden ? name : 'live';
@@ -82,7 +84,7 @@ function noAccess() {
 for (const btn of tabs) btn.onclick = () => { location.hash = btn.dataset.tab; };
 $('btn-menu').onclick = toggleMenu;
 $('btn-more').onclick = () => {
-  const items = views[current].menu?.() || [];
+  const items = views[current]?.menu?.() || [];
   openMenu($('btn-more'), [...items, items.length > 0 && '-',
     { icon: 'help', label: t('help'), run: () => openDialog({ title: t('help'), body: h('div', { class: 'help', innerHTML: helpHTML() }) }) }]);
 };
@@ -109,6 +111,7 @@ initPlayback();
 initEvents();
 await attempt(() => Promise.all([loadCameras(), loadHealth()]));
 if (panelPath().length > 1) history.replaceState(null, '', '#' + panelPath().slice(1));
+ready = true;
 route();
 // A fresh installation outside of Home Assistant starts with the wizard.
 if (state.me.login && state.me.admin && !state.cameras.some(c => c.enabled)) attempt(openWizard);

@@ -1,5 +1,10 @@
 # Changelog
 
+## [2.2.2] - 2026-12-25
+- Opening or reloading Settings from the address of the panel no longer ends with an empty page and “Cannot read properties of null”.
+- Folders of Tapo cameras can be mapped to every camera of go2rtc, also to one that the NVR does not have yet. The names of streams are shown and the right camera is suggested.
+- Folders that still wait for the first recordings are found, too.
+
 ## [2.2.1] - 2026-12-25
 - The NVR can create the folder for recordings of a Tapo camera. The integration refuses a storage path that does not exist, which the guide did not say.
 

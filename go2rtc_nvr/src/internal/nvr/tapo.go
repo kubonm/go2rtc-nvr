@@ -2,6 +2,7 @@ package nvr
 
 import (
 	"cmp"
+	"context"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -117,7 +118,7 @@ func (a *tapoArchive) scan(snap config.Data) (added []Recording) {
 
 func readFolder(f config.Folder, known map[string]*Recording) (clips map[string]*Recording, added []Recording, err error) {
 	entries, err := os.ReadDir(filepath.Join(f.Path, tapoVideos))
-	if err != nil {
+	if err != nil && (len(known) > 0 || !isEmptyDir(f.Path)) {
 		return nil, nil, err
 	}
 	thumbs := make(map[string]bool)
@@ -158,6 +159,13 @@ func readFolder(f config.Folder, known map[string]*Recording) (clips map[string]
 		}
 	}
 	return clips, added, nil
+}
+
+// isEmptyDir reports a folder that waits for the first recordings. With clips
+// known before it is rather a drive that is not mounted.
+func isEmptyDir(dir string) bool {
+	entries, err := os.ReadDir(dir)
+	return err == nil && len(entries) == 0
 }
 
 func (a *tapoArchive) statuses() []FolderStatus {
@@ -244,7 +252,7 @@ func (m *Manager) SetFolder(oldID string, f config.Folder) (config.Folder, error
 		if rel, err := filepath.Rel(m.store.BaseDir(), f.Path); err == nil && filepath.IsLocal(rel) {
 			return fmt.Errorf("%s belongs to this NVR: %w", f.Path, config.ErrInvalid)
 		}
-		if _, err := os.ReadDir(filepath.Join(f.Path, tapoVideos)); err != nil {
+		if _, err := os.ReadDir(filepath.Join(f.Path, tapoVideos)); err != nil && !isEmptyDir(f.Path) {
 			return fmt.Errorf("%s has no readable folder %q: %w", f.Path, tapoVideos, config.ErrInvalid)
 		}
 		return nil
@@ -283,12 +291,26 @@ func makeFolder(root, name string) (string, error) {
 	return dir, nil
 }
 
-// FoundFolder is a folder with Tapo recordings that is not used yet.
+// FoundFolder is a folder for Tapo recordings that is not used yet. It may
+// still be empty.
 type FoundFolder struct {
 	Path   string    `json:"path"`
 	Child  string    `json:"child,omitempty"`
 	Clips  int       `json:"clips"`
-	Newest time.Time `json:"newest"`
+	Newest time.Time `json:"newest,omitzero"`
+}
+
+// NewCameras lists cameras that go2rtc offers and the NVR does not have, ready to
+// be added. Servers that do not answer are left out.
+func (m *Manager) NewCameras(ctx context.Context) []config.Camera {
+	snap := m.cfg.Snapshot() // a copy, nothing is saved
+	known := len(snap.Cameras)
+	for _, srv := range snap.Servers {
+		if streams, err := m.client.Streams(ctx, srv); err == nil {
+			snap.MergeStreams(srv.ID, streams, false)
+		}
+	}
+	return append([]config.Camera{}, snap.Cameras[known:]...)
 }
 
 // FindFolders searches the folders that Home Assistant shares with add-ons.
@@ -306,10 +328,14 @@ func (m *Manager) findFolders(roots ...string) []FoundFolder {
 		if entries, err := os.ReadDir(filepath.Join(dir, tapoVideos)); err == nil {
 			found = append(found, tapoIn(dir, entries, used)...)
 		}
+		entries, _ := os.ReadDir(dir)
+		waiting := len(entries) == 0 && strings.Contains(strings.ToLower(dir), "tapo")
+		if waiting && !slices.ContainsFunc(used, func(f config.Folder) bool { return f.Path == dir }) {
+			found = append(found, FoundFolder{Path: dir})
+		}
 		if depth == 0 {
 			return
 		}
-		entries, _ := os.ReadDir(dir)
 		for _, e := range entries {
 			if e.IsDir() && e.Name() != tapoVideos && e.Name() != tapoThumbs {
 				search(filepath.Join(dir, e.Name()), depth-1)
@@ -323,6 +349,9 @@ func (m *Manager) findFolders(roots ...string) []FoundFolder {
 }
 
 func tapoIn(dir string, entries []fs.DirEntry, used []config.Folder) (found []FoundFolder) {
+	if len(entries) == 0 && !slices.ContainsFunc(used, func(f config.Folder) bool { return f.Path == dir }) {
+		return []FoundFolder{{Path: dir}}
+	}
 	index := make(map[string]int)
 	for _, e := range entries {
 		file, ok := parseTapo(e)

@@ -338,3 +338,25 @@ func TestWebRTCSignaling(t *testing.T) {
 	conn.Close()
 	waitFor(t, "go2rtc to be released", func() bool { return r.fake.Signals.Load() == 0 })
 }
+
+func TestNewCamerasAreOnlyListed(t *testing.T) {
+	t.Parallel()
+	r := newRig(t)
+	names := func() (out []string) {
+		for _, c := range r.call("GET", "/api/go2rtc/new", nil, 200)["cameras"].([]any) {
+			out = append(out, c.(map[string]any)["stream"].(string))
+		}
+		return out
+	}
+	before := names()
+	if len(before) == 0 {
+		t.Fatal("go2rtc offers no cameras")
+	}
+	if n := len(r.cfg.Snapshot().Cameras); n != 0 {
+		t.Errorf("%d cameras were added by listing them", n)
+	}
+	r.call("POST", "/api/cameras", map[string]any{"stream": before[0], "server_id": r.cfg.Snapshot().Servers[0].ID}, 201)
+	if after := names(); len(after) != len(before)-1 {
+		t.Errorf("offered %v after adding one of %v", after, before)
+	}
+}

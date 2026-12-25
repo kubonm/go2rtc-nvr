@@ -12,25 +12,53 @@ const when = time => { const ms = Date.parse(time); return `${dateShort(ms)} ${c
 const base = dir => dir.split(/[\\/]/).filter(Boolean).pop() || dir;
 
 const plain = text => text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
-const words = text => new Set(plain(text).split(/[^a-z0-9]+/).filter(w => w.length > 1 && !['tapo', 'tb', 'camera', 'cam', 'kamera', 'stream', 'hd', 'sd'].includes(w)));
+const slug = text => plain(text).replace(/^camera\./, '').replace(/[^a-z0-9]+/g, '_').replace(/(_(hd|sd|mic|stream))+$/, '');
+const COMMON = ['tapo', 'tb', 'camera', 'cam', 'kamera'];
+const words = text => slug(text).split('_').filter(w => w.length > 1 && !COMMON.includes(w));
 
-/** The camera whose name or stream shares most words with the folder, or ''. */
+/**
+ * The camera a folder belongs to, or '': the one whose stream has the same name,
+ * else the one that shares most words with it.
+ */
 export function guessCamera(folder, cameras) {
+  const same = cameras.find(c => slug(c.stream) === slug(folder));
+  if (same) return same.id;
   const wanted = words(folder);
   let best = '', most = 0, tie = false;
   for (const cam of cameras) {
-    const known = words(`${cam.name} ${cam.stream}`);
-    const shared = [...wanted].filter(w => known.has(w)).length / Math.max(1, wanted.size);
-    if (shared > most) [best, most, tie] = [cam.id, shared, false];
-    else if (shared === most) tie = true;
+    const known = words(cam.stream), shared = wanted.filter(w => known.includes(w)).length;
+    const score = shared / Math.max(1, new Set([...wanted, ...known]).size);
+    if (score > most) [best, most, tie] = [cam.id, score, false];
+    else if (score === most) tie = true;
   }
   return most >= .5 && !tie ? best : '';
 }
 
-/** Cameras that do not have recordings of another folder. */
-const cameraSelect = (value, taken) => select(
-  [['', t('tapo_own')], ...state.cameras.filter(c => c.id === value || !taken.has(c.id)).map(c => [c.id, c.name])],
-  state.cameras.some(c => c.id === value) ? value : '');
+/**
+ * Cameras to choose from: those of the NVR and, marked as fresh, those that are
+ * only in go2rtc so far. The name of the stream tells cameras in one room apart.
+ */
+async function choices(taken) {
+  const { cameras } = await api.get('api/go2rtc/new').catch(() => ({ cameras: [] }));
+  return [...state.cameras.filter(c => !taken.has(c.id)), ...cameras.map(c => ({ ...c, id: 'new:' + c.id, fresh: c }))];
+}
+
+const cameraSelect = (value, cameras) => select(
+  [['', t('tapo_own')], ...cameras.map(c => [c.id, `${c.name} · ${c.stream.replace(/^camera\./, '')}`])],
+  cameras.some(c => c.id === value) ? value : '');
+
+/** The ID of the chosen camera. One that is only in go2rtc is added, for watching. */
+async function chosen(cam, cameras) {
+  const choice = cameras.find(c => c.id === cam.value);
+  if (!choice?.fresh) return cam.value;
+  const { fresh } = choice;
+  const name = state.cameras.some(c => c.name === fresh.name) ? `${fresh.name} (Tapo)` : fresh.name;
+  const { id } = await api.post('api/cameras', { ...fresh, name, enabled: true, motion_mode: 'live' });
+  delete choice.fresh; // done, should a later step fail
+  choice.id = id;
+  cam.selectedOptions[0].value = id;
+  return id;
+}
 
 /** The card for administrators. onChange redraws the settings. */
 export async function tapoCard(onChange) {
@@ -43,9 +71,10 @@ export async function tapoCard(onChange) {
     await onChange();
   });
 
-  const edit = folder => {
+  const edit = folder => attempt(async () => {
+    const cameras = await choices(new Set([...taken].filter(id => id !== folder?.id)));
     const dir = h('input', { type: 'text', value: folder?.path || '/media/tapo_control/', required: true, autocomplete: 'off', spellcheck: false });
-    const cam = cameraSelect(folder?.id || '', taken);
+    const cam = cameraSelect(folder?.id || '', cameras);
     const name = h('input', { type: 'text', value: folder?.name || '', maxLength: 64, autocomplete: 'off', placeholder: base(folder?.path || '') });
     const named = field(t('name'), name);
     const describe = () => { named.hidden = !!cam.value; };
@@ -58,14 +87,15 @@ export async function tapoCard(onChange) {
         h('div', { class: 'full' }, field(t('tapo_camera'), cam, t('tapo_camera_hint'))), named),
       onSubmit: () => attempt(async () => {
         const own = folder && !state.cameras.some(c => c.id === folder.id) ? folder.id : '';
-        const body = { id: cam.value || own, name: cam.value ? '' : name.value, path: dir.value, child: folder?.child || '' };
+        const id = await chosen(cam, cameras);
+        const body = { id: id || own, name: id ? '' : name.value, path: dir.value, child: folder?.child || '' };
         if (folder) await api.put(path(folder.id), body); else await api.post('api/folders', body);
         toast(t('saved'));
         await onChange();
         return true;
       }).then(done => done === true),
     });
-  };
+  });
 
   /** Creates the folder that the integration wants to have before it saves to it. */
   const prepare = (nothing = false) => {
@@ -87,26 +117,26 @@ export async function tapoCard(onChange) {
 
   /** All folders that were found at once, each with the camera it probably belongs to. */
   const find = () => attempt(async () => {
-    const { found } = await api.post('api/folders/find');
+    const [{ found }, cameras] = await Promise.all([api.post('api/folders/find'), choices(taken)]);
     if (!found.length) return prepare(true);
-    const free = state.cameras.filter(c => !taken.has(c.id)), used = new Set();
+    const used = new Set();
     const rows = found.map(f => {
-      const guess = guessCamera(base(f.path), free.filter(c => !used.has(c.id)));
+      const guess = guessCamera(base(f.path), cameras.filter(c => !used.has(c.id)));
       if (guess) used.add(guess);
       const on = h('input', { type: 'checkbox', checked: true, 'aria-label': f.path });
-      return { f, on, cam: cameraSelect(guess, taken) };
+      return { f, on, cam: cameraSelect(guess, cameras) };
     });
     openDialog({
       title: t('tapo_title'), submit: t('save'),
       body: [h('p', { class: 'muted', style: 'padding-bottom:16px' }, t('tapo_map_hint')),
         ...rows.map(({ f, on, cam }) => h('div', { class: 'tapo-row' },
-          h('label', {}, on, h('span', {}, h('strong', {}, base(f.path)), h('small', {}, [f.path, f.child, t('clips_n', { n: f.clips }), when(f.newest)].filter(Boolean).join(' · ')))),
+          h('label', {}, on, h('span', {}, h('strong', {}, base(f.path)), h('small', {}, [f.path, f.child, f.clips ? t('clips_n', { n: f.clips }) : t('tapo_empty'), f.clips > 0 && when(f.newest)].filter(Boolean).join(' · ')))),
           field(t('tapo_camera'), cam)))],
       onSubmit: () => attempt(async () => {
-        const chosen = rows.filter(r => r.on.checked), cams = chosen.map(r => r.cam.value).filter(Boolean);
+        const picked = rows.filter(r => r.on.checked), cams = picked.map(r => r.cam.value).filter(Boolean);
         if (new Set(cams).size < cams.length) throw new Error(t('tapo_twice'));
-        for (const { f, on, cam } of chosen) {
-          await api.post('api/folders', { id: cam.value, path: f.path, child: f.child || '' });
+        for (const { f, on, cam } of picked) {
+          await api.post('api/folders', { id: await chosen(cam, cameras), path: f.path, child: f.child || '' });
           on.checked = false; // done, should a later one fail
           on.disabled = true;
         }
@@ -123,7 +153,7 @@ export async function tapoCard(onChange) {
       { icon: 'delete', label: t('tapo_remove'), danger: true, run: () => remove(f) },
     ]));
     const live = state.cameras.some(c => c.id === f.id);
-    const text = f.error ? f.error : [t('clips_n', { n: f.clips }), bytes(f.bytes), f.clips > 0 && t('tapo_since', { time: when(f.oldest) }), !live && t('tapo_no_live')].filter(Boolean).join(' · ');
+    const text = f.error ? f.error : [f.clips ? t('clips_n', { n: f.clips }) : t('tapo_empty'), f.clips > 0 && bytes(f.bytes), f.clips > 0 && t('tapo_since', { time: when(f.oldest) }), !live && t('tapo_no_live')].filter(Boolean).join(' · ');
     return h('div', { class: 'list-row' + (f.error ? ' problem' : '') }, icon(f.error ? 'alert' : 'video'),
       h('button', { type: 'button', class: 'list-main', onclick: () => edit(f) }, h('strong', {}, f.name), h('small', {}, text), h('small', {}, f.path)), more);
   };

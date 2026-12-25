@@ -58,7 +58,7 @@ Tapo cameras that record to their own SD card do not have to be recorded a secon
 
 1. In the NVR open **Settings → Recordings of Tapo cameras → Create a folder** and create one for each camera, for example `/media/tapo_control/garden`. The integration accepts only a folder that already exists. Beware of the File editor: its `homeassistant/media` is a different folder, inside the configuration, which add-ons cannot see.
 2. In Home Assistant open **Settings → Devices & services → Tapo: Cameras Control → Configure → Configure media** for the camera. Put the path into **Cold storage path** and set the number of hours to synchronize. The integration moves its existing files by itself.
-3. When the first recordings are downloaded, choose **Find folders** in the NVR and the go2rtc camera for each folder. The live view then comes from go2rtc and the recordings from the folder. A camera that was off is turned on in the mode **Live view only**.
+3. Choose **Find folders** in the NVR and the go2rtc camera for each folder. Folders that are still empty are listed as well. The live view then comes from go2rtc and the recordings from the folder. A camera that was off, or that the NVR did not have yet, is turned on in the mode **Live view only**.
 
 - The NVR never changes or deletes these files, and they do not count to its limits. How long they stay is set in the integration. Locking, deleting and false alarms are therefore not available for them; downloading and export are.
 - New recordings appear within a minute after the integration has downloaded them, which can be some time after they were made.
