@@ -206,3 +206,23 @@ func TestTapoFolderSearchAndHubs(t *testing.T) {
 		}
 	}
 }
+
+func TestMakeTapoFolder(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	for range 2 { // a folder that exists is fine
+		dir, err := makeFolder(root, "../TB-Kamera Yard")
+		if err != nil || filepath.Dir(dir) != filepath.Join(root, "tapo_control") {
+			t.Fatalf("made %q, %v", dir, err)
+		}
+		if info, err := os.Stat(dir); err != nil || !info.IsDir() {
+			t.Fatal("the folder does not exist")
+		}
+	}
+	if _, err := makeFolder(root, " "); err == nil {
+		t.Error("a folder without a name was made")
+	}
+	if _, err := makeFolder(filepath.Join(root, "missing"), "yard"); err == nil {
+		t.Error("a folder was made where nothing is shared")
+	}
+}

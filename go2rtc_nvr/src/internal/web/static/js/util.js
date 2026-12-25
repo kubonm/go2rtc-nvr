@@ -128,7 +128,7 @@ export async function copyText(text) {
   // Home Assistant often runs over plain http, where the clipboard is missing.
   if (await navigator.clipboard?.writeText(text).then(() => true, () => false)) return;
   const area = h('textarea', { value: text, style: 'position:fixed;opacity:0' });
-  document.body.append(area);
+  (document.querySelector('dialog[open]') || document.body).append(area); // nothing behind a dialog can be selected
   area.select();
   const ok = document.execCommand('copy');
   area.remove();

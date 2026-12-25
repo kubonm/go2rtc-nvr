@@ -16,6 +16,21 @@ func (s *Server) findFolders(w http.ResponseWriter, r *http.Request) error {
 	return ok(w, map[string]any{"found": s.mgr.FindFolders()})
 }
 
+// makeFolder prepares an empty folder for the integration to save to.
+func (s *Server) makeFolder(w http.ResponseWriter, r *http.Request) error {
+	var body struct {
+		Name string `json:"name"`
+	}
+	if err := readJSON(r, &body); err != nil {
+		return err
+	}
+	path, err := s.mgr.MakeFolder(body.Name)
+	if err != nil {
+		return err
+	}
+	return ok(w, map[string]any{"path": path})
+}
+
 func (s *Server) createFolder(w http.ResponseWriter, r *http.Request) error {
 	return s.setFolder(w, r, "", "folder_new")
 }

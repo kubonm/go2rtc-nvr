@@ -1,6 +1,6 @@
 // Recordings that the Home Assistant integration "Tapo: Cameras Control" copies
 // from SD cards. Each folder is mapped to a camera of go2rtc for the live view.
-import { api, attempt, bytes, clockShort, dateShort, h, icon, iconButton, toast } from './util.js';
+import { api, attempt, bytes, clockShort, copyText, dateShort, h, icon, iconButton, toast } from './util.js';
 import { t } from './i18n.js';
 import { openMenu } from './menu.js';
 import { state } from './state.js';
@@ -67,10 +67,28 @@ export async function tapoCard(onChange) {
     });
   };
 
+  /** Creates the folder that the integration wants to have before it saves to it. */
+  const prepare = (nothing = false) => {
+    const name = h('input', { type: 'text', required: true, maxLength: 64, autocomplete: 'off', spellcheck: false, placeholder: 'garden' });
+    const made = h('div', { class: 'list' });
+    openDialog({
+      title: t('tapo_make'), submit: t('tapo_make_do'),
+      body: [nothing && h('p', { style: 'padding-bottom:12px' }, t('tapo_none')),
+        h('ol', { class: 'steps' }, [1, 2, 3].map(n => h('li', {}, t('tapo_step' + n)))),
+        h('div', { style: 'padding-top:16px' }, field(t('tapo_make_name'), name, t('tapo_make_hint'))), made],
+      onSubmit: () => attempt(async () => {
+        const { path: dir } = await api.post('api/folders/make', { name: plain(name.value) });
+        const copy = () => attempt(async () => { await copyText(dir); toast(t('tapo_copied')); });
+        made.prepend(h('div', { class: 'list-row' }, icon('check'), h('button', { type: 'button', class: 'list-main', onclick: copy }, h('strong', {}, dir), h('small', {}, t('tapo_copy')))));
+        name.value = '';
+      }).then(() => false), // stays open for the next camera
+    });
+  };
+
   /** All folders that were found at once, each with the camera it probably belongs to. */
   const find = () => attempt(async () => {
     const { found } = await api.post('api/folders/find');
-    if (!found.length) return openDialog({ title: t('tapo_title'), body: [h('p', {}, t('tapo_none')), h('ol', { class: 'steps' }, [1, 2, 3].map(n => h('li', {}, t('tapo_step' + n))))] });
+    if (!found.length) return prepare(true);
     const free = state.cameras.filter(c => !taken.has(c.id)), used = new Set();
     const rows = found.map(f => {
       const guess = guessCamera(base(f.path), free.filter(c => !used.has(c.id)));
@@ -112,5 +130,5 @@ export async function tapoCard(onChange) {
   return h('section', { class: 'card' }, h('h2', { class: 'card-header' }, t('tapo_title')),
     h('p', { class: 'card-content muted' }, t('tapo_hint')),
     folders.length > 0 && h('div', { class: 'list' }, folders.map(row)),
-    h('div', { class: 'card-actions' }, button(t('tapo_add'), () => edit(null), 'plain'), button(t('tapo_find'), find, 'plain')));
+    h('div', { class: 'card-actions' }, button(t('tapo_make'), () => prepare(), 'plain'), button(t('tapo_add'), () => edit(null), 'plain'), button(t('tapo_find'), find, 'plain')));
 }

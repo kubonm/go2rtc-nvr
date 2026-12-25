@@ -265,6 +265,24 @@ func (m *Manager) RemoveFolder(id string) error {
 	return nil
 }
 
+// MakeFolder creates an empty folder for the recordings of one camera. The
+// integration accepts only a storage path that exists.
+func (m *Manager) MakeFolder(name string) (string, error) { return makeFolder("/media", name) }
+
+func makeFolder(root, name string) (string, error) {
+	if strings.TrimSpace(name) == "" {
+		return "", fmt.Errorf("folder name is empty: %w", config.ErrInvalid)
+	}
+	if info, err := os.Stat(root); err != nil || !info.IsDir() {
+		return "", fmt.Errorf("there is no folder %s: %w", root, config.ErrInvalid)
+	}
+	dir := filepath.Join(root, "tapo_control", config.SanitizeID(name))
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return "", err
+	}
+	return dir, nil
+}
+
 // FoundFolder is a folder with Tapo recordings that is not used yet.
 type FoundFolder struct {
 	Path   string    `json:"path"`

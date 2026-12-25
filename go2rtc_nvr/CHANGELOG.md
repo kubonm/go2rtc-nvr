@@ -1,5 +1,8 @@
 # Changelog
 
+## [2.2.1] - 2026-12-25
+- The NVR can create the folder for recordings of a Tapo camera. The integration refuses a storage path that does not exist, which the guide did not say.
+
 ## [2.2.0] - 2026-12-25
 - **Recordings of Tapo cameras in the timeline**: clips that the integration “Tapo: Cameras Control” copies from SD cards are shown next to the clips of the NVR, in Playback, Events and exports. Map each folder to its go2rtc camera in Settings → Recordings of Tapo cameras. The NVR only reads the files.
 - **Only watch**: a camera can be used just for the live view. Nothing is recorded and its stream is open only while somebody watches.
