@@ -2,6 +2,9 @@
 
 All notable changes to **NVR (go2rtc)** are documented in this file.
 
+## [2.1.1] - 2026-12-25
+- Outside of Home Assistant: the pause after several wrong passwords now also works on slow computers, where checking a password takes longer than a second.
+
 ## [2.1.0] - 2026-12-25
 - **Rights of users** for each camera: no access, live only, live and recordings, control, or also delete. They are set in Settings → Users and the server enforces them.
 - **In Home Assistant** the panel is now visible to all users, but those who are not administrators see nothing until you allow them something. See "Users" in the documentation if the panel does not appear for them.

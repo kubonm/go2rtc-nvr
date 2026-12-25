@@ -209,6 +209,8 @@ func (l *login) check(r *http.Request, id, password string) error {
 	}
 	hash := l.hash(id)
 	good := checkPassword(cmp.Or(hash, noHash), password) && hash != ""
+	// The pause starts now: on a slow computer the check alone takes seconds.
+	now = time.Now()
 
 	l.mu.Lock()
 	defer l.mu.Unlock()
