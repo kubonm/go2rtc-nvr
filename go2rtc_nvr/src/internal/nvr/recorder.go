@@ -5,6 +5,7 @@ import (
 	"errors"
 	"math"
 	"os"
+	"slices"
 	"sync"
 	"sync/atomic"
 
@@ -33,6 +34,8 @@ type clipRecorder struct {
 	rec   Recording
 	queue chan *fmp4.Fragment
 
+	silent bool
+
 	timescale       uint32
 	firstDT, lastDT uint64 // owned by the worker until the queue is closed
 
@@ -48,6 +51,7 @@ type clipParams struct {
 	trigger              string
 	score                float64
 	thumb                []byte
+	silent               bool // leaves out the sound
 }
 
 // startClip opens a clip beginning with frags, whose first element must be a
@@ -78,6 +82,10 @@ func startClip(store *Store, init *fmp4.InitSegment, p clipParams, frags []*fmp4
 		queue:   make(chan *fmp4.Fragment, writeQueue),
 		firstDT: first.DecodeTime,
 		thumb:   p.thumb,
+		silent:  p.silent,
+	}
+	if p.silent {
+		frags = slices.DeleteFunc(slices.Clone(frags), func(f *fmp4.Fragment) bool { return !f.IsVideo })
 	}
 	if cr.timescale = init.Tracks[init.VideoTrackID].Timescale; cr.timescale == 0 {
 		cr.timescale = 90000
@@ -107,6 +115,9 @@ func (cr *clipRecorder) note(ratio float64, c motion.Change) {
 func (cr *clipRecorder) Write(f *fmp4.Fragment) error {
 	if err := cr.failure.Load(); err != nil {
 		return *err
+	}
+	if cr.silent && !f.IsVideo {
+		return nil // the track stays empty and is left out when the clip is finished
 	}
 	select {
 	case cr.queue <- f:

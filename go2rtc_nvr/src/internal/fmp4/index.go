@@ -38,7 +38,12 @@ type Index struct {
 	init   *InitSegment
 	tracks map[uint32][]indexedSample
 	end    int64
+	shown  []section // what a player shows, empty = everything
+	joined bool      // made of several clips by Cut
 }
+
+// section is a part of the media in seconds from its beginning.
+type section struct{ at, length float64 }
 
 func NewIndex(init *InitSegment) *Index {
 	return &Index{init: init, tracks: make(map[uint32][]indexedSample), end: int64(len(init.Raw))}
@@ -127,6 +132,18 @@ func (x *Index) moov() []byte {
 	for id, samples := range x.tracks {
 		longest = max(longest, movieUnits(trackDuration(durations(samples)), x.timescale(id)))
 	}
+	shown := x.shown
+	if shown == nil && x.soundDelay() > 0 { // players would start the sound with the picture
+		id := x.init.VideoTrackID
+		shown = []section{{0, float64(trackDuration(durations(x.tracks[id]))) / float64(x.timescale(id))}}
+	}
+	if shown != nil {
+		length := 0.0
+		for _, s := range shown {
+			length += s.length
+		}
+		longest = uint64(math.Round(length * float64(movieScale)))
+	}
 
 	return rebuild(x.init.Moov, func(name string, b []byte) []byte {
 		switch name {
@@ -146,7 +163,14 @@ func (x *Index) moov() []byte {
 			edit = func(name string, b []byte) []byte {
 				switch name {
 				case "tkhd":
-					return withDuration(b, 28, 36, movieUnits(total, x.timescale(info.ID)))
+					if shown == nil {
+						return withDuration(b, 28, 36, movieUnits(total, x.timescale(info.ID)))
+					}
+					delay := 0.0
+					if info.ID == x.init.AudioTrackID {
+						delay = x.soundDelay()
+					}
+					return append(withDuration(b, 28, 36, longest), x.editList(shown, info.ID, total, delay)...)
 				case "mdhd":
 					return withDuration(b, 24, 32, total)
 				case "edts":
@@ -162,6 +186,42 @@ func (x *Index) moov() []byte {
 		}
 		return b
 	})
+}
+
+// soundDelay is the time before the first sound of a joined file, in seconds.
+// Clips are left as the camera sent them.
+func (x *Index) soundDelay() float64 {
+	id := x.init.AudioTrackID
+	if samples := x.tracks[id]; x.joined && len(samples) > 0 {
+		return float64(samples[0].dt) / float64(x.timescale(id))
+	}
+	return 0
+}
+
+// editList tells players which sections of a track to show. The media of the
+// track has the given length and begins with a delay.
+func (x *Index) editList(shown []section, id uint32, total uint64, delay float64) []byte {
+	timescale, entries := float64(x.timescale(id)), []uint32(nil)
+	seconds := float64(total) / timescale
+	for _, s := range shown {
+		s.at -= delay
+		if s.at < 0 { // nothing yet
+			wait := min(-s.at, s.length)
+			if units := uint32(math.Round(wait * float64(x.init.MvhdScale))); units > 0 {
+				entries = append(entries, units, math.MaxUint32, 1<<16)
+			}
+			s.at, s.length = 0, s.length-wait
+		}
+		length := min(s.length, seconds-s.at) // the sound may end earlier
+		if length <= 0 {
+			continue
+		}
+		entries = append(entries, uint32(math.Round(length*float64(x.init.MvhdScale))), uint32(math.Round(s.at*timescale)), 1<<16)
+	}
+	if entries == nil {
+		return nil
+	}
+	return makeBox("edts", table("elst", 0, len(entries)/3, entries))
 }
 
 // rebuild copies a container box, replacing each child by the result of fn.

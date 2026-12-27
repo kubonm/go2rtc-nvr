@@ -62,7 +62,7 @@ func (s *Server) events(w http.ResponseWriter, r *http.Request) {
 	}
 	a := from(r)
 	for _, st := range a.statuses(s.mgr.Statuses()) {
-		if send(nvr.Event{Type: nvr.EventCameraStatus, CameraID: st.ID, Camera: &st}) != nil {
+		if st.Enabled && send(nvr.Event{Type: nvr.EventCameraStatus, CameraID: st.ID, Camera: &st}) != nil {
 			return
 		}
 	}

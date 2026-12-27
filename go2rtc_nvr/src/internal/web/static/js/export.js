@@ -1,0 +1,86 @@
+// Export of recordings between two moments: exact times, a picture of both ends
+// and one file for each camera.
+import { api, attempt, bytes, clock, debounce, duration, h, icon, stamp, url, videoURL } from './util.js';
+import { t } from './i18n.js';
+import { openDialog, toggle } from './dialogs.js';
+import { clips } from './clips.js';
+
+const FRAME = 40; // ms, the end is the last picture before that moment
+
+/** range: {from, to} in ms, cameras: all that can be chosen, chosen: ids, onRange tells about changes. */
+export function openExport({ range, cameras, chosen, onRange }) {
+  const now = { ...range };
+  let request = 0;
+  const result = h('div', { class: 'export-files', role: 'status' });
+  const rows = cameras.map(cam => [cam, toggle(cam.name, { checked: chosen.includes(cam.id) })]);
+  const picked = () => rows.filter(([, row]) => row.firstChild.checked).map(([cam]) => cam);
+
+  /** One end: its time, which can be typed or moved by seconds, and its picture. */
+  const end = edge => {
+    const input = h('input', { type: 'datetime-local', step: 1, required: true, 'aria-label': t('export_' + edge) });
+    const video = h('video', { muted: true, playsInline: true, preload: 'auto' }), none = h('span', {}, t('no_recordings'));
+    const show = () => {
+      input.value = stamp(now[edge], ':');
+      const ms = edge === 'to' ? now.to - FRAME : now.from, cam = picked().find(c => clips.at(c.id, ms)), clip = cam && clips.at(cam.id, ms);
+      none.hidden = !!clip;
+      video.hidden = !clip;
+      if (!clip) return video.removeAttribute('src');
+      const src = videoURL(clip);
+      if (video.src !== src) video.src = src;
+      video.currentTime = Math.max(0, (ms - clip.start) / 1000);
+    };
+    const set = ms => {
+      if (Number.isNaN(ms)) return;
+      now[edge] = Math.min(ms, Date.now());
+      // The other end keeps its distance rather than being passed.
+      if (now.to - now.from < 1000) now[edge === 'from' ? 'to' : 'from'] = now[edge] + (edge === 'from' ? 1000 : -1000);
+      changed();
+    };
+    input.onchange = () => set(new Date(input.value).getTime());
+    const step = n => h('button', { type: 'button', class: 'btn tonal small', onclick: () => set(now[edge] + n * 1000) }, t('export_step', { n: n > 0 ? '+' + n : '−' + -n }));
+    return { show, video, el: h('div', { class: 'export-end' }, h('div', { class: 'export-shot' }, video, none), h('div', {}, h('strong', {}, t('export_' + edge)), input, h('div', { class: 'chips' }, step(-10), step(-1), step(1), step(10)))) };
+  };
+  const ends = [end('from'), end('to')];
+
+  const link = (cam, part) => {
+    const query = new URLSearchParams({ camera: cam.id, from: new Date(now.from).toISOString(), to: new Date(now.to).toISOString() });
+    if (part === undefined) return 'api/export?' + query;
+    query.set('part', part);
+    return url('api/export/video.mp4?' + query);
+  };
+
+  const look = debounce(async () => {
+    const mine = ++request, cams = picked();
+    const answers = await Promise.all(cams.map(cam => api.get(link(cam)).then(res => ({ cam, files: res.files }), err => ({ cam, err }))));
+    if (mine !== request) return;
+    const found = answers.filter(x => x.files), length = found.flatMap(x => x.files);
+    // Cameras without a recording in the section are expected, other errors are not.
+    const failed = answers.find(x => x.err && x.err.status !== 404);
+    result.replaceChildren(
+      h('p', { class: 'muted' }, failed ? (failed.err.status === 400 ? t('export_too_long') : failed.err.message) : !length.length ? t('export_none') : t('export_hint')),
+      ...found.flatMap(({ cam, files }) => files.map((file, part) => h('div', { class: 'list-row' },
+        h('div', { class: 'list-main' }, h('strong', {}, cam.name),
+          h('small', {}, `${clock(Date.parse(file.start_time))} · ${duration(file.duration_sec)} · ${bytes(file.size_bytes)}`)),
+        h('a', { class: 'btn tonal small', href: link(cam, part), download: '' }, icon('download'), t('download'))))));
+  }, 250);
+
+  function changed() {
+    const total = (now.to - now.from) / 1000;
+    length.textContent = t('export_length', { time: duration(total) });
+    for (const x of ends) x.show();
+    // What was offered belongs to other times.
+    result.replaceChildren(h('div', { class: 'spinner' }));
+    onRange({ ...now });
+    attempt(() => clips.ensure(now.from, now.to));
+    look();
+  }
+  const length = h('p', { class: 'export-length' });
+  const redraw = () => { for (const x of ends) x.show(); }; // days that were loaded meanwhile
+  clips.addEventListener('change', redraw);
+  const cams = rows.length > 1 && h('div', { class: 'export-cams', onchange: changed }, rows.map(([, row]) => row));
+  openDialog({
+    title: t('export_range'), cls: 'export', body: [h('div', { class: 'export-ends' }, ends.map(x => x.el)), length, cams, result],
+    onClose: () => { request++; clips.removeEventListener('change', redraw); for (const { video } of ends) { video.removeAttribute('src'); video.load(); } },
+  });
+  changed();
+}

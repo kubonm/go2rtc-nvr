@@ -214,11 +214,17 @@ func TestSlowViewerResumesAtKeyframe(t *testing.T) {
 
 func TestSoundIsRecorded(t *testing.T) {
 	t.Parallel()
-	for _, sound := range []bool{true, false} {
+	for _, c := range []struct {
+		sends   bool
+		setting string
+	}{{true, config.SoundOn}, {false, config.SoundOn}, {true, config.SoundOff}} {
+		sound := c.sends && c.setting == config.SoundOn
 		r := newRig(t, config.ModeOff, nil)
 		r.Stop()
-		r.fake.Sound.Store(sound)
-		w := NewCameraWorker(r.config(), go2rtc.NewClient(), r.store, nil)
+		r.fake.Sound.Store(c.sends)
+		cfg := r.config()
+		cfg.Sound = c.setting
+		w := NewCameraWorker(cfg, go2rtc.NewClient(), r.store, nil)
 		w.Start()
 		t.Cleanup(w.Stop)
 		eventually(t, "recording to start", func() bool { return w.SetManualRecording(true) == nil })
@@ -229,7 +235,7 @@ func TestSoundIsRecorded(t *testing.T) {
 		eventually(t, "clip to be saved", func() bool { return len(r.clips()) == 1 })
 		rec := r.clips()[0]
 		if rec.NoAudio == sound {
-			t.Errorf("camera with sound %v: no_audio = %v", sound, rec.NoAudio)
+			t.Errorf("%+v: no_audio = %v", c, rec.NoAudio)
 		}
 		path, _, _ := r.store.VideoPath(rec.ID)
 		f, err := os.Open(path)

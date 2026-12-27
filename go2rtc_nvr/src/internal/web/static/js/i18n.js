@@ -1,6 +1,7 @@
 import { haLanguage } from './ha.js';
 
-// Texts as key: [English, Slovak].
+// Texts as key: [English, Slovak]. Other languages have files of their own in
+// lang/, which are loaded only when they are needed.
 const T = {
   nav_live: ['Live', 'Naživo'],
   nav_playback: ['Playback', 'Záznamy'],
@@ -33,7 +34,6 @@ const T = {
   day: ['Day', 'Deň'],
 
   search_cameras: ['Search camera', 'Hľadať kameru'],
-  show_disabled: ['Show disabled cameras', 'Zobraziť aj vypnuté kamery'],
   cols_auto: ['Automatic layout', 'Automatické rozloženie'],
   cols_1: ['1 camera per row', '1 kamera v riadku'],
   cols_2: ['2 cameras per row', '2 kamery v riadku'],
@@ -44,10 +44,8 @@ const T = {
   live_empty: ['No cameras to display. Enable a camera in Settings or let the NVR search go2rtc.', 'Žiadne kamery na zobrazenie. Zapnite kameru v Nastaveniach alebo ich nechajte vyhľadať v go2rtc.'],
   discover_cams: ['Find cameras', 'Vyhľadať kamery'],
   discovered: ['New cameras: {n}', 'Nové kamery: {n}'],
-  mode_all: ['All', 'Všetky'],
   recent: ['Recent recordings', 'Posledné záznamy'],
   no_recordings: ['No recordings', 'Žiadne záznamy'],
-  cam_removed: ['Removed camera, recordings kept', 'Odstránená kamera, záznamy ostali'],
   cam_disabled: ['Camera is disabled', 'Kamera je vypnutá'],
   enable: ['Enable camera', 'Zapnúť kameru'],
   order: ['Order of cameras', 'Poradie kamier'],
@@ -58,6 +56,14 @@ const T = {
   connecting: ['Connecting…', 'Pripájam…'],
   unsupported: ['This browser cannot play {codec}. Recording is not affected.', 'Tento prehliadač nevie prehrať {codec}. Nahrávania sa to netýka.'],
   no_mse: ['This browser does not support live video.', 'Tento prehliadač nepodporuje živé video.'],
+  err_go2rtc: ['go2rtc does not answer.', 'go2rtc neodpovedá.'],
+  err_password: ['go2rtc refused the password.', 'go2rtc odmietlo heslo.'],
+  err_stream: ['go2rtc does not know this stream.', 'go2rtc tento stream nepozná.'],
+  err_camera: ['The camera does not answer.', 'Kamera neodpovedá.'],
+  err_snapshot: ['Motion cannot be verified, there is no snapshot.', 'Pohyb sa nedá overiť, chýba snímka.'],
+  err_slow_disk: ['The disk is too slow.', 'Disk nestíha ukladať.'],
+  err_full: ['The disk is full.', 'Disk je plný.'],
+  err_other: ['Something is wrong.', 'Niečo nie je v poriadku.'],
   retrying: ['{error} Retrying…', '{error} Skúšam znova…'],
   motion: ['Motion', 'Pohyb'],
   manual: ['Manual', 'Ručne'],
@@ -79,8 +85,8 @@ const T = {
   save_picture: ['Save picture (S)', 'Uložiť obrázok (S)'],
   copy_link: ['Copy link to this moment', 'Kopírovať odkaz na tento okamih'],
   link_copied: ['Link copied', 'Odkaz je skopírovaný'],
-  mode_single: ['One camera', 'Jedna kamera'],
-  mode_together: ['Together', 'Spolu'],
+  some_cameras: ['Choose cameras', 'Vybrať kamery'],
+  show: ['Show', 'Zobraziť'],
   prev_clip: ['Previous clip (↓)', 'Predchádzajúci klip (↓)'],
   next_clip: ['Next clip (↑)', 'Nasledujúci klip (↑)'],
   back_10: ['Back 10 s (←)', 'Späť o 10 s (←)'],
@@ -120,22 +126,68 @@ const T = {
   auto: ['Automatic', 'Automaticky'],
   extras: ['Timelapse, talking and turning', 'Časozber, rozprávanie a otáčanie'],
   timelapse: ['Timelapse', 'Časozber'],
-  tl_take: ['Take a picture every hour', 'Každú hodinu odložiť obrázok'],
-  tl_take_hint: ['For the timelapse. A year of one camera takes about 400 MB.', 'Pre časozber. Rok jednej kamery zaberie asi 400 MB.'],
+  tl_take: ['Pictures for the timelapse', 'Obrázky do časozberu'],
+  tl_every_hour: ['Every hour', 'Každú hodinu'],
+  tl_every_30: ['Every 30 minutes', 'Každých 30 minút'],
+  tl_every_15: ['Every 15 minutes', 'Každých 15 minút'],
+  tl_never: ['Never', 'Neodkladať'],
+  tl_take_hint: ['For all cameras, each can have its own choice in its settings. A year of one camera takes about 400 MB, every 15 minutes about 650 MB. After 30 days a picture every 3 hours stays.', 'Pre všetky kamery, každá môže mať v nastaveniach vlastnú voľbu. Rok jednej kamery zaberie asi 400 MB, po 15 minútach asi 650 MB. Po 30 dňoch ostáva obrázok každé 3 hodiny.'],
+  tl_take_own: ['A camera without recordings, which is only watched, takes pictures once it has an interval of its own here.', 'Kamera bez záznamov, iba na sledovanie, ich odkladá, až keď jej tu zvolíte vlastný interval.'],
+  tl_differs: ['Set differently: {names}', 'Inak nastavené: {names}'],
+  tl_step: ['Interval', 'Interval'],
+  tl_step_all: ['All pictures', 'Všetky obrázky'],
+  tl_step_30: ['One in 30 minutes', 'Jeden za 30 minút'],
+  tl_step_60: ['One an hour', 'Jeden za hodinu'],
+  tl_step_180: ['One in 3 hours', 'Jeden za 3 hodiny'],
   tl_none: ['No pictures yet. One is taken every hour.', 'Zatiaľ tu nie sú žiadne obrázky. Pribúda jeden za hodinu.'],
   tl_nothing: ['No pictures for this choice', 'Pre tento výber nie sú obrázky'],
   tl_when: ['Moment', 'Okamih'],
   tl_range: ['Period', 'Obdobie'],
+  tl_day: ['Last day', 'Posledný deň'],
   tl_week: ['Last week', 'Posledný týždeň'],
   tl_month: ['Last month', 'Posledný mesiac'],
+  tl_quarter: ['Last 3 months', 'Posledné 3 mesiace'],
   tl_year: ['Last year', 'Posledný rok'],
   tl_all: ['Everything', 'Všetko'],
+  tl_own: ['From – to…', 'Od – do…'],
   tl_hour: ['Time of day', 'Čas dňa'],
-  tl_all_day: ['The whole day', 'Celý deň'],
+  tl_all_day: ['Day and night', 'Celý deň aj noc'],
+  tl_light: ['By day (7–18)', 'Cez deň (7 – 18)'],
+  tl_dark: ['At night (19–6)', 'V noci (19 – 6)'],
+  tl_at: ['Always at {time}', 'Vždy o {time}'],
+  tl_own_hours: ['Hours from – to…', 'Hodiny od – do…'],
+  tl_from: ['From', 'Od'],
+  tl_to: ['To', 'Do'],
+  tl_days: ['Days', 'Dni'],
+  tl_every_day: ['Every day', 'Každý deň'],
+  tl_work: ['Working days', 'Pracovné dni'],
+  tl_weekend: ['Weekends', 'Víkendy'],
+  tl_first: ['First day of a month', 'Prvý deň v mesiaci'],
+  tl_skip_dark: ['Leave out dark pictures', 'Vynechať tmavé zábery'],
+  tl_skipped: ['{n} dark left out', 'tmavé vynechané: {n}'],
+  tl_all_dark: ['All these pictures are dark', 'Všetky tieto obrázky sú tmavé'],
+  fast: ['Fast timelapse', 'Rýchly časozber'],
+  fast_on: ['running', 'beží'],
+  fast_until: ['Running until {time}, a picture every {n} s', 'Beží do {time}, obrázok každých {n} s'],
+  fast_wait: ['The first picture comes in a moment', 'Prvý obrázok príde o chvíľu'],
+  fast_every: ['A picture every {n} s', 'Obrázok každých {n} s'],
+  fast_stop: ['End now', 'Ukončiť hneď'],
+  fast_start: ['Start', 'Spustiť'],
+  fast_started: ['The fast timelapse is running', 'Rýchly časozber beží'],
+  fast_busy: ['This camera already takes a fast timelapse, or the disk is full', 'Táto kamera už rýchly časozber robí, alebo je plný disk'],
+  fast_interval: ['A picture every', 'Obrázok každých'],
+  fast_length: ['For how long', 'Ako dlho'],
+  fast_seconds: ['{n} s', '{n} s'],
+  fast_minutes: ['{n} min', '{n} min'],
+  fast_hours: ['{n} h', '{n} h'],
+  fast_sum: ['Pictures: {n}, about {size}. Ends by itself: {end}.', 'Obrázky: {n}, asi {size}. Skončí sa sám: {end}.'],
+  fast_hint: ['For a storm, sunset or building work. go2rtc makes every picture with ffmpeg, so a short interval gives it more work. The pictures stay until you delete them.', 'Na búrku, západ slnka alebo stavbu. Každý obrázok robí go2rtc cez ffmpeg, krátky interval mu preto pridá prácu. Obrázky zostanú, kým ich nezmažete.'],
+  fast_delete: ['Delete the fast timelapse', 'Zmazať rýchly časozber'],
+  fast_delete_text: ['Its pictures ({n}) will be gone for good. Continue?', 'Jeho obrázky ({n}) sa už nebudú dať vrátiť. Pokračovať?'],
+  tl_loop: ['Repeat', 'Opakovať dookola'],
   tl_speed: ['Speed', 'Rýchlosť'],
-  tl_slow: ['Slow', 'Pomaly'],
-  tl_normal: ['Normal', 'Bežne'],
-  tl_fast: ['Fast', 'Rýchlo'],
+  tl_per_second: ['{n} pictures/s', '{n} obr./s'],
+  tl_sum: ['Pictures: {n} · {time}', 'Obrázky: {n} · {time}'],
   play: ['Play', 'Prehrať'],
   pause: ['Pause', 'Pozastaviť'],
   talk: ['Hold to talk', 'Podržte a hovorte'],
@@ -209,7 +261,13 @@ const T = {
   range_from: ['Start here', 'Začiatok tu'],
   range_to: ['End here', 'Koniec tu'],
   export_none: ['No recordings in this section', 'V tomto úseku nie je žiadny záznam'],
-  export_hint: ['One file per camera, without the gaps between clips and without loss of quality. It may start a few seconds earlier, at the nearest full frame.', 'Jeden súbor na kameru, bez medzier medzi klipmi a bez straty kvality. Začiatok môže byť o pár sekúnd skôr, na najbližšej úplnej snímke.'],
+  export_hint: ['One file per camera, exactly from – to, without the gaps between clips and without loss of quality.', 'Jeden súbor na kameru, presne od – do, bez medzier medzi klipmi a bez straty kvality.'],
+  export_range: ['Export from – to', 'Exportovať od – do'],
+  export_from: ['Start', 'Začiatok'],
+  export_to: ['End', 'Koniec'],
+  export_step: ['{n} s', '{n} s'],
+  export_length: ['Section of {time}', 'Úsek {time}'],
+  export_too_long: ['There are more than 3 hours of recordings in this section, choose a shorter one.', 'V tomto úseku sú viac než 3 hodiny záznamu, zvoľte kratší.'],
   gap: ['No recording', 'Bez záznamu'],
   gap_next: ['next at {time}', 'ďalší o {time}'],
   focus: ['Enlarge camera', 'Zväčšiť kameru'],
@@ -253,7 +311,8 @@ const T = {
   st_lost: ['Lost on the way', 'Stratené cestou'],
   storage_line: ['{used} of recordings, {free} free', 'Nahrávky {used}, voľné {free}'],
   lasts_short: ['about {n} days', 'asi na {n} dní'],
-  cameras_on: ['{n} of {all} turned on', 'Zapnuté: {n} z {all}'],
+  cameras_on: ['Added: {n}', 'Pridané: {n}'],
+  cameras_off: ['Not added ({n})', 'Nepridané ({n})'],
   cameras_bad: ['Problem: {names}', 'Problém: {names}'],
   hist_quiet: ['No problem now', 'Teraz bez problémov'],
   users_n: ['Users: {n}', 'Používatelia: {n}'],
@@ -291,7 +350,16 @@ const T = {
   backup_no_secrets: ['The file has no passwords. Those that belong to the same servers and users stay.', 'V súbore nie sú heslá. Tie, ktoré patria rovnakým serverom a používateľom, zostanú.'],
   backup_wrong: ['This file is not a backup of the NVR', 'Tento súbor nie je záloha NVR'],
   backup_done: ['Settings are restored', 'Nastavenia sú obnovené'],
-  tl_save: ['Save as a video', 'Uložiť ako video'],
+  tl_save: ['Save the timelapse', 'Uložiť časozber'],
+  tl_format: ['Format', 'Formát'],
+  tl_as_video: ['Video', 'Video'],
+  tl_as_gif: ['GIF animation', 'Animácia GIF'],
+  tl_as_jpg: ['This picture (JPG)', 'Tento obrázok (JPG)'],
+  tl_size: ['Size', 'Veľkosť'],
+  tl_stamp: ['Date and time in the picture', 'Dátum a čas v obraze'],
+  tl_about: ['about {size}', 'asi {size}'],
+  tl_too_large: ['about {size}, that is too large. Choose fewer pictures or a smaller size.', 'asi {size}, to je priveľa. Zvoľte menej obrázkov alebo menšiu veľkosť.'],
+  tl_saved: ['Saved, {size}', 'Uložené, {size}'],
   tl_saving: ['Picture {n} of {all}', 'Obrázok {n} z {all}'],
   tl_cannot: ['This browser cannot make videos', 'Tento prehliadač nevie vytvoriť video'],
   follow: ['Follow motion', 'Sledovať pohyb'],
@@ -359,6 +427,8 @@ const T = {
   show_less: ['Show less', 'Zobraziť menej'],
 
   did_settings: ['Settings changed', 'Zmenené nastavenia'],
+  did_fast_on: ['Fast timelapse started: {name}', 'Spustený rýchly časozber: {name}'],
+  did_fast_gone: ['Fast timelapse deleted: {name}', 'Zmazaný rýchly časozber: {name}'],
   did_notify: ['Notifications changed', 'Zmenené upozornenia'],
   did_folder: ['Tapo recordings of {name} changed', 'Zmenené Tapo nahrávky {name}'],
   did_folder_new: ['Tapo recordings of {name} added', 'Pridané Tapo nahrávky {name}'],
@@ -455,6 +525,13 @@ const T = {
   wizard_start: ['Start', 'Spustiť'],
   wizard_done: ['Everything is ready', 'Všetko je pripravené'],
 
+  app_title: ['App on this device', 'Appka v tomto zariadení'],
+  app_install: ['Install', 'Nainštalovať'],
+  app_hint: ['The NVR gets its own icon and window.', 'NVR dostane vlastnú ikonu a okno.'],
+  app_menu: ['In the menu of the browser choose Install app or Add to home screen.', 'V menu prehliadača zvoľte Inštalovať aplikáciu alebo Pridať na plochu.'],
+  app_apple: ['In Safari tap Share and then Add to Home Screen.', 'V Safari ťuknite na Zdieľať a potom Pridať na plochu.'],
+  app_https: ['The browser installs an app only from an address with https.', 'Prehliadač nainštaluje appku iba z adresy s https.'],
+  app_done: ['Installed, look for the icon NVR.', 'Nainštalované, hľadajte ikonu NVR.'],
   appearance: ['Appearance', 'Vzhľad'],
   servers: ['go2rtc servers', 'Servery go2rtc'],
   add_server: ['Add server', 'Pridať server'],
@@ -490,6 +567,10 @@ const T = {
 
   defaults: ['Recording and motion', 'Nahrávanie a pohyb'],
   mode: ['When to record', 'Kedy nahrávať'],
+  sound_rec: ['Sound in recordings', 'Zvuk v nahrávkach'],
+  sound_rec_on: ['Record with sound', 'Nahrávať so zvukom'],
+  sound_rec_off: ['Record without sound', 'Nahrávať bez zvuku'],
+  sound_rec_hint: ['Without sound it never gets to the disk; the live view still has it. Each camera can have its own choice.', 'Bez zvuku sa nikdy nedostane na disk, naživo ho počuť ďalej. Každá kamera môže mať vlastnú voľbu.'],
   mode_default: ['As in general settings', 'Podľa spoločného nastavenia'],
   mode_bitrate: ['Motion by bitrate (no load at all)', 'Pohyb podľa bitrate (úplne bez záťaže)'],
   mode_hybrid: ['Motion by bitrate, verified by snapshot', 'Pohyb podľa bitrate, overený snímkou'],
@@ -513,22 +594,36 @@ const T = {
 };
 
 export const langMode = () => localStorage.getItem('nvr_lang') || 'auto';
-const choose = () => (/^(sk|cs)/.test(langMode() !== 'auto' ? langMode() : haLanguage() || navigator.language) ? 'sk' : 'en');
-let current = choose();
+/** The languages of the app by their own names. */
+export const LANGUAGES = [['en', 'English'], ['sk', 'Slovenčina'], ['cs', 'Čeština'], ['de', 'Deutsch']];
+const choose = () => /^(sk|cs|de)\b/.exec(langMode() !== 'auto' ? langMode() : haLanguage() || navigator.language)?.[1] || 'en';
+let current = choose(), file = null; // {texts, help, news} of a language with its own file
 
 export const lang = () => current;
+/** Parts of the guide and the news in a language with its own file. */
+export const own = part => file?.[part] || {};
+
+/** Loads the language that is chosen now. Without its file the texts are English. */
+async function load() {
+  const wanted = choose();
+  const found = wanted === 'cs' || wanted === 'de' ? await import(`./lang/${wanted}.js`).catch(() => null) : null;
+  if (wanted !== choose()) return; // changed meanwhile
+  current = wanted;
+  file = found;
+}
+await load();
 
 export function t(key, vars) {
-  let text = T[key]?.[current === 'sk' ? 1 : 0] ?? key;
+  let text = file?.texts[key] ?? T[key]?.[current === 'sk' ? 1 : 0] ?? key;
   for (const [k, v] of Object.entries(vars || {})) text = text.replace(`{${k}}`, v);
   return text;
 }
 
-/** Switches to "en", "sk" or "auto"; views redraw themselves on the "lang" event. */
-export function setLang(next) {
+/** Switches to one of LANGUAGES or "auto"; views redraw themselves on the "lang" event. */
+export async function setLang(next) {
   if (next === 'auto') localStorage.removeItem('nvr_lang');
   else localStorage.setItem('nvr_lang', next);
-  current = choose();
+  await load();
   translate();
   document.dispatchEvent(new Event('lang'));
 }

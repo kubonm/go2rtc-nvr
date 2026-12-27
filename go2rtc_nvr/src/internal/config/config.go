@@ -23,6 +23,11 @@ const (
 	ModeLive       = "live"       // live view only; connected just while somebody watches
 
 	TalkOff = "off" // of Camera.TalkStream: no talking
+
+	SoundOn  = "on" // of Sound
+	SoundOff = "off"
+
+	TimelapseNever = -1 // of TimelapseMinutes: no pictures
 )
 
 const (
@@ -57,6 +62,7 @@ type Server struct {
 
 type Defaults struct {
 	MotionMode         string  `json:"motion_mode"`
+	Sound              string  `json:"sound"` // in recordings: SoundOn or SoundOff
 	PreBufferSeconds   int     `json:"pre_buffer_seconds"`
 	PostRecordSeconds  int     `json:"post_record_seconds"`
 	MaxClipSeconds     int     `json:"max_clip_seconds"`
@@ -68,6 +74,7 @@ type Defaults struct {
 	JPEGIntervalMS     int     `json:"jpeg_interval_ms"`
 	JPEGThreshold      int     `json:"jpeg_threshold"`
 	JPEGAreaPercent    float64 `json:"jpeg_area_percent"`
+	TimelapseMinutes   int     `json:"timelapse_minutes"` // 15, 30, 60 or TimelapseNever
 }
 
 // Camera is one recorded stream. Zero values of the tuning fields mean
@@ -81,6 +88,7 @@ type Camera struct {
 	Enabled            bool    `json:"enabled"`
 	Order              int     `json:"order,omitempty"` // position in the UI, 0 = not chosen
 	MotionMode         string  `json:"motion_mode,omitempty"`
+	Sound              string  `json:"sound,omitempty"`
 	PreBufferSeconds   int     `json:"pre_buffer_seconds,omitempty"`
 	PostRecordSeconds  int     `json:"post_record_seconds,omitempty"`
 	BitrateSensitivity float64 `json:"bitrate_sensitivity,omitempty"`
@@ -89,9 +97,10 @@ type Camera struct {
 	JPEGAreaPercent    float64 `json:"jpeg_area_percent,omitempty"`
 	MinMotionPercent   float64 `json:"min_motion_percent,omitempty"` // smaller objects are ignored
 	Zones              []Zone  `json:"zones,omitempty"`
-	Timelapse          *bool   `json:"timelapse,omitempty"`   // nil = when there are recordings of it
-	TalkStream         string  `json:"talk_stream,omitempty"` // takes sound for the speaker; "" = found by itself
-	PTZ                string  `json:"ptz,omitempty"`         // entities in Home Assistant that turn it, see ptz.js
+	Timelapse          *bool   `json:"timelapse,omitempty"`         // nil = when there are recordings of it
+	TimelapseMinutes   int     `json:"timelapse_minutes,omitempty"` // 15, 30 or 60; 0 = as in Defaults; setting TimelapseNever clears Timelapse
+	TalkStream         string  `json:"talk_stream,omitempty"`       // takes sound for the speaker; "" = found by itself
+	PTZ                string  `json:"ptz,omitempty"`               // entities in Home Assistant that turn it, see ptz.js
 }
 
 // EffectiveCamera is a Camera with every default filled in, plus its server.
@@ -383,16 +392,18 @@ func (d *Data) Effective(cam Camera) EffectiveCamera {
 	}
 	setIfZero(&eff.DetectStream, cam.Stream)
 	setIfZero(&eff.MotionMode, def.MotionMode)
+	setIfZero(&eff.Sound, def.Sound)
 	setIfZero(&eff.PreBufferSeconds, def.PreBufferSeconds)
 	setIfZero(&eff.PostRecordSeconds, def.PostRecordSeconds)
 	setIfZero(&eff.BitrateSensitivity, def.BitrateSensitivity)
 	setIfZero(&eff.BitrateMinBytes, def.BitrateMinBytes)
 	setIfZero(&eff.BitrateConsecutive, def.BitrateConsecutive)
 	setIfZero(&eff.JPEGAreaPercent, def.JPEGAreaPercent)
+	setIfZero(&eff.TimelapseMinutes, def.TimelapseMinutes)
 	if cam.Timelapse != nil {
 		eff.TakesPictures = *cam.Timelapse
 	} else {
-		eff.TakesPictures = eff.MotionMode != ModeLive || slices.ContainsFunc(d.Folders, func(f Folder) bool { return f.ID == cam.ID })
+		eff.TakesPictures = eff.TimelapseMinutes != TimelapseNever && (eff.MotionMode != ModeLive || slices.ContainsFunc(d.Folders, func(f Folder) bool { return f.ID == cam.ID }))
 	}
 	return eff
 }

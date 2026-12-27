@@ -120,6 +120,10 @@ export class Timeline {
     g.textBaseline = 'middle';
     this.#names = Math.min(220, Math.max(100, ...this.#lanes.map(lane => Math.ceil(g.measureText(lane.name).width) + 28)));
     const gutter = this.#gutter;
+    // The playhead carries its time, over the hours of the ruler.
+    const at = this.shows(this.cursor) ? this.#x(this.cursor) : null, time = clock(this.cursor);
+    const bubble = Math.ceil(g.measureText(time.replace(/\d/g, '0')).width) + 14; // does not change with the digits
+    const left = Math.max(gutter + 1, Math.min(width - bubble - 1, at - bubble / 2));
 
     // Ruler and grid, aligned to local time
     const pxPerMs = (width - gutter) / this.span;
@@ -134,6 +138,7 @@ export class Timeline {
       const label = midnight ? dateShort(ms) : step < MINUTE ? clock(ms) : clockShort(ms);
       const half = g.measureText(label).width / 2;
       if (x - half < gutter || x + half > width) continue;
+      if (at !== null && x + half > left - 4 && x - half < left + bubble + 4) continue;
       g.fillStyle = midnight ? text : muted;
       g.textAlign = 'center';
       g.fillText(label, x, RULER / 2);
@@ -185,10 +190,14 @@ export class Timeline {
       }
     }
     // Playhead
-    const x = this.#x(this.cursor);
-    g.fillStyle = text;
-    g.fillRect(x - 1, 8, 2, height - 8);
-    g.beginPath(); g.moveTo(x - 6, 4); g.lineTo(x + 6, 4); g.lineTo(x + 6, 11); g.lineTo(x, 18); g.lineTo(x - 6, 11); g.closePath(); g.fill();
+    if (at !== null) {
+      g.fillStyle = text;
+      g.fillRect(at - 1, RULER - 4, 2, height - RULER + 4);
+      g.beginPath(); g.roundRect(left, 3, bubble, RULER - 6, 5); g.fill();
+      g.fillStyle = color('--card-background-color');
+      g.textAlign = 'center';
+      g.fillText(time, left + bubble / 2, RULER / 2 + .5);
+    }
     g.restore();
 
     // Camera names

@@ -12,7 +12,8 @@ import (
 	"go2rtc-nvr/internal/fmp4"
 )
 
-// maxExport keeps the sample tables of an export small enough for a Raspberry Pi.
+// maxExport is the most video in one export. It keeps the sample tables small
+// enough for a Raspberry Pi.
 const maxExport = 3 * time.Hour
 
 // Export is one MP4 file put together from the clips of a camera. Gaps between
@@ -30,14 +31,20 @@ type Export struct {
 // Export prepares the recordings of a camera between two times. The result has
 // more than one file only if the video format changed in between.
 func (s *Store) Export(cameraID string, from, to time.Time) ([]*Export, error) {
-	switch {
-	case !to.After(from):
+	if !to.After(from) {
 		return nil, fmt.Errorf("the end must be after the start: %w", config.ErrInvalid)
-	case to.Sub(from) > maxExport:
-		return nil, fmt.Errorf("choose at most %d hours: %w", int(maxExport.Hours()), config.ErrInvalid)
 	}
 	clips := s.List(RecordingFilter{CameraIDs: []string{cameraID}, From: from, To: to})
 	slices.Reverse(clips)
+	total := time.Duration(0)
+	for _, rec := range clips {
+		if part := minTime(rec.end(), to).Sub(maxTime(rec.StartTime, from)); part > 0 {
+			total += part
+		}
+	}
+	if total > maxExport {
+		return nil, fmt.Errorf("choose at most %d hours of recordings: %w", int(maxExport.Hours()), config.ErrInvalid)
+	}
 
 	var out []*Export
 	var current *Export
@@ -85,13 +92,34 @@ func (s *Store) Export(cameraID string, from, to time.Time) ([]*Export, error) {
 	return out, nil
 }
 
+func minTime(a, b time.Time) time.Time {
+	if a.Before(b) {
+		return a
+	}
+	return b
+}
+
+func maxTime(a, b time.Time) time.Time {
+	if a.After(b) {
+		return a
+	}
+	return b
+}
+
 func readClip(path string) (*fmp4.Index, error) {
 	f, err := os.Open(path)
 	if err != nil {
 		return nil, err
 	}
 	defer f.Close()
-	return fmp4.ReadClip(f)
+	index, err := fmp4.ReadClip(f)
+	if !errors.Is(err, fmp4.ErrNoVideo) {
+		return index, err
+	}
+	if _, err := f.Seek(0, io.SeekStart); err != nil { // saved in fragments
+		return nil, err
+	}
+	return fmp4.ReadIndex(f)
 }
 
 // WriteTo streams the file. Nothing is stored on the disk of the NVR.

@@ -7,23 +7,24 @@ import {
   $, api, attempt, clock, dayName, dayStart, debounce, duration, h, icon, iconButton, keepAwake, outdated, pref, pressed, redraw, saveBlob, saving, setIcon, stamp, thumbURL, toast, toClip, url,
 } from './util.js';
 import { t } from './i18n.js';
-import { can, state, loadCameras, updateCamera } from './state.js';
+import { can, onlyUsed, state, loadCameras, updateCamera } from './state.js';
 import { LivePlayer } from './liveplayer.js';
 import { openMenu } from './menu.js';
 import { openRecording } from './playback.js';
-import { editCamera } from './settings.js';
+import { editCamera, showNotAdded } from './settings.js';
 import { openWizard } from './wizard.js';
 import { groupEvents } from './clips.js';
 import { openOrder } from './order.js';
-import { Stage, arrange, oneColumn } from './stage.js';
+import { Stage, arrange, oneColumn, phone, scrollerOf } from './stage.js';
 import { Zoom } from './zoom.js';
 import { sound, unlock } from './sound.js';
 import { Talk } from './talk.js';
-import { openTimelapse } from './timelapse.js';
+import { hasTimelapse, openTimelapse, timelapseItem } from './timelapse.js';
 import { canAddCard, openCardDialog } from './dashboard.js';
 import { confirmDialog, field, openDialog } from './dialogs.js';
 import * as ptz from './ptz.js';
 import { openStatus } from './status.js';
+import { problem } from './problems.js';
 
 const SEARCH_FROM = 13; // fewer cameras are found faster by eye
 const MIN_WIDTH = 300; // smaller pictures are scrolled instead
@@ -32,7 +33,6 @@ const GAP = 4;
 const cards = new Map(); // camera id -> card
 let active = false, hidden = false;
 let cols = pref.get('live.cols', 'auto');
-let showDisabled = pref.get('live.disabled', false);
 let solo = pref.get('live.solo', ''); // camera shown alone, '' = all of them
 let server = '';
 
@@ -51,11 +51,6 @@ const soloCard = () => cards.get(solo);
 // --- Actions ---
 
 const record = cam => can('control', cam.id) && attempt(async () => updateCamera(await api.post(path(cam, 'record'), { recording: !cam.manual_hold })));
-
-const enable = (cam, enabled) => attempt(async () => {
-  await api.post(path(cam, 'enable'), { enabled });
-  await loadCameras();
-});
 
 /** Turns recording off, and with it the stream that is open all the time, or on again. */
 const liveOnly = (cam, on = true) => attempt(async () => {
@@ -168,7 +163,7 @@ const onScreen = new IntersectionObserver(entries => {
 }, { rootMargin: '150px' });
 
 class Card {
-  player = null; previewing = false; forcedHD = false; near = true; leaving = 0;
+  player = null; forcedHD = false; near = true; leaving = 0;
 
   constructor(cam) {
     this.cam = cam;
@@ -176,12 +171,13 @@ class Card {
     this.badges = h('div', { class: 'cam-badges' });
     this.note = h('div', { class: 'cam-note', hidden: true });
     this.name = h('span'); this.sub = h('small');
+    this.why = h('button', { type: 'button', class: 'why', title: t('status'), onclick: () => openStatus(this.cam, () => this.player) });
     this.recBtn = iconButton('stop', t('record_stop'), () => record(this.cam), 'recording');
     const more = iconButton('dots', t('more'), () => openMenu(more, this.menu(more)));
     this.view = h('div', { class: 'cam-view', tabIndex: 0 }, this.video, this.badges, this.note,
-      h('div', { class: 'cam-foot' }, h('div', { class: 'cam-name' }, this.name, this.sub), this.recBtn, more));
+      h('div', { class: 'cam-foot' }, h('div', { class: 'cam-name' }, this.name, this.sub, this.why), this.recBtn, more));
     this.zoom = new Zoom(this.view, [this.video], () => solo === this.cam.id || !$('live-grid').classList.contains('scrolls'));
-    this.view.addEventListener('click', e => { if (!solo && this.cam.enabled && !e.target.closest('button')) show(this.cam.id); });
+    this.view.addEventListener('click', e => { if (!solo && !e.target.closest('button')) show(this.cam.id); });
     this.view.addEventListener('dblclick', e => { if (solo && !e.target.closest('button')) view.toggleFull(); });
     this.view.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target === this.view) this.view.click(); });
     this.el = h('article', { class: 'cam' }, this.view);
@@ -195,9 +191,8 @@ class Card {
     const { cam } = this;
     // Picture-in-picture is meant to be watched next to other pages.
     const seen = (!hidden && this.near) || document.pictureInPictureElement === this.video;
-    const wanted = active && seen && this.el.isConnected && (cam.enabled || this.previewing);
+    const wanted = active && seen && this.el.isConnected;
     this.play(!wanted ? null : !hasSD(cam) || this.forcedHD || (!saving() && (cols === 1 || solo === cam.id || spot === cam.id)) ? 'hd' : 'sd');
-    if (!cam.enabled && !this.previewing) this.showNote('disabled');
   }
 
   play(quality) {
@@ -213,12 +208,9 @@ class Card {
   showNote(status, message) {
     this.note.hidden = status === 'playing';
     if (status === 'connecting') this.note.replaceChildren(h('div', { class: 'spinner' }));
-    else if (status === 'error') this.note.replaceChildren(icon('alert'), h('span', {}, message));
-    else if (status === 'disabled') {
-      this.note.replaceChildren(icon('video-off'), h('div', { class: 'chips' },
-        state.me.admin && h('button', { type: 'button', class: 'btn small', onclick: () => enable(this.cam, true) }, t('enable')),
-        state.me.admin && h('button', { type: 'button', class: 'btn tonal small', title: t('mode_live'), onclick: () => liveOnly(this.cam) }, t('live_only')),
-        h('button', { type: 'button', class: 'btn tonal small', onclick: () => { this.previewing = true; this.sync(); } }, t('preview'))));
+    else if (status === 'error') {
+      this.note.replaceChildren(icon('alert'), h('span', {}, message),
+        state.me.admin && h('button', { type: 'button', class: 'btn tonal small', onclick: () => openStatus(this.cam, () => this.player) }, t('status')) || '');
     }
   }
 
@@ -228,17 +220,17 @@ class Card {
     return [
       ...(alone ? [
         document.pictureInPictureEnabled && { icon: 'pip', label: t('pip'), run: pip },
-        cam.timelapse && can('view', cam.id) && { icon: 'timelapse', label: t('timelapse'), run: () => openTimelapse(cam) },
       ] : [
         can('view', cam.id) && { icon: 'history', label: t('open_recordings'), run: () => openLatest(cam) },
-        cam.enabled && records(cam) && can('control', cam.id) && { icon: cam.manual_hold ? 'stop' : 'record', label: t(cam.manual_hold ? 'record_stop' : 'record'), disabled: !cam.connected, run: () => record(cam) },
-        cam.enabled && { icon: 'camera', label: t('snapshot'), run: () => snapshot(cam) },
-        cam.enabled && { icon: 'volume-on', label: t('sound'), checked: !this.video.muted, run: () => { this.video.muted = !this.video.muted; } },
+        records(cam) && can('control', cam.id) && { icon: cam.manual_hold ? 'stop' : 'record', label: t(cam.manual_hold ? 'record_stop' : 'record'), disabled: !cam.connected, run: () => record(cam) },
+        { icon: 'camera', label: t('snapshot'), run: () => snapshot(cam) },
+        { icon: 'volume-on', label: t('sound'), checked: !this.video.muted, run: () => { this.video.muted = !this.video.muted; } },
       ]),
-      cam.enabled && hasSD(cam) && (saving() || (!alone && cols !== 1)) && { icon: 'hd', label: t('quality'), checked: this.forcedHD, run: () => { this.forcedHD = !this.forcedHD; this.sync(); } },
+      hasSD(cam) && (saving() || (!alone && cols !== 1)) && { icon: 'hd', label: t('quality'), checked: this.forcedHD, run: () => { this.forcedHD = !this.forcedHD; this.sync(); } },
+      hasTimelapse(cam) && { icon: 'timelapse', label: t('timelapse'), run: () => openTimelapse(cam) },
       ...(alone ? controlItems(cam, anchor) : []),
       '-',
-      alone && admin && cam.enabled && { icon: 'video', label: t('live_only'), checked: !records(cam), run: () => liveOnly(cam, records(cam)) },
+      alone && admin && { icon: 'video', label: t('live_only'), checked: !records(cam), run: () => liveOnly(cam, records(cam)) },
       admin && { icon: 'pulse', label: t('status'), run: () => openStatus(cam, () => this.player) },
       admin && { icon: 'pencil', label: t('edit'), run: () => attempt(() => editCamera(cam.id)) },
     ];
@@ -249,16 +241,19 @@ class Card {
     this.cam = cam;
     this.name.textContent = this.view.ariaLabel = cam.name;
     // Like Home Assistant, say something only when it is not as expected.
-    this.sub.textContent = this.sub.title = this.problem;
+    const wrong = !!cam.last_error; // only administrators get to know it
+    (wrong ? this.why : this.sub).textContent = this.problem;
+    this.why.hidden = !wrong;
+    this.sub.hidden = wrong;
     const badges = [cam.recording && ['rec', duration(cam.recording_sec)], cam.motion_active && ['motion', t('motion')]].filter(Boolean);
     this.badges.replaceChildren(...badges.map(([cls, text]) => h('span', { class: 'badge ' + cls }, text)));
     this.recBtn.hidden = !cam.manual_hold || !can('control', cam.id);
-    if (was.enabled !== cam.enabled || was.stream !== cam.stream || was.detect_stream !== cam.detect_stream) this.sync();
+    if (was.stream !== cam.stream || was.detect_stream !== cam.detect_stream) this.sync();
   }
 
   get problem() {
     const { cam } = this;
-    return cam.enabled && cam.last_error ? cam.last_error : !cam.enabled ? t('cam_disabled') : !cam.connected ? t('connecting') : '';
+    return cam.last_error ? problem(cam.last_error) : !cam.connected ? t('connecting') : '';
   }
 }
 
@@ -334,7 +329,7 @@ function swipes(box) {
   });
   for (const name of ['pointercancel', 'pointerleave']) box.addEventListener(name, drop);
 }
-const neighbours = () => state.cameras.filter(c => c.enabled || c.id === solo);
+const neighbours = () => state.cameras;
 
 
 /** Fits all cameras into the window, unless they would be too small or the user chose the columns. */
@@ -366,8 +361,7 @@ function layout() {
 function render() {
   if (solo && !soloCam()) solo = ''; // it was removed
   const query = $('live-search').value.trim().toLowerCase();
-  const found = state.cameras.filter(c => (showDisabled || c.enabled || c.id === solo)
-    && (!server || c.server_id === server)
+  const found = state.cameras.filter(c => (!server || c.server_id === server)
     && (!query || `${c.name} ${c.stream}`.toLowerCase().includes(query)));
   const list = solo ? [soloCam()] : found;
 
@@ -393,7 +387,7 @@ function render() {
   layout();
   if (solo || !follow || !cards.get(spot)?.el.isConnected) setSpot('');
 
-  const usable = state.cameras.filter(c => showDisabled || c.enabled);
+  const usable = state.cameras;
   const many = usable.length >= SEARCH_FROM;
   $('live-search').parentElement.hidden = !many && !query;
   const chip = (label, on, onclick) => h('button', { type: 'button', class: 'chip', 'aria-pressed': String(on), onclick }, on && icon('check'), label);
@@ -417,15 +411,16 @@ function renderPlayer() {
     $('live-history').hidden = !can('view', cam.id);
     $('live-more').hidden = !soloCard()?.menu().some(item => item && item !== '-');
   }
-  const control = !!cam?.enabled && can('control', cam.id);
+  const control = !!cam && can('control', cam.id);
   target = control ? ptz.turnable(cam) : null;
   $('live-talk').hidden = !control || !cam.talk;
   $('live-talk').className = 'play-btn talk ' + talk.state;
   $('live-talk').title = t(talk.state === 'connecting' ? 'connecting' : 'talk') + ' (T)';
-  $('live-ptz').hidden = !target;
+  const below = placeArrows();
+  $('live-ptz').hidden = !target || below;
   pressed($('live-ptz'), turning);
-  $('ptz').hidden = !target || !turning;
-  $('live-all').hidden = !cam || state.cameras.filter(c => c.enabled).length < 2;
+  $('ptz').hidden = !target || !(turning || below);
+  $('live-all').hidden = !cam || state.cameras.length < 2;
   wallButton.hidden = !!cam; // the player has one
   if (!cam) return;
   $('live-rec').disabled = !cam.connected;
@@ -435,7 +430,15 @@ function renderPlayer() {
   setIcon($('live-sound'), sound.audible ? 'volume-on' : 'volume-off');
 }
 
-const setting = change => () => { change(); pref.set('live.cols', cols); pref.set('live.disabled', showDisabled); render(); };
+/** On a phone the arrows are among the buttons below the picture, elsewhere over it. */
+function placeArrows() {
+  const below = oneColumn() && !view.full, home = below ? $('live-ptz').parentElement : $('live-grid').parentElement;
+  if ($('ptz').parentElement !== home) home.append($('ptz'));
+  $('ptz').classList.toggle('row', below);
+  return below;
+}
+
+const setting = change => () => { change(); pref.set('live.cols', cols); render(); };
 
 function toggleFollow() {
   follow = !follow;
@@ -449,8 +452,8 @@ function toggleFollow() {
 const discover = () => attempt(async () => {
   const { added } = await api.post('api/go2rtc/discover');
   toast(t('discovered', { n: added }));
-  if (added) { showDisabled = true; pref.set('live.disabled', true); } // new cameras start disabled
   await loadCameras();
+  showNotAdded(); // where they can be turned on
 });
 
 export const clipCard = (clip, onclick) => h('button', { type: 'button', class: 'clip-card', onclick },
@@ -464,7 +467,7 @@ let request = 0;
 const loadRecent = debounce(async () => {
   if (!active || !can('view', solo || undefined)) return;
   const id = ++request;
-  const { recordings } = await api.get('api/recordings?limit=60' + (solo ? `&camera=${encodeURIComponent(solo)}` : '')).catch(() => ({ recordings: [] }));
+  const { recordings } = await api.get('api/recordings?' + (solo ? new URLSearchParams({ limit: 60, camera: solo }) : onlyUsed(new URLSearchParams({ limit: 60 })))).catch(() => ({ recordings: [] }));
   if (id !== request) return;
   const names = new Map(state.cameras.map(c => [c.id, c.name]));
   const nodes = [];
@@ -480,7 +483,7 @@ const loadRecent = debounce(async () => {
         h('span', { class: `tag t-${first.trigger}` }, event.length > 1 ? t('clips_n', { n: event.length }) : t(first.trigger)))));
   }
   if (!nodes.length) nodes.push(h('div', { class: 'empty' }, t('no_recordings')));
-  redraw($('recent-list'), nodes);
+  redraw($('recent-list'), nodes, scrollerOf($('recent-list')));
 }, 200);
 
 const WAYS = { arrowup: 'up', arrowdown: 'down', arrowleft: 'left', arrowright: 'right' };
@@ -525,7 +528,7 @@ export function initLive() {
 
   document.addEventListener('keydown', e => {
     if (!active || e.ctrlKey || e.metaKey || e.altKey || e.target.matches?.('input, select, textarea') || document.querySelector('dialog[open], .popover')) return;
-    const usable = state.cameras.filter(c => c.enabled), way = WAYS[e.key.toLowerCase()];
+    const usable = state.cameras, way = WAYS[e.key.toLowerCase()];
     if (e.key.toLowerCase() === 't' && solo) { if (!e.repeat) speak(); return; }
     if (way && !$('ptz').hidden) { e.preventDefault(); turn(way); return; }
     const action = /^\d$/.test(e.key) ? () => { if (e.key === '0') show(''); else if (usable[e.key - 1]) show(usable[e.key - 1].id); } : KEYS[e.key.toLowerCase()];
@@ -542,6 +545,7 @@ export function initLive() {
   });
   document.addEventListener('saver', () => cards.forEach(card => card.sync()));
   new ResizeObserver(() => requestAnimationFrame(layout)).observe($('live-grid'));
+  phone.addEventListener('change', () => { if (active) renderPlayer(); });
   setInterval(() => { if (active) $('live-time').textContent = clock(Date.now()); }, 1000);
 
   // Do not stream into a hidden tab or a locked phone.
@@ -582,10 +586,10 @@ export const liveView = {
   actions: () => { wallButton = iconButton('fullscreen', t('wall'), () => view.toggleFull()); wallButton.hidden = !!solo; return [wallButton]; },
   menu: () => [
     !solo && { icon: 'grid', label: t('layout') + '…', run: () => openMenu($('btn-more'), ['auto', 1, 2, 3, 4].map(n => ({ label: t('cols_' + n), checked: cols === n, run: setting(() => { cols = n; }) }))) },
-    !solo && state.cameras.some(c => c.enabled && records(c)) && { icon: 'expand', label: t('follow'), checked: follow, run: toggleFollow },
-    state.cameras.some(c => !c.enabled) && { icon: 'video-off', label: t('show_disabled'), checked: showDisabled, run: setting(() => { showDisabled = !showDisabled; }) },
+    !solo && state.cameras.some(records) && { icon: 'expand', label: t('follow'), checked: follow, run: toggleFollow },
     '-',
-    state.me.admin && state.cameras.filter(c => c.enabled).length > 1 && { icon: 'sort', label: t('order'), run: openOrder },
+    state.me.admin && state.cameras.length > 1 && { icon: 'sort', label: t('order'), run: openOrder },
+    timelapseItem(),
     canAddCard() && { icon: 'dashboard', label: t('card_title'), run: () => openCardDialog(soloCam()) },
   ],
   relabel() { for (const card of cards.values()) { card.el.remove(); card.play(null); } cards.clear(); if (active) { render(); loadRecent(); } },

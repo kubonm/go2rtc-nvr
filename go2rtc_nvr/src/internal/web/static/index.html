@@ -5,6 +5,10 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>NVR (go2rtc)</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='5' fill='%23009ac7'/%3E%3Cpath d='M16 10.5V8a1 1 0 0 0-1-1H6a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1h9a1 1 0 0 0 1-1v-2.5l3 3v-9z' fill='%23fff'/%3E%3C/svg%3E">
+  <link rel="manifest" href="manifest.webmanifest" crossorigin="use-credentials">
+  <link rel="apple-touch-icon" href="icons/apple-180.png">
+  <meta name="theme-color" content="#1c1c1c">
+  <meta name="apple-mobile-web-app-title" content="NVR">
   <link rel="stylesheet" href="style.css">
   <script type="module" src="js/main.js"></script>
 </head>
@@ -76,15 +80,11 @@
 
     <section id="tab-playback" class="tab playback" hidden>
       <div class="toolbar pb-toolbar">
-        <div class="day-nav">
+        <div id="pb-days" class="day-nav">
           <button id="pb-day-prev" class="icon-btn" data-i18n-title="day_prev"><svg class="icon"><use href="#i-left"/></svg></button>
           <button id="pb-day" class="day-btn" data-i18n-title="day"><svg class="icon"><use href="#i-calendar"/></svg><span></span></button>
           <button id="pb-day-next" class="icon-btn" data-i18n-title="day_next"><svg class="icon"><use href="#i-right"/></svg></button>
           <button id="pb-latest" class="btn tonal small" data-i18n="latest"></button>
-        </div>
-        <div id="pb-mode" class="segmented" role="group">
-          <button data-mode="single" data-i18n="mode_single"></button>
-          <button data-mode="together" data-i18n="mode_together"></button>
         </div>
         <div id="pb-cams" class="chips scroll"></div>
       </div>
@@ -144,7 +144,7 @@
         </div>
         <div id="pb-range" class="range-bar" hidden>
           <button id="range-from" class="btn plain small" data-i18n="range_from"></button>
-          <strong id="range-text"></strong>
+          <button id="range-text" class="btn plain small" data-i18n-title="export_range"></button>
           <button id="range-to" class="btn plain small" data-i18n="range_to"></button>
           <span class="spacer"></span>
           <button id="range-save" class="btn small" data-i18n="download"></button>
@@ -206,6 +206,7 @@
     <symbol id="i-right" viewBox="0 0 24 24"><path d="M8.59,16.58L13.17,12L8.59,7.41L10,6L16,12L10,18L8.59,16.58Z"/></symbol>
     <symbol id="i-play" viewBox="0 0 24 24"><path d="M8,5.14V19.14L19,12.14L8,5.14Z"/></symbol>
     <symbol id="i-pause" viewBox="0 0 24 24"><path d="M14,19H18V5H14M6,19H10V5H6V19Z"/></symbol>
+    <symbol id="i-repeat" viewBox="0 0 24 24"><path d="M17,17H7V14L3,18L7,22V19H19V13H17M7,7H17V10L21,6L17,2V5H5V11H7V7Z"/></symbol>
     <symbol id="i-jump" viewBox="0 0 24 24"><path d="M12,14A2,2 0 0,1 14,16A2,2 0 0,1 12,18A2,2 0 0,1 10,16A2,2 0 0,1 12,14M23.46,8.86L21.87,15.75L15,14.16L18.8,11.78C17.39,9.5 14.87,8 12,8C8.05,8 4.77,10.86 4.12,14.63L2.15,14.28C2.96,9.58 7.06,6 12,6C15.58,6 18.73,7.89 20.5,10.72L23.46,8.86Z"/></symbol>
     <symbol id="i-download" viewBox="0 0 24 24"><path d="M5,20H19V18H5M19,9H15V3H9V9H5L12,16L19,9Z"/></symbol>
     <symbol id="i-delete" viewBox="0 0 24 24"><path d="M19,4H15.5L14.5,3H9.5L8.5,4H5V6H19M6,19A2,2 0 0,0 8,21H16A2,2 0 0,0 18,19V7H6V19Z"/></symbol>

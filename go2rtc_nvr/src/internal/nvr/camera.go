@@ -410,6 +410,7 @@ func (w *CameraWorker) startClipLocked(trigger string, score float64, thumb []by
 		trigger:    trigger,
 		score:      score,
 		thumb:      thumb,
+		silent:     w.cfg.Sound == config.SoundOff,
 	}, frags, w.clipDone)
 	if err != nil {
 		w.saving.Done()

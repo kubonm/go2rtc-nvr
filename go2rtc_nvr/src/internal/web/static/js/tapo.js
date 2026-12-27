@@ -40,7 +40,7 @@ export function guessCamera(folder, cameras) {
  */
 async function choices(taken) {
   const { cameras } = await api.get('api/go2rtc/new').catch(() => ({ cameras: [] }));
-  return [...state.cameras.filter(c => !taken.has(c.id)), ...cameras.map(c => ({ ...c, id: 'new:' + c.id, fresh: c }))];
+  return [...state.available.filter(c => !taken.has(c.id)), ...cameras.map(c => ({ ...c, id: 'new:' + c.id, fresh: c }))];
 }
 
 const cameraSelect = (value, cameras) => select(
@@ -52,7 +52,7 @@ async function chosen(cam, cameras) {
   const choice = cameras.find(c => c.id === cam.value);
   if (!choice?.fresh) return cam.value;
   const { fresh } = choice;
-  const name = state.cameras.some(c => c.name === fresh.name) ? `${fresh.name} (Tapo)` : fresh.name;
+  const name = state.available.some(c => c.name === fresh.name) ? `${fresh.name} (Tapo)` : fresh.name;
   const { id } = await api.post('api/cameras', { ...fresh, name, enabled: true, motion_mode: 'live' });
   delete choice.fresh; // done, should a later step fail
   choice.id = id;
@@ -104,7 +104,7 @@ export async function tapoCard(onChange) {
         h('div', { class: 'full' }, field(t('tapo_path'), dir, t('tapo_path_hint'))),
         h('div', { class: 'full' }, field(t('tapo_camera'), cam, t('tapo_camera_hint'))), named),
       onSubmit: () => attempt(async () => {
-        const own = folder && !state.cameras.some(c => c.id === folder.id) ? folder.id : '';
+        const own = folder && !state.available.some(c => c.id === folder.id) ? folder.id : '';
         const id = await chosen(cam, cameras);
         const body = { id: id || own, name: id ? '' : name.value, path: dir.value, child: folder?.child || '' };
         if (folder) await api.put(path(folder.id), body); else await api.post('api/folders', body);

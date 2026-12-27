@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>NVR (go2rtc)</title>
+  <style>
+    /* This page has to work alone, it is shown without a connection. */
+    :root { color-scheme: light dark; }
+    body { margin: 0; min-height: 100dvh; display: grid; place-content: center; justify-items: center; gap: 16px; padding: 24px; box-sizing: border-box; text-align: center; font: 16px/1.5 Roboto, system-ui, sans-serif; background: light-dark(#fafafa, #111); color: light-dark(#141414, #e1e1e1); }
+    h1 { margin: 0; font-size: 22px; font-weight: 500; }
+    p { margin: 0; max-width: 340px; color: light-dark(#5e5e5e, #9b9b9b); }
+    button { min-height: 44px; padding: 0 24px; border: 0; border-radius: 22px; background: #009ac7; color: #fff; font: 500 15px Roboto, system-ui, sans-serif; }
+  </style>
+</head>
+<body>
+  <h1></h1>
+  <p></p>
+  <button type="button"></button>
+  <script>
+    const texts = {
+      en: ['The NVR does not answer', 'Check your connection. Away from home you need a VPN or an address that works from outside. Trying again by itself.', 'Try again'],
+      sk: ['NVR neodpovedá', 'Skontrolujte pripojenie. Mimo domu treba VPN alebo adresu, ktorá funguje aj zvonka. Skúšam znova sám.', 'Skúsiť znova'],
+      cs: ['NVR neodpovídá', 'Zkontrolujte připojení. Mimo domov potřebujete VPN nebo adresu, která funguje i zvenku. Zkouším to znovu.', 'Zkusit znovu'],
+      de: ['Das NVR antwortet nicht', 'Prüfen Sie die Verbindung. Unterwegs brauchen Sie ein VPN oder eine Adresse, die von außen erreichbar ist. Es wird weiter versucht.', 'Erneut versuchen'],
+    };
+    const lang = /^(sk|cs|de)\b/.exec(localStorage.getItem('nvr_lang') || navigator.language)?.[1] || 'en';
+    const theme = localStorage.getItem('nvr_theme');
+    if (theme === 'light' || theme === 'dark') document.documentElement.style.colorScheme = theme;
+    document.documentElement.lang = lang;
+    const [title, text, again] = texts[lang];
+    document.querySelector('h1').textContent = title;
+    document.querySelector('p').textContent = text;
+    document.querySelector('button').textContent = again;
+    document.querySelector('button').onclick = () => location.reload();
+    const look = () => { if (!document.hidden) fetch('api/ping', { cache: 'no-store' }).then(res => { if (res.ok) location.reload(); }).catch(() => {}); };
+    setInterval(look, 5000);
+    addEventListener('online', look);
+    document.addEventListener('visibilitychange', look);
+  </script>
+</body>
+</html>

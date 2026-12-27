@@ -66,6 +66,14 @@
     }
   });
 
+  const TEXTS = {
+    en: { camera: 'Camera', events: 'Number of events', all: 'All cameras' },
+    sk: { camera: 'Kamera', events: 'Počet udalostí', all: 'Všetky kamery' },
+    cs: { camera: 'Kamera', events: 'Počet událostí', all: 'Všechny kamery' },
+    de: { camera: 'Kamera', events: 'Anzahl der Ereignisse', all: 'Alle Kameras' },
+  };
+  const texts = () => TEXTS[/^(sk|cs|de)\b/.exec(hass.language)?.[1]] || TEXTS.en;
+
   customElements.define(TAG + '-editor', class extends HTMLElement {
     setConfig(config) { this.config = config; this.show(); }
     set hass(value) { hass = value; this.show(); }
@@ -73,16 +81,15 @@
       if (!hass || !this.config) return;
       if (!this.form) {
         this.form = document.createElement('ha-form');
-        this.form.computeLabel = field => (/^(sk|cs)/.test(hass.language) ? { camera: 'Kamera', events: 'Počet udalostí' } : { camera: 'Camera', events: 'Number of events' })[field.name];
+        this.form.computeLabel = field => texts()[field.name];
         this.form.addEventListener('value-changed', e => {
           e.stopPropagation();
           this.dispatchEvent(new CustomEvent('config-changed', { detail: { config: { ...this.config, ...e.detail.value } }, bubbles: true, composed: true }));
         });
         this.append(this.form);
-        const all = /^(sk|cs)/.test(hass.language) ? 'Všetky kamery' : 'All cameras';
         const cameras = await open().then(url => fetch(url + 'api/cameras')).then(res => res.json()).then(res => res.cameras, () => []);
         this.form.schema = [
-          { name: 'camera', selector: { select: { mode: 'dropdown', options: [{ value: '', label: all }, ...cameras.filter(c => c.enabled).map(c => ({ value: c.id, label: c.name }))] } } },
+          { name: 'camera', selector: { select: { mode: 'dropdown', options: [{ value: '', label: texts().all }, ...cameras.filter(c => c.enabled).map(c => ({ value: c.id, label: c.name }))] } } },
           { name: 'events', selector: { number: { min: 0, max: 12, mode: 'box' } } },
         ];
       }

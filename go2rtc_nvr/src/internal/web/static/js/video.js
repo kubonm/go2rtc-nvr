@@ -43,12 +43,14 @@ export function mp4({ frames, avcC, width, height, fps }) {
 }
 
 /**
- * Encodes what draw(i) paints on the canvas. Without WebCodecs, which need https,
+ * Encodes what draw(i) paints on the canvas; one that returns false is left out. Without WebCodecs, which need https,
  * the browser records the canvas in real time instead.
  * Returns {blob, ext}, or null when "stopped" says so.
  */
 export async function makeVideo({ canvas, count, fps, draw, progress, stopped }) {
-  const { width, height } = canvas, bitrate = Math.round(Math.min(12e6, width * height * fps * .12));
+  const { width, height } = canvas,
+    // Pictures an hour apart have little in common, so each needs plenty.
+    bitrate = Math.round(Math.min(16e6, width * height * Math.max(fps, 8) * .2));
   for (const codec of window.VideoEncoder ? ['avc1.640033', 'avc1.4d0033', 'avc1.42e033', 'avc1.42e01f'] : []) {
     const config = { codec, width, height, bitrate, framerate: fps, latencyMode: 'realtime', avc: { format: 'avc' } };
     if (!(await VideoEncoder.isConfigSupported(config).catch(() => ({}))).supported) continue;
@@ -71,21 +73,23 @@ async function encode(config, { canvas, count, fps, draw, progress, stopped }) {
   });
   try {
     encoder.configure(config);
-    for (let i = 0; i < count; i++) {
-      await draw(i);
+    for (let i = 0, n = 0; i < count; i++) {
+      const painted = await draw(i);
       if (stopped()) return null;
-      const frame = new VideoFrame(canvas, { timestamp: Math.round(i * 1e6 / fps), duration: Math.round(1e6 / fps) });
-      encoder.encode(frame, { keyFrame: i % Math.max(1, fps * 2) === 0 });
+      progress(i + 1);
+      if (painted === false) continue;
+      const frame = new VideoFrame(canvas, { timestamp: Math.round(n * 1e6 / fps), duration: Math.round(1e6 / fps) });
+      encoder.encode(frame, { keyFrame: n++ % Math.max(1, fps * 2) === 0 });
       frame.close();
       while (encoder.encodeQueueSize > 8 && !failed) await new Promise(r => setTimeout(r, 5));
       if (failed) throw failed;
-      progress(i + 1);
     }
     await encoder.flush();
     if (failed) throw failed;
   } finally {
     if (encoder.state !== 'closed') encoder.close();
   }
+  if (!frames.length) return null;
   return { blob: mp4({ frames, avcC, width: canvas.width, height: canvas.height, fps }), ext: 'mp4' };
 }
 
@@ -98,11 +102,12 @@ async function record(bitrate, { canvas, count, fps, draw, progress, stopped }) 
   recorder.ondataavailable = e => parts.push(e.data);
   recorder.start();
   const start = performance.now();
-  for (let i = 0; i < count && !stopped(); i++) {
-    await draw(i);
-    track.requestFrame();
+  for (let i = 0, n = 0; i < count && !stopped(); i++) {
+    const painted = await draw(i);
     progress(i + 1);
-    await new Promise(r => setTimeout(r, start + (i + 1) * 1000 / fps - performance.now()));
+    if (painted === false) continue;
+    track.requestFrame();
+    await new Promise(r => setTimeout(r, start + ++n * 1000 / fps - performance.now()));
   }
   recorder.stop();
   await done;

@@ -8,7 +8,7 @@ Lightweight NVR that records go2rtc streams without transcoding, detects motion 
 
 1. Install and start the add-on, then open **NVR (go2rtc)** in the sidebar.
 2. **Settings → go2rtc servers**: the NVR takes all pictures from [go2rtc](https://github.com/AlexxIT/go2rtc). **Test connection** shows whether it answers. The default address fits a go2rtc add-on on the same machine.
-3. **Settings → Cameras**: turn on the cameras that you want to record. One that you only want to look at gets **Live view only** in its settings.
+3. **Settings → Cameras**: under **Not added** turn on the cameras that you want to record. Their **⋮** menu shows a preview. Only cameras that are turned on appear in the rest of the app; recordings of the others are hidden until you turn them on again. One that you only want to look at gets **Live view only** in its settings.
 4. **Settings → Storage**: choose the folder, the quota and how many days recordings stay.
 5. Walk past a camera. Within a minute its clip is in **Events**.
 
@@ -18,20 +18,21 @@ The same guide in short, with a search, is in the panel under **⋮ → Guide**.
 
 - **Click a camera** in the live view to see it in HD, with recording, sound and its latest clips. The **⋮** menu on a camera shows its state and opens its settings.
 - **Order of cameras** (**⋮** in Live): drag the cameras into the order in which everybody sees them, live and in playback. With a keyboard use the arrow keys.
-- **Only watch** (**⋮** of an open camera, or the button on a camera that is off): nothing is recorded and the stream is open only while somebody watches it.
+- **Only watch** (**⋮** of an open camera, or of one under **Settings → Cameras → Not added**): nothing is recorded and the stream is open only while somebody watches it.
 - **Next camera**: swipe over a large picture on a phone or tablet.
 - **Follow motion** (**⋮** in Live), for a tablet on the wall: the page fills the screen and the camera with motion gets large by itself, until 10 seconds after the motion ends. It works for cameras that the NVR records by motion. The choice is kept on the device, also after a restart.
 - **Zoom** into any picture with the wheel or two fingers and drag it to move. The number in the corner shows the whole picture again. Scrolling the page over a picture does not zoom it: point at the picture first.
 - **Delay of the live view**: the picture starts through the NVR and changes to WebRTC when the browser can reach go2rtc directly, usually at home (port 8555 of go2rtc, UDP or TCP). Away from home it stays with the NVR and needs no open port. WebRTC cannot carry AAC sound, so a camera with it goes through the NVR while its sound is on. **⋮ → Motion diagnostics** tells which way is used. The NVR checks the rights before it lets a browser connect; a browser that is connected learns the address of go2rtc.
 - **Save data** (**Settings → Appearance**): on mobile data the live view uses the detection stream, also for a single camera. HD can be turned on in the **⋮** menu of the camera. An iPhone does not tell the kind of connection, so choose **Always** there if you need it. Recordings exist in full quality only.
-- **Theme and language** follow Home Assistant. You can choose others for one device under **Settings → Appearance**.
+- **Theme and language** follow Home Assistant. The app speaks English, Slovak, Czech and German. You can choose others for one device under **Settings → Appearance**.
 
 ## Playback
 
+- **Cameras**: the chips show one camera, or **All** at the same moment. For some of them use **⋮ → Choose cameras**, or hold `Ctrl` and click.
 - **Move within a recording** with the slider in the picture (below it on a phone), which shows a preview of the place under the cursor or finger, through the day with the timeline below it. A click on the picture or on the clip that plays in the list pauses it. On a phone the picture stays at the top while you scroll and gets the controls once the player is out of sight.
 - **Timeline**: a click plays that moment, or the closest clip when there is none. While something plays, the timeline goes along with it, but once you move it away it stays there until you choose a clip, skip or bring the playhead back into view.
 - **Live** in the player leaves the recording and shows the same camera live.
-- **Sound** is recorded when the camera sends AAC, G.711 (PCMA, PCMU) or PCM. The choice of sound on or off is remembered on each device. With several cameras you hear the first one that has a recording with sound at that moment.
+- **Sound** is recorded when the camera sends AAC, G.711 (PCMA, PCMU) or PCM. **Settings → Recording and motion → Sound in recordings** leaves it out for all cameras, and the settings of a camera for that one only; the live view still has it. The choice of sound on or off is remembered on each device. With several cameras you hear the first one that has a recording with sound at that moment.
 - **Copy link to this moment** (**⋮** in Playback) gives an address that you can send to another user of your Home Assistant or use in a dashboard. `/playback/<camera_id>` after the address of the panel opens the latest recording of a camera, `/live/<camera_id>` its live video.
 
 ## Events
@@ -45,7 +46,10 @@ The same guide in short, with a search, is in the panel under **⋮ → Guide**.
 ## Locking and exporting
 
 - **Lock** a clip in Playback or Events and it is never deleted, neither automatically nor by hand, until you unlock it.
-- **Export**: click the scissors above the timeline, drag the ends of the section (or press `I` and `O`) and download one MP4 per camera. Up to 3 hours, joined without the gaps and without loss of quality. The file may start a few seconds earlier, at the nearest keyframe. Nothing is stored on the disk of the NVR.
+- **Export from – to**: open it with **⋮ → Export from – to** in Playback. Type both times or move them by seconds, and check the pictures of both ends. You can also click the scissors above the timeline, drag the ends of the section (or press `I` and `O`) and then download.
+  - You get one MP4 per camera, in one piece: the clips are joined without the gaps between them and without loss of quality. More files are offered only if the picture format of the camera changed in between, such as its resolution.
+  - The file plays exactly from – to. The media in front of the start, up to the nearest keyframe, stays in the file but is hidden; a few simple players show it.
+  - Up to 3 hours of recordings at once. Nothing is stored on the disk of the NVR.
 
 ## Talking through a camera
 
@@ -66,10 +70,24 @@ The page asks Home Assistant itself, with the rights of the user who is signed i
 
 ## Timelapse
 
-The NVR takes a picture of every camera each hour and stores it in the folder `timelapse` next to the recordings. **⋮ → Timelapse** of a camera plays them. Choose a period and either the whole day or always the same hour, which is calmer over a longer time.
+The NVR takes a picture of every camera each hour and stores it in the folder `timelapse` next to the recordings. **Settings → Timelapse** changes this for all cameras to every 30 or 15 minutes, or never. A camera follows it unless it has its own choice in its settings, under **Timelapse, talking and turning**. One without recordings, which is only watched, takes pictures only with its own choice. **⋮ → Timelapse** at the top of Live and Playback, or of a camera, plays them. Everything can be combined:
 
-- **The arrow at the top** saves the chosen pictures as an MP4 video with their time in the corner. Your browser makes it, so it is no load for the NVR. On a page without `https` this takes as long as playing it.
-- After 30 days every third picture stays, after three years all are deleted. A year of one camera takes about 400 MB. This does not count to the quota of the recordings, and **Clear disk** does not delete it.
+| Choice | Options |
+|---|---|
+| Camera | One, or all of them side by side |
+| Period | The last day, week, month, 3 months or year, everything, or your own dates |
+| Time of day | Day and night, by day, at night, always the same hour, or your own hours |
+| Days | Every day, working days, weekends, one day of the week, the first day of a month |
+| Interval | All pictures, or one in 30 minutes, an hour or 3 hours |
+| Speed | 1 to 50 pictures a second, once or repeated |
+| Leave out dark pictures | On at first: pictures on which nothing can be seen are skipped, also when the timelapse is saved |
+
+Always the same hour is calmer over a longer time. Pictures older than 30 days are three hours apart, so the closest one is taken.
+
+- **Fast timelapse**, at the bottom of the window, is for a storm, a sunset or building work: a picture every 5 seconds to 5 minutes, for 1 to 72 hours. It ends by itself and goes on after a restart of the NVR. Find it in the menu **Period**, also while it is running; there you can end it early, save it or delete it. go2rtc starts `ffmpeg` for every picture, so a short interval is work for the computer that runs go2rtc. The pictures stay in the folder `timelapse` until you delete them. Starting one needs the right **Watch and control**, deleting it **Control and delete**.
+- **The arrow at the top** saves the chosen pictures as a **video**, a **GIF** or just the picture on the screen, in three sizes, with or without the date. Your browser makes the file, so it is no load for the NVR. On a page without `https` a video takes as long as playing it.
+- A GIF is much larger than a video, so its size is estimated first. It works everywhere, also in messages and e-mails.
+- After 30 days one picture in 3 hours stays, after three years all are deleted. A year of one camera takes about 400 MB, with a picture every 15 minutes about 650 MB. This does not count to the quota of the recordings, and **Clear disk** does not delete it.
 - Cameras that are only watched take no pictures unless you turn it on in their settings. No picture is taken while the disk is full.
 
 ## Card for a dashboard

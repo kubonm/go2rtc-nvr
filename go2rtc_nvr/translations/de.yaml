@@ -1,0 +1,39 @@
+configuration:
+  server_name:
+    name: Name des NVR
+    description: Name in der Kopfzeile des NVR und im Titel des Browsers.
+  ingress_only:
+    name: Zugriff nur über Home Assistant
+    description: Port 8090 hat keine Anmeldung. Solange dies eingeschaltet ist, öffnet sich das NVR nur über die Seitenleiste von Home Assistant. Schalten Sie es nur aus, wenn Sie direkten Zugriff im Heimnetz brauchen.
+  storage_path:
+    name: Ordner für Aufnahmen
+    description: Lokaler oder in Home Assistant eingebundener Netzwerkordner (z. B. /media/go2rtc-nvr, /media/mein_nas/nvr oder /share/nvr).
+  smb_url:
+    name: Direkte SMB/CIFS-Freigabe (optional)
+    description: Optionaler Pfad wie //192.168.1.50/nvr (oder leer lassen und den Netzwerkspeicher in Home Assistant unter /media einbinden).
+  smb_user:
+    name: SMB-Benutzername (optional)
+  smb_password:
+    name: SMB-Passwort (optional)
+  go2rtc_url:
+    name: Adresse von go2rtc
+    description: Adresse Ihres go2rtc-Servers (weitere Server lassen sich direkt im NVR hinzufügen).
+  go2rtc_user:
+    name: go2rtc-Benutzername (optional)
+  go2rtc_password:
+    name: go2rtc-Passwort (optional)
+  insecure_tls:
+    name: Nicht vertrauenswürdiges TLS-Zertifikat ignorieren
+  motion_mode:
+    name: Standardmodus der Bewegungserkennung
+    description: "bitrate = nach Größe der komprimierten Frames, ohne Last; hybrid = dasselbe, durch ein Bild bestätigt; jpeg = regelmäßige Bilder; continuous = alles aufnehmen."
+  retention_days:
+    name: Aufbewahren (Tage)
+    description: Ältere Aufnahmen automatisch löschen (0 = für immer).
+  max_storage_gb:
+    name: Höchster Speicherplatz (GB)
+    description: Grenze für Aufnahmen (0 = unbegrenzt).
+  auto_discover:
+    name: Kameras beim Start automatisch suchen
+  enable_active:
+    name: Gerade aktive Streams beim Suchen automatisch einschalten

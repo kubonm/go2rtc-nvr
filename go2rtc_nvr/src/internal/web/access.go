@@ -54,6 +54,8 @@ const ingressOnlyPage = `<!DOCTYPE html>
 <h1>NVR (go2rtc)</h1>
 <p>Open the NVR in the Home Assistant sidebar. Direct access can be allowed by turning off <b>ingress_only</b> in the add-on configuration.</p>
 <p lang="sk">NVR otvorte v bočnom paneli Home Assistanta. Priamy prístup povolíte vypnutím voľby <b>ingress_only</b> v nastaveniach doplnku.</p>
+<p lang="cs">NVR otevřete v postranním panelu Home Assistanta. Přímý přístup povolíte vypnutím volby <b>ingress_only</b> v nastavení doplňku.</p>
+<p lang="de">Öffnen Sie das NVR in der Seitenleiste von Home Assistant. Direkter Zugriff wird möglich, wenn Sie <b>ingress_only</b> in der Konfiguration des Add-ons ausschalten.</p>
 </body></html>`
 
 // --- Rights ---

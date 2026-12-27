@@ -1,0 +1,39 @@
+configuration:
+  server_name:
+    name: Název NVR
+    description: Zobrazovaný název v hlavičce NVR a v názvu karty prohlížeče.
+  ingress_only:
+    name: Přístup jen přes Home Assistant
+    description: Port 8090 nemá přihlášení. Když je volba zapnutá, NVR lze otevřít jen z postranního panelu Home Assistanta. Vypněte ji, jen pokud potřebujete přímý přístup v domácí síti.
+  storage_path:
+    name: Složka pro nahrávky
+    description: Místní nebo síťová složka připojená v Home Assistantu (např. /media/go2rtc-nvr, /media/moje_nas/nvr nebo /share/nvr).
+  smb_url:
+    name: Přímá síťová cesta SMB/CIFS (volitelné)
+    description: Volitelná cesta jako //192.168.1.50/nvr (nebo nechte prázdné a připojte síťové úložiště v Home Assistantu do /media).
+  smb_user:
+    name: Uživatel SMB (volitelné)
+  smb_password:
+    name: Heslo SMB (volitelné)
+  go2rtc_url:
+    name: Hlavní adresa go2rtc
+    description: Adresa vašeho serveru go2rtc (další servery můžete přidat přímo v NVR).
+  go2rtc_user:
+    name: Uživatel go2rtc (volitelné)
+  go2rtc_password:
+    name: Heslo go2rtc (volitelné)
+  insecure_tls:
+    name: Ignorovat nedůvěryhodný TLS certifikát
+  motion_mode:
+    name: Výchozí režim detekce pohybu
+    description: "bitrate = podle velikosti komprimovaných snímků, bez zátěže; hybrid = totéž, potvrzené obrázkem; jpeg = pravidelné obrázky; continuous = nahrává se všechno."
+  retention_days:
+    name: Uchovat (dní)
+    description: Automatické mazání starších nahrávek (0 = navždy).
+  max_storage_gb:
+    name: Nejvíc místa na disku (GB)
+    description: Limit pro nahrávky (0 = bez limitu).
+  auto_discover:
+    name: Při startu automaticky vyhledat kamery
+  enable_active:
+    name: Při vyhledání automaticky zapnout právě aktivní streamy

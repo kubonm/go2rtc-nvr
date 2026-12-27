@@ -60,7 +60,7 @@ func newIngress(t *testing.T) ingress {
 		d.DataDir = dir
 		d.Servers[0].URL = "http://127.0.0.1:1"
 		for _, id := range []string{"yard", "cellar", "hall"} {
-			if _, err := d.AddCamera(config.Camera{ID: id, Name: id, Stream: id, ServerID: d.Servers[0].ID}); err != nil {
+			if _, err := d.AddCamera(config.Camera{ID: id, Name: id, Stream: id, ServerID: d.Servers[0].ID, Enabled: true, MotionMode: config.ModeLive}); err != nil {
 				return err
 			}
 		}
@@ -118,6 +118,16 @@ func TestRightsPerCamera(t *testing.T) {
 	if got := names(t, all, "recorded", "id"); !slices.Equal(got, []string{"yard"}) {
 		t.Errorf("recorded = %v", got)
 	}
+	// A camera that is turned off is there only for those who can turn it on.
+	i.want("boss", users+",system-admin", "POST", "/api/cameras/yard/enable", `{"enabled":false}`, 200)
+	without := i.want("ann", users, "GET", "/api/cameras", "", 200)
+	if cams, recs := names(t, without, "cameras", "id"), names(t, without, "recorded", "id"); !slices.Equal(cams, []string{"cellar"}) || len(recs) > 0 {
+		t.Errorf("without yard: cameras = %v, recorded = %v", cams, recs)
+	}
+	if got := names(t, i.want("boss", users+",system-admin", "GET", "/api/cameras", "", 200), "cameras", "id"); len(got) != 3 {
+		t.Errorf("administrator sees %v", got)
+	}
+	i.want("boss", users+",system-admin", "POST", "/api/cameras/yard/enable", `{"enabled":true}`, 200)
 	if strings.Contains(all, "127.0.0.1") || strings.Contains(all, "hall") {
 		t.Errorf("the list gives away too much: %s", all)
 	}
@@ -274,9 +284,9 @@ func TestHistoryTellsWho(t *testing.T) {
 	i := newIngress(t)
 	i.want("boss", "system-admin", "PUT", "/api/users/ann", `{"name":"Ann","level":"delete"}`, 200)
 	i.want("ann", users, "DELETE", "/api/recordings/clip_yard", "", 200)
-	i.want("boss", "system-admin", "POST", "/api/cameras/hall/enable", `{"enabled":true}`, 200)
+	i.want("boss", "system-admin", "POST", "/api/cameras/hall/enable", `{"enabled":false}`, 200)
 	out := i.want("boss", "system-admin", "GET", "/api/history", "", 200)
-	for _, want := range []string{`"user":"Name of ann","count":1`, `"text":"hall","user":"Name of boss","what":"camera_on"`, `"what":"user"`} {
+	for _, want := range []string{`"user":"Name of ann","count":1`, `"text":"hall","user":"Name of boss","what":"camera_off"`, `"what":"user"`} {
 		if !strings.Contains(out, want) {
 			t.Errorf("no %s in %s", want, out)
 		}

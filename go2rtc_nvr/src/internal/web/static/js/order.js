@@ -6,7 +6,7 @@ import { openDialog } from './dialogs.js';
 
 export function openOrder() {
   // Cameras that are off always come last, so only the others are sorted.
-  const on = state.cameras.filter(c => c.enabled), off = state.cameras.filter(c => !c.enabled);
+  const on = state.cameras, off = state.available.filter(c => !c.enabled);
   const list = h('div', { class: 'list sortable' });
   let dragged = null;
 

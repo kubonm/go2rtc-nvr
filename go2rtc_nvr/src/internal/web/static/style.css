@@ -94,7 +94,7 @@
 
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
-html, body { margin: 0; height: 100%; }
+html, body { margin: 0; min-height: 100%; } /* not height: the header would leave with the first screen of a long page */
 body {
   font: 400 14px/1.6 var(--ha-font-family-body);
   color: var(--primary-text-color);
@@ -126,6 +126,12 @@ button { cursor: pointer; }
 .embedded:not(.narrow) #app-name { visibility: hidden; } /* the sidebar already tells */
 :root:not(.has-menu) #app-name { margin-left: 4px; }
 .tabs { display: flex; height: 100%; }
+/* The day of the recordings on a phone */
+.top-start .day-nav { flex: 1; min-width: 0; }
+.top-start .day-btn { min-width: 0; color: inherit; font-size: 18px; }
+.top-start .day-nav .btn { margin-left: auto; }
+.top:has(.day-nav) .top-end { flex: none; }
+@media (max-width: 400px) { .top-start .day-btn .icon { display: none; } }
 .tabs button {
   position: relative; display: flex; align-items: center; justify-content: center; gap: 8px; padding: 0 32px;
   border: 0; background: none; font-size: 14px; white-space: nowrap; color: inherit;
@@ -192,7 +198,6 @@ main { padding: 0 var(--safe-right) var(--bottom) var(--safe-left); }
 .chip .icon { width: 18px; height: 18px; }
 .chip .dot { width: 10px; height: 10px; margin: 0 4px; border-radius: 50%; background: var(--c); }
 .chip[aria-pressed="false"] .dot { opacity: .35; }
-.chip.removed { font-style: italic; color: var(--secondary-text-color); }
 @media (hover: hover) { .chip[aria-pressed="false"]:hover { background: var(--hover); } }
 
 /* ha-control-select */
@@ -282,16 +287,30 @@ select option { background: var(--card-background-color); color: var(--primary-t
 .ptz [data-way="up"], .ptz [data-way="down"] { grid-column: 2; }
 .ptz [data-way="left"] { grid-column: 1; }
 #live-ptz[aria-pressed="true"] { color: var(--primary-color); }
+@media (pointer: fine) { .ptz .icon-btn { width: calc(32px * var(--k)); height: calc(32px * var(--k)); padding: calc(5px * var(--k)); } }
 .idle .ptz { opacity: 0; pointer-events: none; }
+/* Among the buttons of a phone, where it covers nothing */
+.transport .ptz.row { position: static; display: flex; padding: 0; border-radius: 26px; background: color-mix(in srgb, var(--primary-color) 12%, transparent); color: var(--primary-text-color); opacity: 1; pointer-events: auto; }
+.transport .ptz.row .icon-btn { width: 44px; height: 52px; padding: 10px; }
+.transport .ptz.row #ptz-menu { color: var(--primary-color); }
 
 /* Timelapse */
 dialog.timelapse { width: min(1100px, 95vw); }
 .tl-picture { background: #000; border-radius: 8px; overflow: hidden; }
-.tl-picture canvas { display: block; width: 100%; max-height: 62vh; object-fit: contain; }
+.tl-picture canvas { display: block; width: 100%; max-height: max(240px, 100dvh - 400px); object-fit: contain; }
 .timelapse .seek { padding: 8px 0 0; --k: 1; }
 .tl-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding-top: 8px; }
 .tl-row .play-btn { --k: 1; margin: 0 4px 0 0; }
-.tl-row .clock { font-size: 16px; }
+.tl-row .clock { display: block; font-size: 16px; }
+.tl-row .icon-btn { width: 44px; height: 44px; padding: 10px; }
+.tl-now { flex: 1; min-width: 0; }
+.tl-options { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr)); gap: 8px; padding-top: 12px; }
+.tl-options .field-box { width: 100%; min-width: 0; text-overflow: ellipsis; }
+.tl-fast, .tl-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; padding-top: 12px; }
+.tl-options .wide { grid-column: 1 / -1; }
+.tl-fast span { flex: 1 1 260px; color: var(--secondary-text-color); }
+.tl-foot { justify-content: space-between; }
+.tl-span { grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; max-width: 420px; }
 .code { margin: 8px 0 16px; padding: 12px 16px; border-radius: 8px; background: var(--ha-color-form-background); font: 13px/1.5 ui-monospace, monospace; overflow-x: auto; }
 
 /* A clip that plays in its picture while it is held */
@@ -312,9 +331,26 @@ dialog.timelapse { width: min(1100px, 95vw); }
 .news b { font-weight: 500; color: var(--primary-text-color); }
 .lasting { margin: -4px 0 16px; font-size: 14px; }
 .lasting details { margin-top: 12px; }
+.look-at { display: grid; place-items: center; min-height: 160px; }
+.look-at img { max-width: 100%; border-radius: 8px; }
+.more-cameras { margin: 8px 16px; }
+.more-cameras .list-row { padding-inline: 0; }
 .takes { display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; font-size: 13px; }
 .takes + .takes { margin-top: 8px; }
 .takes .bar { grid-column: 1 / -1; height: 6px; margin: 2px 0 0; }
+
+/* Export of recordings */
+.export-ends { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr)); gap: 16px; }
+.export-end { display: grid; gap: 8px; align-content: start; }
+.export-end strong { display: block; font-weight: 500; }
+.export-end input { width: 100%; height: 40px; margin: 4px 0 8px; padding: 0 12px; border: 1px solid var(--ha-color-border-neutral-quiet); border-radius: 8px; background: var(--card-background-color); font-variant-numeric: tabular-nums; }
+.export-end .chips { gap: 6px; }
+.export-end .btn { padding: 4px 10px; font-size: 13px; }
+.export-shot { display: grid; place-items: center; aspect-ratio: 16 / 9; border-radius: 8px; overflow: hidden; background: #000; color: #aaa; }
+.export-shot video { width: 100%; height: 100%; object-fit: contain; }
+.export-length { margin: 16px 0 4px; font-weight: 500; font-variant-numeric: tabular-nums; }
+.export-cams { display: flex; flex-wrap: wrap; gap: 0 24px; }
+.export-files { min-height: 72px; padding-top: 8px; }
 
 /* Zooming with the wheel or two fingers */
 .zoomable { overflow: hidden; touch-action: pan-y; }
@@ -327,7 +363,9 @@ dialog.timelapse { width: min(1100px, 95vw); }
 .cam-foot { position: absolute; inset: auto 0 0; display: flex; align-items: center; min-height: 48px; padding: 4px 4px 4px 16px; background: var(--ha-picture-card-background-color); cursor: default; }
 .cam-name { flex: 1; min-width: 0; font-size: 16px; font-weight: 500; line-height: 1.3; }
 .cam-name span, .cam-name small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.cam-name small { font-size: 12px; font-weight: 400; opacity: .85; }
+.cam-name small, .cam-name .why { font-size: 12px; font-weight: 400; opacity: .85; }
+.cam-name .why { display: block; max-width: 100%; padding: 0; border: 0; background: none; color: inherit; line-height: 1.3; text-align: left; text-decoration: underline; text-underline-offset: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.choice { display: grid; gap: 4px; }
 .cam-foot .icon-btn { width: 40px; height: 40px; padding: 8px; color: #fff; }
 .cam-foot .icon-btn:disabled { opacity: .4; }
 .icon-btn.recording { color: var(--error-color) !important; }
@@ -461,7 +499,8 @@ dialog.timelapse { width: min(1100px, 95vw); }
 .timeline-tools { display: flex; align-items: center; padding: 2px 8px 2px 12px; }
 .timeline-tools .segmented { margin-right: 4px; }
 .timeline-tools .chips { flex-wrap: nowrap; gap: 4px; min-width: 0; overflow-x: auto; scrollbar-width: none; }
-.timeline-tools .chip { flex: none; height: 28px; padding: 0 8px 0 2px; font-size: 12px; }
+.timeline-tools .chip { flex: none; height: 28px; padding: 0 10px; font-size: 12px; }
+.timeline-tools .chip:has(.dot) { padding: 0 8px 0 2px; }
 
 /* Fullscreen: only the picture and the player */
 .playback.full:not([hidden]) { display: block; position: fixed; inset: 0; z-index: 20; height: auto; padding: 0; background: #000; }
@@ -477,7 +516,7 @@ dialog.timelapse { width: min(1100px, 95vw); }
 .timeline-tip img { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 4px; display: block; margin-bottom: 4px; background: #000; }
 .timeline-tip strong { display: block; font-size: 14px; font-weight: 500; }
 .range-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; padding: 4px 4px 4px 8px; border-top: 1px solid var(--divider-color); background: color-mix(in srgb, var(--primary-color) 8%, transparent); }
-.range-bar strong { font-weight: 500; font-variant-numeric: tabular-nums; }
+.range-bar #range-text { font-size: 14px; font-weight: 500; font-variant-numeric: tabular-nums; }
 .range-bar .icon-btn { width: 40px; height: 40px; padding: 8px; }
 
 .clips { grid-area: clips; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
@@ -699,6 +738,7 @@ kbd { padding: 1px 6px; border-radius: 4px; background: var(--ha-color-fill-neut
   .tabs button { padding: 0 12px; }
   .playback:not([hidden]):not(.full) { display: flex; flex-direction: column; height: auto; }
   .pb-toolbar .chips.scroll { flex-basis: 100%; }
+  .pb-toolbar:not(:has(> :not([hidden]))) { display: none; }
   .pb-stage-wrap { flex: none; height: var(--stage, 56vw); position: sticky; top: var(--top); z-index: 5; margin: 0 -8px; border-radius: 0; }
   /* Over a small picture the player would hide half of it, so it is below */
   .playback:not(.full) .player {
@@ -729,7 +769,11 @@ kbd { padding: 1px 6px; border-radius: 4px; background: var(--ha-color-fill-neut
   .now-playing { padding-left: 4px; }
   .now-playing span { display: none; }
   .timeline { max-height: none; }
-  .clips { max-height: 70vh; }
+  /* The page scrolls, not a list inside of it */
+  .clips { overflow: clip; }
+  .clips-list { overflow: visible; }
+  .playback .clips .hour { top: calc(var(--top) + var(--stage, 56vw)); }
+  .live:not(.solo) .clips .hour { top: var(--top); }
   /* All cameras below each other; the page scrolls */
   .live:not(.solo):not(.full) .pb-stage-wrap { height: auto; position: relative; top: auto; z-index: auto; margin: 0; background: none; overflow: visible; }
   .live:not(.solo):not(.full) .stage { height: auto; gap: 8px; }
@@ -738,12 +782,17 @@ kbd { padding: 1px 6px; border-radius: 4px; background: var(--ha-color-fill-neut
   .live .now-playing .live-mark { display: inline-flex; }
   .live:not(.full) .play-btn.rec:not(.on) { background: color-mix(in srgb, var(--error-color) 15%, transparent); }
   .live:not(.full) .play-btn.talk:not(.talking) { background: color-mix(in srgb, var(--primary-color) 15%, transparent); color: var(--primary-color); }
-  .live:not(.full) .ptz { right: 8px; top: 8px; opacity: 1; pointer-events: auto; }
   #live-all { display: none; } /* the switch above does the same */
 }
 @media (min-width: 600px) { /* a phone on its side */
   .playback.full .controls-row { flex-wrap: nowrap; }
   .playback.full .transport { flex-basis: auto; }
+}
+@media (max-width: 400px) { /* the time and all buttons in one row */
+  .playback:not(.full) .transport-side .icon-btn { width: 36px; height: 40px; padding: 8px 6px; }
+  .playback:not(.full) .transport-side .btn { padding: 4px 8px; }
+  .playback:not(.full) .now-playing { gap: 8px; }
+  .playback:not(.full) .clock { font-size: 18px; }
 }
 @media (max-width: 480px) {
   .events-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }

@@ -5,7 +5,8 @@ export const LEVELS = ['none', 'live', 'view', 'control', 'delete']; // each inc
 
 export const state = {
   me: null, // rights of the user, see can()
-  cameras: [],
+  cameras: [], // those that are turned on; the whole app works only with them
+  available: [], // all streams known to the NVR, for the settings
   servers: [],
   recorded: [], // {id, name} of cameras that have recordings
   health: null,
@@ -20,8 +21,18 @@ export function can(need, cameraId) {
   return enough(me.level) || Object.values(me.cameras || {}).some(enough);
 }
 
-/** Whether there are recordings from Tapo folders. */
-export const hasTapo = () => state.recorded.some(c => c.external);
+/** Cameras whose recordings are shown: those turned on, and Tapo folders without a camera. */
+export function inUse(need) {
+  const known = new Set(state.available.map(c => c.id));
+  return [...state.cameras, ...state.recorded.filter(c => c.external && !known.has(c.id))].filter(c => can(need, c.id));
+}
+
+/** Limits a query for the recordings of all cameras to those in use. */
+export function onlyUsed(query) {
+  const used = new Set(inUse('view').map(c => c.id));
+  if (state.recorded.some(c => !used.has(c.id))) for (const id of ['-', ...used]) query.append('camera', id); // "-" when there is none
+  return query;
+}
 
 export async function loadMe() { state.me = await api.get('api/me'); }
 
@@ -29,7 +40,8 @@ const changed = name => document.dispatchEvent(new CustomEvent(name));
 
 export async function loadCameras() {
   const data = await api.get('api/cameras');
-  state.cameras = data.cameras;
+  state.available = data.cameras;
+  state.cameras = data.cameras.filter(c => c.enabled);
   state.servers = data.servers;
   state.recorded = data.recorded;
   changed('cameras');
@@ -43,13 +55,22 @@ export async function loadHealth() {
   changed('health');
 }
 
+/** Remembers that the camera has recordings of this kind, for the filters. */
+function known({ camera_id: id, camera_name: name, trigger, external }) {
+  let ref = state.recorded.find(c => c.id === id);
+  if (!ref) state.recorded.push(ref = { id, name, kinds: [] });
+  if (external) ref.external ||= 1;
+  if (!ref.kinds.includes(trigger)) ref.kinds.push(trigger);
+}
+
 export function updateCamera(status) {
   const i = state.cameras.findIndex(c => c.id === status.id);
-  if (i < 0) return void loadCameras().catch(() => {});
+  if (i < 0 !== !status.enabled) return void loadCameras().catch(() => {});
+  if (i < 0) return;
   const old = state.cameras[i];
   state.cameras[i] = status;
   document.dispatchEvent(new CustomEvent('camera', { detail: status }));
-  if (old.enabled !== status.enabled || old.name !== status.name) changed('cameras');
+  if (old.name !== status.name) changed('cameras');
 }
 
 /** Connects to the event stream and keeps reconnecting. */
@@ -68,7 +89,11 @@ export function connectEvents({ onRecording, onLink }) {
     source.onmessage = e => {
       const msg = JSON.parse(e.data);
       if (msg.type === 'camera_status') updateCamera(msg.camera);
-      else if (msg.type === 'recording_saved') onRecording(msg.recording || null);
+      else if (msg.type === 'cameras_changed') loadCameras().catch(() => {});
+      else if (msg.type === 'recording_saved') {
+        if (msg.recording) known(msg.recording);
+        onRecording(msg.recording || null);
+      }
       else if (msg.type === 'retention_ran') onRecording(null);
       else if (msg.type === 'access_changed') location.reload();
     };

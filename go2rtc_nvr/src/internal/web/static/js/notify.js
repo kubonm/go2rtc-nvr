@@ -16,7 +16,7 @@ export async function notifyCard(onChange) {
   const pause = h('input', { type: 'number', value: saved.pause_minutes, min: 0, max: 1440, step: 1, required: true, inputMode: 'numeric' });
   const link = h('input', { type: 'url', value: saved.url ? saved.link || '' : linkTo('/'), autocomplete: 'off', spellcheck: false });
   const muted = new Set(saved.muted);
-  const chips = state.cameras.filter(c => c.enabled || muted.has(c.id)).map(c => h('button', {
+  const chips = state.cameras.map(c => h('button', {
     type: 'button', class: 'chip', 'aria-pressed': String(!muted.has(c.id)),
     onclick: e => { if (!muted.delete(c.id)) muted.add(c.id); e.currentTarget.setAttribute('aria-pressed', String(!muted.has(c.id))); },
   }, icon('video'), c.name));

@@ -2,6 +2,39 @@
 
 All notable changes to **NVR (go2rtc)** are documented in this file.
 
+## [2.8.0] - 2026-12-27
+- **Fast timelapse** for a storm, a sunset or building work: a picture every 5 seconds to 5 minutes, for 1 to 72 hours. It ends by itself, and a restart of the NVR does not stop it. ⋮ → Timelapse → Fast timelapse; afterwards it is in the menu Period, where it can be ended early, saved as a video or GIF, and deleted. The dialog says how many pictures and how much space it will take.
+- **Timelapse without dark pictures**: those on which nothing can be seen are left out by themselves, in the saved video too. The browser finds them, so the NVR has no work with it. A switch below the timelapse shows them again. Pictures from night vision stay.
+- **Czech and German**, in the app, its guide, notifications and the options of the add-on. The app follows the language of Home Assistant, or Settings → Appearance → Language. Czech users had Slovak until now.
+- Fixed: the timelapse had an empty title instead of saying that there are no pictures.
+
+## [2.7.1] - 2026-12-27
+- **Only cameras that are turned on** appear in the app: Live, Playback, Events, timelapse, rights of users, notifications and the dashboard card. Other streams of go2rtc are only in Settings → Cameras → Not added, where their ⋮ menu offers a preview and Only watch.
+- Recordings of a camera that you turn off are hidden, not deleted. They are back once it is turned on again, and Settings → Storage still counts them.
+- Open pages notice right away when a camera is turned on or off elsewhere.
+- **Recordings without sound**: Settings → Recording and motion is for all cameras, and each can have its own choice. The sound then never gets to the disk, while the live view still has it.
+- **Timelapse every 15 or 30 minutes**: Settings → Timelapse is for all cameras, and each can have its own choice. Every hour stays the default. The timelapse can also play only one picture in 30 minutes, an hour or 3 hours.
+- Fixed: after switching the camera in the timelapse, a picture of the previous one could appear.
+
+## [2.7.0] - 2026-12-27
+- **Export of recordings exactly from – to**: ⋮ → Export from – to in Playback, or the scissors above the timeline. Type both times or move them by seconds; the picture of both ends is shown. The file starts and ends at these moments, not at the nearest keyframe.
+- **One file without interruption**: clips with and without sound, and Tapo recordings that differ only in their bitrate, are now joined too. The limit of 3 hours counts the recordings, not the empty time between them.
+- **Timelapse with every combination**: a day to all pictures or your own dates; day and night, by day, at night, always at one hour or your own hours; every day, working days, weekends, one day of the week or the first of each month; one camera or all of them side by side; 1 to 50 pictures a second, also repeated.
+- **Timelapse as a GIF**, a video or a single picture, in three sizes, with or without the date. The size of a GIF is estimated before it is made.
+
+## [2.6.1] - 2026-12-27
+- **Timelapse is easy to find again**: in the ⋮ menu at the top of Live and Playback, and in the ⋮ menu of every camera. Since 2.5.0 it was only there after opening a camera.
+
+## [2.6.0] - 2026-12-27
+- **More picture on a phone**: in Playback the day moved into the header and the switch One camera / Together became the chip **All**, so the picture and the timeline are higher. Some of the cameras can be shown with ⋮ → Choose cameras, or with Ctrl and a click.
+- **Arrows that turn a camera** are below the picture on a phone, where they cover nothing. On a computer they are smaller.
+- **Errors in plain words** on the picture of a camera, such as “go2rtc does not answer”. A tap opens the state of the camera with the details.
+- **One scrolling** on a phone: lists of recordings move with the page. A tap on the open tab goes back to the top.
+- **The same filter in Playback and Events**: all recordings, or those of one kind. Kinds that you have no recordings of are left out.
+- **The playhead shows its time** on the timeline.
+- **The NVR as an app** outside of Home Assistant: Settings → Appearance → App on this device. It has its own icon and window, and says so when the NVR cannot be reached. The browser offers it only at an address with https; on an iPhone use Share → Add to Home Screen.
+- Fixed: the header left the screen in a long list.
+
 ## [2.5.0] - 2026-12-25
 - **State of the camera** (⋮ of a camera, for administrators): follows the picture from the camera through go2rtc and the NVR to your device and says where it got stuck. It shows codecs, sound, data rate, who is watching, losses on the way and the size of motion, which replaces Motion diagnostics.
 - **Tidier settings**: every part opens with a tap and tells its state even when closed, so the page fits on about one screen of a phone. The settings of a camera and of motion show only what applies to the chosen mode.

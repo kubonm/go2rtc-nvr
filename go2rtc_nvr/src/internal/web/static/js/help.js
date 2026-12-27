@@ -3,15 +3,17 @@
 import { h, icon } from './util.js';
 import { openDialog } from './dialogs.js';
 import { openNews } from './news.js';
-import { lang, t } from './i18n.js';
+import { lang, own, t } from './i18n.js';
+import { embedded } from './ha.js';
 import { can, state } from './state.js';
 
 const admin = () => state.me.admin;
 const records = () => can('view');
 
-// The view that a topic belongs to, its icon, who sees it, and [title, text] in both languages.
+// The view that a topic belongs to, its icon, who sees it, and [title, text] in
+// English and Slovak. Other languages have them in lang/ under the same id.
 const TOPICS = [
-  { icon: 'star', show: admin, en: ['First steps', `
+  { id: 'start', icon: 'star', show: admin, en: ['First steps', `
     <ol>
       <li><b>Settings → go2rtc servers</b>: the NVR takes all pictures from go2rtc. <b>Test connection</b> shows whether it answers.</li>
       <li><b>Settings → Cameras</b>: turn on the cameras that you want. A new one in go2rtc is offered by itself.</li>
@@ -28,7 +30,7 @@ const TOPICS = [
     </ol>
     <p>Kamera, na ktorú sa chcete iba pozerať: <b>⋮ → Iba pozerať</b>. Vtedy sa z nej nič nenahráva.</p>`] },
 
-  { view: 'live', icon: 'live', en: ['Live view', `
+  { id: 'live', view: 'live', icon: 'live', en: ['Live view', `
     <ul>
       <li><b>Click a camera</b> to see it large, in HD and with its latest recordings. <b>All</b> goes back to the grid.</li>
       <li><b>Zoom</b> with the wheel or two fingers and drag the picture to move. The number in the corner shows all of it again.</li>
@@ -49,11 +51,11 @@ const TOPICS = [
       <li>Zvuk je na začiatku vypnutý. Vašu voľbu si toto zariadenie zapamätá.</li>
     </ul>`] },
 
-  { view: 'live', icon: 'mic', show: () => can('control'), en: ['Talking and Tapo controls', `
+  { id: 'talk', view: 'live', icon: 'mic', show: () => can('control'), en: ['Talking and Tapo controls', `
     <ul>
       <li><b>Microphone</b>: open one camera, hold the button and talk. Nothing is sent after you let go. The camera is muted meanwhile.</li>
       <li>Talking needs a camera with two-way audio in go2rtc, a page with <b>https</b>, and you at home or on a VPN.</li>
-      <li><b>Arrows</b> turn a Tapo camera. The <b>star</b> between them holds the saved positions and the size of a step.</li>
+      <li><b>Arrows</b> turn a Tapo camera, on a phone they are below the picture. The <b>star</b> between them holds the saved positions and the size of a step.</li>
       <li><b>⋮ of the camera</b>: privacy mode, night vision, light and siren, as far as it has them.</li>
       <li>All of this goes through the integration “Tapo: Cameras Control” in Home Assistant.</li>
     </ul>`],
@@ -61,14 +63,14 @@ const TOPICS = [
     <ul>
       <li><b>Mikrofón</b>: otvorte jednu kameru, podržte tlačidlo a hovorte. Po pustení sa už nič neposiela. Zvuk z kamery je zatiaľ stíšený.</li>
       <li>Treba kameru s obojsmerným zvukom v go2rtc, stránku cez <b>https</b> a byť doma alebo na VPN.</li>
-      <li><b>Šípky</b> otáčajú Tapo kameru. Pod <b>hviezdičkou</b> medzi nimi sú uložené polohy a veľkosť kroku.</li>
+      <li><b>Šípky</b> otáčajú Tapo kameru, na telefóne sú pod obrazom. Pod <b>hviezdičkou</b> medzi nimi sú uložené polohy a veľkosť kroku.</li>
       <li><b>⋮ pri kamere</b>: súkromný režim, nočné videnie, svetlo a siréna, podľa toho, čo má.</li>
       <li>Toto všetko ide cez rozšírenie „Tapo: Cameras Control“ v Home Assistante.</li>
     </ul>`] },
 
-  { view: 'playback', icon: 'playback', show: records, en: ['Playing recordings', `
+  { id: 'playback', view: 'playback', icon: 'playback', show: records, en: ['Playing recordings', `
     <ul>
-      <li><b>One camera</b> shows a single one in full size. <b>Together</b> plays more of them at the same moment; <kbd>⤢</kbd> enlarges one and keeps the time.</li>
+      <li><b>Tap a camera</b> above the picture to see only that one, <b>All</b> plays them at the same moment; <kbd>⤢</kbd> enlarges one and keeps the time. <b>⋮ at the top → Choose cameras</b> shows some of them.</li>
       <li>The <b>slider</b> moves within the current clip, the <b>timeline</b> through the whole day.</li>
       <li><b>Click the timeline</b> to play that moment, or the closest clip. Drag it to look around, zoom with the wheel or two fingers.</li>
       <li>A click on the picture pauses. On a phone, a double tap on its side skips 10 seconds.</li>
@@ -77,7 +79,7 @@ const TOPICS = [
     </ul>`],
   sk: ['Prehrávanie záznamov', `
     <ul>
-      <li><b>Jedna kamera</b> ukáže jednu na celú plochu. <b>Spolu</b> prehráva viac kamier v tom istom okamihu, <kbd>⤢</kbd> jednu zväčší a čas zostane.</li>
+      <li><b>Ťuknite na kameru</b> nad obrazom a uvidíte len ju. <b>Všetky</b> ich prehrá v tom istom okamihu, <kbd>⤢</kbd> jednu zväčší a čas zostane. Len niektoré ukáže <b>⋮ hore → Vybrať kamery</b>.</li>
       <li><b>Posuvník</b> posúva v práve prehrávanom klipe, <b>časová os</b> v celom dni.</li>
       <li><b>Kliknutím na časovú os</b> spustíte daný okamih alebo najbližší klip. Ťahaním sa po nej pozeráte, kolieskom alebo dvoma prstami približujete.</li>
       <li>Kliknutie na obraz pozastaví. V telefóne dvojité ťuknutie na okraj obrazu preskočí 10 sekúnd.</li>
@@ -85,12 +87,12 @@ const TOPICS = [
       <li><b>Naživo</b> ukáže tú istú kameru, ako vyzerá teraz.</li>
     </ul>`] },
 
-  { view: 'events', icon: 'history', show: records, en: ['Events and keeping clips', `
+  { id: 'events', view: 'events', icon: 'history', show: records, en: ['Events and keeping clips', `
     <ul>
       <li>Clips less than a minute apart are one <b>event</b>. The arrow next to it shows all of them.</li>
       <li>The number on the tab counts recordings since your last visit on this device.</li>
       <li><b>Lock</b> keeps a clip until you unlock it. A clip of a Tapo camera is copied into the NVR, so it stays even when the original is deleted.</li>
-      <li><b>Download</b> one clip in its ⋮ menu. For a longer section choose the <b>scissors</b> above the timeline, drag its ends and download one file.</li>
+      <li><b>Download</b> one clip in its ⋮ menu. For an exact section choose <b>⋮ → Export from – to</b>, or the <b>scissors</b> above the timeline. You get one file in one piece.</li>
       <li>A <b>deleted</b> clip waits in the bin for 24 hours: <b>⋮ at the top → Bin</b>.</li>
       <li><b>Hold a picture</b>, or leave the mouse on it, and the clip plays right there.</li>
       <li><b>⋮ → Copy link to this moment</b> in Playback: send it to somebody else in your home.</li>
@@ -100,28 +102,45 @@ const TOPICS = [
       <li>Klipy s odstupom do minúty sú jedna <b>udalosť</b>. Šípka pri nej ukáže všetky.</li>
       <li>Číslo na karte počíta záznamy od vašej poslednej návštevy na tomto zariadení.</li>
       <li><b>Zámok</b> uchová klip, kým ho neodomknete. Klip z Tapo kamery sa skopíruje do NVR, takže zostane, aj keď originál zmizne.</li>
-      <li><b>Stiahnuť</b> jeden klip sa dá v jeho menu ⋮. Pre dlhší úsek zvoľte <b>nožnice</b> nad časovou osou, potiahnite okraje a stiahnite jeden súbor.</li>
+      <li><b>Stiahnuť</b> jeden klip sa dá v jeho menu ⋮. Pre presný úsek zvoľte <b>⋮ → Exportovať od – do</b> alebo <b>nožnice</b> nad časovou osou. Dostanete jeden súbor v kuse.</li>
       <li><b>Zmazaný</b> klip čaká 24 hodín v koši: <b>⋮ hore → Kôš</b>.</li>
       <li><b>Podržte obrázok</b>, alebo na ňom nechajte myš, a klip sa prehrá priamo tam.</li>
       <li><b>⋮ → Kopírovať odkaz na tento okamih</b> v Záznamoch: pošlite ho niekomu z domácnosti.</li>
     </ul>`] },
 
-  { icon: 'timelapse', show: records, en: ['Timelapse and dashboard card', `
+  { id: 'app', icon: 'download', show: () => !embedded, en: ['The NVR as an app', `
     <ul>
-      <li><b>⋮ of a camera → Timelapse</b> plays one picture an hour as a week, a month or a year. The same time of day is calmer than the whole day.</li>
-      <li>The <b>arrow at the top</b> of the timelapse saves it as a video. The browser makes it, so the NVR has no work with it.</li>
+      <li><b>Settings → Appearance → App on this device → Install</b> gives the NVR its own icon and window, without the bar of the browser.</li>
+      <li>The browser offers it only at an address with <b>https</b>, for example behind a reverse proxy.</li>
+      <li><b>iPhone and iPad</b>: open the page in Safari, tap <b>Share</b> and then <b>Add to Home Screen</b>.</li>
+      <li>The app shows what the page does, so it needs a connection to the NVR. Messages about motion come through ntfy, see Other people and notifications.</li>
+    </ul>`],
+  sk: ['NVR ako appka', `
+    <ul>
+      <li><b>Nastavenia → Vzhľad → Appka v tomto zariadení → Nainštalovať</b> dá NVR vlastnú ikonu a okno, bez lišty prehliadača.</li>
+      <li>Prehliadač to ponúkne iba na adrese s <b>https</b>, napríklad za reverzným proxy.</li>
+      <li><b>iPhone a iPad</b>: otvorte stránku v Safari, ťuknite na <b>Zdieľať</b> a potom <b>Pridať na plochu</b>.</li>
+      <li>Appka ukazuje to isté čo stránka, takže potrebuje spojenie s NVR. Správy o pohybe chodia cez ntfy, pozrite Ďalší ľudia a upozornenia.</li>
+    </ul>`] },
+
+  { id: 'timelapse', icon: 'timelapse', show: records, en: ['Timelapse and dashboard card', `
+    <ul>
+      <li><b>⋮ at the top → Timelapse</b> in Live or Playback, or ⋮ of a camera, plays the pictures taken every hour, or every 15 or 30 minutes as set for the camera. Choose the period, hours, days and speed, one camera or all. The same time of day is calmer than the whole day.</li>
+      <li>The <b>arrow at the top</b> of the timelapse saves it as a video, a GIF or a picture. The browser makes it, so the NVR has no work with it.</li>
+      <li><b>Fast timelapse</b> at the bottom of the same window takes a picture every few seconds for some hours, for example of a storm, and ends by itself. You find it under Period then. Pictures on which nothing can be seen are left out.</li>
       <li>The first pictures appear after a few hours. A year of one camera takes about 400 MB.</li>
       <li><b>Live → ⋮ at the top → Card for a dashboard</b> puts a live camera with its latest events on a dashboard of Home Assistant. Only its administrator can add it.</li>
     </ul>`],
   sk: ['Časozber a karta na dashboard', `
     <ul>
-      <li><b>⋮ pri kamere → Časozber</b> prehrá jeden obrázok za hodinu ako týždeň, mesiac alebo rok. Rovnaká hodina každý deň je pokojnejšia než celý deň.</li>
-      <li><b>Šípka hore</b> v časozbere ho uloží ako video. Vytvorí ho prehliadač, takže NVR to nezaťaží.</li>
+      <li><b>⋮ hore → Časozber</b> v Naživo a Záznamoch, alebo ⋮ pri kamere, prehrá obrázky odkladané každú hodinu, alebo po 15 či 30 minútach podľa nastavenia kamery. Zvoľte obdobie, hodiny, dni a rýchlosť, jednu kameru alebo všetky. Rovnaká hodina každý deň je pokojnejšia než celý deň.</li>
+      <li><b>Šípka hore</b> v časozbere ho uloží ako video, GIF alebo obrázok. Vytvorí ho prehliadač, takže NVR to nezaťaží.</li>
+      <li><b>Rýchly časozber</b> dole v tom istom okne odkladá obrázok každých pár sekúnd na niekoľko hodín, napríklad počas búrky, a skončí sa sám. Nájdete ho potom v ponuke Obdobie. Zábery, na ktorých nič nevidno, sa vynechajú.</li>
       <li>Prvé obrázky pribudnú po pár hodinách. Rok jednej kamery zaberie asi 400 MB.</li>
       <li><b>Naživo → ⋮ hore → Karta na dashboard</b> dá živú kameru s poslednými udalosťami na dashboard Home Assistanta. Pridať ju môže iba jeho správca.</li>
     </ul>`] },
 
-  { view: 'settings', icon: 'tune', show: admin, en: ['When to record and false alarms', `
+  { id: 'motion', view: 'settings', icon: 'tune', show: admin, en: ['When to record and false alarms', `
     <p><b>Settings → Recording and motion</b> is for all cameras, each can have its own choice:</p>
     <ul>
       <li><b>Motion by bitrate</b>: motion makes the compressed frames larger. No load at all.</li>
@@ -150,7 +169,7 @@ const TOPICS = [
     </ol>
     <p>Na mačky a stromy pri ceste sú <b>Zóny a veľkosť pohybu</b> v nastavení kamery.</p>`] },
 
-  { icon: 'folder', show: admin, en: ['Recordings of Tapo cameras', `
+  { id: 'tapo', icon: 'folder', show: admin, en: ['Recordings of Tapo cameras', `
     <p>Tapo cameras record to their own SD card. The integration “Tapo: Cameras Control” copies it to Home Assistant and the NVR shows it in the same timeline.</p>
     <ol>
       <li><b>Settings → Recordings of Tapo cameras → Create a folder</b>, one for each camera. Copy its path.</li>
@@ -167,7 +186,7 @@ const TOPICS = [
     </ol>
     <p>Nové klipy pribudnú s oneskorením, až keď ich rozšírenie stiahne. Aj to, ako dlho zostanú, sa nastavuje tam.</p>`] },
 
-  { icon: 'harddisk', show: admin, en: ['Disk space and backup', `
+  { id: 'disk', icon: 'harddisk', show: admin, en: ['Disk space and backup', `
     <ul>
       <li><b>Settings → Storage</b> says for how many days the space lasts and which camera takes the most.</li>
       <li>Over the <b>quota</b> or the number of <b>days</b> the oldest clips are deleted by themselves. Locked ones stay.</li>
@@ -186,7 +205,7 @@ const TOPICS = [
       <li><b>Nastavenia → Záloha nastavení</b> uloží kamery, zóny a používateľov do súboru a vie ich z neho vrátiť.</li>
     </ul>`] },
 
-  { icon: 'account', show: admin, en: ['Other people and notifications', `
+  { id: 'people', icon: 'account', show: admin, en: ['Other people and notifications', `
     <ul>
       <li><b>Settings → Users</b>: administrators of Home Assistant may do everything, the others nothing until you allow it. A single camera can have a level of its own.</li>
       <li><b>Settings → Notifications</b>: install the free app <b>ntfy</b> on the phone, subscribe to the topic shown there and choose <b>Send a test</b>.</li>
@@ -201,7 +220,7 @@ const TOPICS = [
       <li><b>Nastavenia → História</b> ukáže výpadky, zmazané nahrávky a kto čo zmenil.</li>
     </ul>`] },
 
-  { icon: 'keyboard', show: () => matchMedia('(hover: hover)').matches, en: ['Keyboard', `
+  { id: 'keyboard', icon: 'keyboard', show: () => matchMedia('(hover: hover)').matches, en: ['Keyboard', `
     <dl>
       <dt><kbd>Space</kbd></dt><dd>play or pause</dd>
       <dt><kbd>←</kbd> <kbd>→</kbd></dt><dd>10 seconds back or forward; in the live view turn the camera</dd>
@@ -232,7 +251,7 @@ const TOPICS = [
       <dt><kbd>+</kbd> <kbd>−</kbd></dt><dd>priblíženie časovej osi</dd>
     </dl>`] },
 
-  { icon: 'alert', en: ['When something does not work', `
+  { id: 'trouble', icon: 'alert', en: ['When something does not work', `
     <h4>There is no picture or sound, or it stutters</h4>
     <p>Choose <b>⋮ of the camera → State of the camera</b>. It follows the picture from the camera through go2rtc and the NVR to your device and says where the problem is and what helps.</p>
     <h4>Somebody walked by and there is no clip</h4>
@@ -273,9 +292,8 @@ const plain = text => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
 
 /** Opens the guide at the topic about a view. */
 export function openHelp(view) {
-  const sk = lang() === 'sk';
   const topics = TOPICS.filter(topic => topic.show?.() ?? true).map(topic => {
-    const [title, text] = topic[sk ? 'sk' : 'en'];
+    const [title, text] = own('help')[topic.id] || topic[lang() === 'sk' ? 'sk' : 'en'];
     const box = h('details', {}, h('summary', {}, icon(topic.icon), title), h('div', { innerHTML: text }));
     return { view: topic.view, box, words: plain(box.textContent) };
   });

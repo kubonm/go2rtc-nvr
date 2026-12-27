@@ -64,11 +64,12 @@ The NVR keeps one connection per camera and shares it between recording, motion 
 - Zoom into the picture with the wheel or two fingers, live and recorded.
 - One button from a recording to the live picture of the same camera and back.
 - Recordings of Tapo cameras that Home Assistant copies from their SD cards, in the same timeline. Lock one and it stays for good.
-- Timelapse from one picture an hour: a week, a month or a year of a camera, also as a video file.
+- Timelapse from one picture an hour: any period, hours and days, one camera or all, saved as a video or a GIF.
+- Fast timelapse of a storm or building work: a picture every few seconds for some hours.
 - A slider for the current recording, and a timeline from days to minutes, with scrubbing, thumbnails and filters. Time without recordings is skipped.
 - A picture preview above the slider, before you jump there.
 - Fullscreen with controls. The layout scales with the window, from a phone to a large monitor.
-- Export a section as one MP4 per camera, joined from many clips without loss of quality.
+- Export exactly from – to as one MP4 per camera, joined from many clips without loss of quality.
 - Save a picture, or copy a link to a moment and send it to somebody else in your home.
 
 **Recording**
@@ -98,7 +99,8 @@ The NVR keeps one connection per camera and shares it between recording, motion 
 - Local folders, the network storage of Home Assistant, or an SMB share.
 - Backup of all settings in one file.
 - History of outages, errors and deleted recordings, and of who changed what.
-- English, with Slovak as a second language.
+- Installable as an app on a phone or computer, also without Home Assistant.
+- English, Slovak, Czech and German.
 
 ## Install in Home Assistant
 
@@ -136,6 +138,10 @@ docker compose up -d
 Settings are in `/config` and recordings in `/recordings`. Put the second one on a large disk. To update, run `docker compose pull && docker compose up -d`.
 
 **Forgotten password:** start the container once with `NVR_PASSWORD`. Passwords of other users can be changed in **Settings → Users**.
+
+### Install it as an app
+
+**Settings → Appearance → App on this device** gives the NVR its own icon and window on a phone or a computer. Browsers offer this only at an address with `https`, so put the NVR behind a reverse proxy with a certificate. On an iPhone open the page in Safari and choose **Share → Add to Home Screen**. In Home Assistant you do not need it, its app shows the NVR already.
 
 ## Run without Docker
 
@@ -204,7 +210,7 @@ If a camera records too much, mark the needless clips as **false alarms** and ap
 | `←` / `→` | 10 seconds back / forward, also `J` / `L` |
 | `↑` / `↓` | Newer / older clip |
 | `,` / `.` | One frame back / forward |
-| `1`–`9` / `0` | Choose a camera / all of them |
+| `1`–`9` / `0` | One camera / all of them |
 | `N` | Live picture of the camera |
 | `T` | Hold to talk through the live camera |
 | Arrows | Turn the live camera, if it can |

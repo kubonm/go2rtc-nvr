@@ -406,6 +406,8 @@ type CameraRef struct {
 	Locked int    `json:"locked"`
 	// Recordings from Tapo folders, which the numbers above leave out.
 	External int `json:"external,omitempty"`
+	// What the recordings were started by, sorted.
+	Kinds []string `json:"kinds"`
 }
 
 func (s *Store) Cameras() []CameraRef {
@@ -419,6 +421,9 @@ func (s *Store) Cameras() []CameraRef {
 			i = len(out)
 			index[r.CameraID] = i
 			out = append(out, CameraRef{ID: r.CameraID, Name: r.CameraName})
+		}
+		if at, known := slices.BinarySearch(out[i].Kinds, r.Trigger); !known {
+			out[i].Kinds = slices.Insert(out[i].Kinds, at, r.Trigger)
 		}
 		if r.External {
 			out[i].External++

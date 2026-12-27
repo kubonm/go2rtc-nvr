@@ -6,6 +6,7 @@ const (
 	EventCameraStatus   = "camera_status"
 	EventRecordingSaved = "recording_saved"
 	EventRetentionRan   = "retention_ran"
+	EventCamerasChanged = "cameras_changed" // turned on or off, renamed, added or removed
 )
 
 // Event is pushed to web clients.

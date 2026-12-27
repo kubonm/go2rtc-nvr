@@ -196,3 +196,43 @@ func TestClipsGetLonger(t *testing.T) {
 		}
 	}
 }
+
+// A camera follows the common interval until it gets one of its own.
+func TestTimelapseIsInherited(t *testing.T) {
+	yes, no := true, false
+	minutes := func(n int) CameraPatch { return CameraPatch{TimelapseMinutes: &n} }
+	for name, c := range map[string]struct {
+		common int
+		before Camera
+		patch  CameraPatch
+		takes  bool
+		every  int
+	}{
+		"nothing chosen":           {0, Camera{}, CameraPatch{}, true, 60},
+		"common":                   {15, Camera{}, CameraPatch{}, true, 15},
+		"unknown common":           {7, Camera{}, CameraPatch{}, true, 60},
+		"never for all":            {TimelapseNever, Camera{}, CameraPatch{}, false, TimelapseNever},
+		"own although never":       {TimelapseNever, Camera{}, minutes(30), true, 30},
+		"own":                      {15, Camera{}, minutes(60), true, 60},
+		"never":                    {15, Camera{}, minutes(TimelapseNever), false, 15},
+		"back to common":           {15, Camera{Timelapse: &no}, minutes(0), true, 15},
+		"back from own":            {15, Camera{TimelapseMinutes: 30}, minutes(0), true, 15},
+		"only watched":             {15, Camera{MotionMode: ModeLive}, CameraPatch{}, false, 15},
+		"only watched, own":        {15, Camera{MotionMode: ModeLive}, minutes(30), true, 30},
+		"turned on before 2.7.1":   {15, Camera{MotionMode: ModeLive, Timelapse: &yes}, CameraPatch{}, true, 60},
+		"turned off before 2.7.1":  {15, Camera{Timelapse: &no}, CameraPatch{}, false, 15},
+		"unknown is like nothing":  {30, Camera{}, minutes(7), true, 30},
+		"turned off by its switch": {15, Camera{TimelapseMinutes: 30}, CameraPatch{Timelapse: &no}, false, 15},
+	} {
+		d := Data{Defaults: Defaults{TimelapseMinutes: c.common}, Servers: []Server{{ID: "s", URL: "http://x"}}}
+		c.before.ID, c.before.ServerID, c.before.Stream = "yard", "s", "yard"
+		c.before.normalize()
+		c.patch.Apply(&c.before)
+		d.Cameras = []Camera{c.before}
+		d.normalize()
+		eff := d.Effective(d.Cameras[0])
+		if eff.TakesPictures != c.takes || eff.TimelapseMinutes != c.every {
+			t.Errorf("%s: takes %v every %d, want %v every %d", name, eff.TakesPictures, eff.TimelapseMinutes, c.takes, c.every)
+		}
+	}
+}

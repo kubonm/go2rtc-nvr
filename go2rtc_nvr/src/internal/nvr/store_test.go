@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 
@@ -279,7 +280,7 @@ func TestClearKeepsLocked(t *testing.T) {
 		if err := os.MkdirAll(filepath.Dir(stemPath(s.BaseDir(), stem, extVideo)), 0o755); err != nil {
 			t.Fatal(err)
 		}
-		rec := Recording{CameraID: cam, StartTime: now.Add(time.Duration(i) * time.Minute), SizeBytes: 10, Stem: stem}
+		rec := Recording{CameraID: cam, Trigger: triggerMotion, StartTime: now.Add(time.Duration(i) * time.Minute), SizeBytes: 10, Stem: stem}
 		if err := os.WriteFile(stemPath(s.BaseDir(), stem, extVideo), make([]byte, 10), 0o644); err != nil {
 			t.Fatal(err)
 		}
@@ -300,7 +301,7 @@ func TestClearKeepsLocked(t *testing.T) {
 	if n, err := s.Clear("a"); n != 2 || err != nil {
 		t.Errorf("Clear(a) = %d, %v", n, err)
 	}
-	if refs := s.Cameras(); len(refs) != 1 || refs[0].Clips != 1 || refs[0].Bytes != 10 || refs[0].Locked != 1 {
+	if refs := s.Cameras(); len(refs) != 1 || refs[0].Clips != 1 || refs[0].Bytes != 10 || refs[0].Locked != 1 || !slices.Equal(refs[0].Kinds, []string{"motion"}) {
 		t.Errorf("cameras = %+v", refs)
 	}
 	if n, err := s.Clear(""); n != 1 || err != nil {

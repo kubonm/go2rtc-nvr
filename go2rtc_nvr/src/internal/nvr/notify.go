@@ -62,11 +62,7 @@ func (n *Notifier) Motion(cameraID, name string, at time.Time, picture []byte) {
 	n.last[cameraID] = at
 	n.mu.Unlock()
 
-	text := "Motion at "
-	if c.Lang == "sk" {
-		text = "Pohyb o "
-	}
-	msg := message{cameraID: cameraID, title: name, text: text + at.Local().Format("15:04:05"), at: at, picture: picture}
+	msg := message{cameraID: cameraID, title: name, text: notifyText(c.Lang).motion + " " + at.Local().Format("15:04:05"), at: at, picture: picture}
 	go func() {
 		err := n.send(n.ctx, c, msg)
 		if err != nil && n.ctx.Err() == nil {
@@ -84,13 +80,24 @@ func (n *Notifier) Motion(cameraID, name string, at time.Time, picture []byte) {
 	}()
 }
 
+type notifyTexts struct{ motion, test string }
+
+// notifyText is in the language that the administrator had when they saved the settings.
+func notifyText(lang string) notifyTexts {
+	switch lang {
+	case "sk":
+		return notifyTexts{"Pohyb o", "Upozornenia fungujú"}
+	case "cs":
+		return notifyTexts{"Pohyb v", "Upozornění fungují"}
+	case "de":
+		return notifyTexts{"Bewegung um", "Benachrichtigungen funktionieren"}
+	}
+	return notifyTexts{"Motion at", "Notifications work"}
+}
+
 // Test sends a message with the given settings and waits for the answer.
 func (n *Notifier) Test(ctx context.Context, c config.Notify) error {
-	text := "Notifications work"
-	if c.Lang == "sk" {
-		text = "Upozornenia fungujú"
-	}
-	return n.send(ctx, c, message{title: n.cfg.Snapshot().ServerName, text: text})
+	return n.send(ctx, c, message{title: n.cfg.Snapshot().ServerName, text: notifyText(c.Lang).test})
 }
 
 func (n *Notifier) send(ctx context.Context, c config.Notify, msg message) error {

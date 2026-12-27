@@ -67,6 +67,7 @@ func TestLogin(t *testing.T) {
 	a.do("GET", "/api/recordings/x/video.mp4", "", 401)
 	a.do("GET", "/api/ping", "", 200)
 	a.do("GET", "/style.css", "", 200)
+	a.do("GET", "/manifest.webmanifest", "", 200) // the browser may ask without the cookie
 	if page := a.do("GET", "/", "", 200); !strings.Contains(page, "login.js") {
 		t.Errorf("start page = %.200s", page)
 	}

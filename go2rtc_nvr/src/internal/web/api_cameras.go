@@ -11,10 +11,15 @@ import (
 
 func (s *Server) listCameras(w http.ResponseWriter, r *http.Request) error {
 	if a := from(r); !a.admin() {
+		// Cameras that are turned off are only for those who can turn them on.
+		all, off := s.mgr.Statuses(), make(map[string]bool)
+		for _, c := range all {
+			off[c.ID] = !c.Enabled
+		}
 		return ok(w, map[string]any{
-			"cameras":  a.statuses(s.mgr.Statuses()),
+			"cameras":  a.statuses(slices.DeleteFunc(all, func(c nvr.CameraStatus) bool { return !c.Enabled })),
 			"servers":  []serverDTO{},
-			"recorded": slices.DeleteFunc(s.store.Cameras(), func(c nvr.CameraRef) bool { return !a.allows(c.ID, config.LevelView) }),
+			"recorded": slices.DeleteFunc(s.store.Cameras(), func(c nvr.CameraRef) bool { return off[c.ID] || !a.allows(c.ID, config.LevelView) }),
 		})
 	}
 	return ok(w, map[string]any{
@@ -169,7 +174,7 @@ func (s *Server) cameraTuning(w http.ResponseWriter, r *http.Request) error {
 
 // timelapse lists the pictures taken every hour, by their local time.
 func (s *Server) timelapse(w http.ResponseWriter, r *http.Request) error {
-	return ok(w, map[string]any{"pictures": s.store.Timelapse(r.PathValue("id"))})
+	return ok(w, map[string]any{"pictures": s.store.Timelapse(r.PathValue("id")), "fast": s.store.FastTimelapses(r.PathValue("id"))})
 }
 
 func (s *Server) timelapsePicture(w http.ResponseWriter, r *http.Request) {

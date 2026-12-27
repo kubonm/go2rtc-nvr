@@ -4,6 +4,7 @@
 // browser and has the smallest delay. When it works, it takes over.
 import { wsURL } from './util.js';
 import { t } from './i18n.js';
+import { problem } from './problems.js';
 import { sound } from './sound.js';
 
 const MediaSourceClass = window.ManagedMediaSource || window.MediaSource;
@@ -120,7 +121,7 @@ export class LivePlayer {
     };
     ws.onclose = () => {
       if (!alive() || fatal) return;
-      this.onState(message ? 'error' : 'connecting', message && t('retrying', { error: message }));
+      this.onState(message ? 'error' : 'connecting', message && t('retrying', { error: problem(message) }));
       this.#retry = setTimeout(() => this.#connect(), this.#delay);
       this.#delay = Math.min(this.#delay * 1.7, 20000);
     };

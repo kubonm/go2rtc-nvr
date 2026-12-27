@@ -3,20 +3,23 @@ package nvr
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"io/fs"
 	"log"
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
 	"go2rtc-nvr/internal/config"
 )
 
-// The timelapse is one picture an hour of every camera, in local time, at
-// <data_dir>/timelapse/<camera>/<date>/<hour>.jpg. It needs no encoder: the
-// browser plays the pictures one after another.
+// The timelapse is a picture of every camera each hour, or each 15 or 30 minutes,
+// in local time, at <data_dir>/timelapse/<camera>/<date>/<hour>.jpg or, between
+// the hours, <hour>-<minute>.jpg. It needs no encoder: the browser plays the
+// pictures one after another.
 const (
 	timelapseWidth = 1280
 	timelapseRetry = 10 * time.Minute // for a camera that did not answer
@@ -29,8 +32,8 @@ const (
 
 var (
 	timelapseDay  = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}$`)
-	timelapseHour = regexp.MustCompile(`^([01]\d|2[0-3])\.jpg$`)
-	timelapseName = regexp.MustCompile(`^(\d{4}-\d{2}-\d{2})T([01]\d|2[0-3])$`)
+	timelapseFile = regexp.MustCompile(`^([01]\d|2[0-3])(-[1-5]\d)?\.jpg$`)
+	timelapseName = regexp.MustCompile(`^(\d{4}-\d{2}-\d{2})T((?:[01]\d|2[0-3])(?:-[1-5]\d)?)$`)
 )
 
 // timelapseDir is empty for a camera whose ID is not safe as a file name.
@@ -41,7 +44,18 @@ func (s *Store) timelapseDir(cameraID string) string {
 	return filepath.Join(filepath.Dir(s.BaseDir()), "timelapse", cameraID)
 }
 
-// Timelapse lists the pictures of a camera as 2006-01-02T15, oldest first.
+// pictureName is the name of the picture that belongs to this time.
+func pictureName(at time.Time, minutes int) string {
+	if minutes > 0 {
+		if m := at.Minute() / minutes * minutes; m > 0 {
+			return at.Format("2006-01-02T15") + fmt.Sprintf("-%02d", m)
+		}
+	}
+	return at.Format("2006-01-02T15")
+}
+
+// Timelapse lists the pictures of a camera as 2006-01-02T15 or 2006-01-02T15-30,
+// oldest first.
 func (s *Store) Timelapse(cameraID string) []string {
 	names := []string{}
 	dir := s.timelapseDir(cameraID)
@@ -53,13 +67,14 @@ func (s *Store) Timelapse(cameraID string) []string {
 		if !day.IsDir() || !timelapseDay.MatchString(day.Name()) {
 			continue
 		}
-		hours, _ := os.ReadDir(filepath.Join(dir, day.Name()))
-		for _, hour := range hours {
-			if timelapseHour.MatchString(hour.Name()) {
-				names = append(names, day.Name()+"T"+strings.TrimSuffix(hour.Name(), extThumb))
+		files, _ := os.ReadDir(filepath.Join(dir, day.Name()))
+		for _, file := range files {
+			if timelapseFile.MatchString(file.Name()) {
+				names = append(names, day.Name()+"T"+strings.TrimSuffix(file.Name(), extThumb))
 			}
 		}
 	}
+	slices.Sort(names) // the files of an hour are not in order
 	return names
 }
 
@@ -72,8 +87,8 @@ func (s *Store) TimelapsePath(cameraID, name string) (string, bool) {
 	return filepath.Join(dir, m[1], m[2]+extThumb), true
 }
 
-func (s *Store) addTimelapse(cameraID string, at time.Time, jpeg []byte) error {
-	name, ok := s.TimelapsePath(cameraID, at.Format("2006-01-02T15"))
+func (s *Store) addTimelapse(cameraID, picture string, jpeg []byte) error {
+	name, ok := s.TimelapsePath(cameraID, picture)
 	if !ok {
 		return errors.New("unusable camera ID")
 	}
@@ -95,11 +110,11 @@ func (s *Store) thinTimelapse(now time.Time) {
 				continue
 			}
 			dir := filepath.Join(root, cam.Name(), day.Name())
-			hours, _ := os.ReadDir(dir)
-			for _, hour := range hours {
-				m := timelapseHour.FindStringSubmatch(hour.Name())
-				if m != nil && (day.Name() < gone || (int(m[1][0]-'0')*10+int(m[1][1]-'0'))%timelapseStep != 0) {
-					_ = os.Remove(filepath.Join(dir, hour.Name()))
+			files, _ := os.ReadDir(dir)
+			for _, file := range files {
+				m := timelapseFile.FindStringSubmatch(file.Name())
+				if m != nil && (day.Name() < gone || m[2] != "" || (int(m[1][0]-'0')*10+int(m[1][1]-'0'))%timelapseStep != 0) {
+					_ = os.Remove(filepath.Join(dir, file.Name()))
 				}
 			}
 			_ = os.Remove(dir) // succeeds only once it is empty
@@ -128,7 +143,7 @@ func (m *Manager) timelapseLoop() {
 	}
 }
 
-// takePictures adds the picture of this hour for all cameras that miss it, one
+// takePictures adds the picture of this hour, or part of it, for all cameras that miss it, one
 // after another, because go2rtc starts ffmpeg for each of them.
 func (m *Manager) takePictures(t *timelapse, now time.Time) {
 	if today := now.Format(dateLayout); t.thinned != today {
@@ -141,7 +156,8 @@ func (m *Manager) takePictures(t *timelapse, now time.Time) {
 		if !cam.Enabled || !eff.TakesPictures || m.store.full.Load() || m.ctx.Err() != nil {
 			continue
 		}
-		name, ok := m.store.TimelapsePath(cam.ID, now.Format("2006-01-02T15"))
+		picture := pictureName(now, eff.TimelapseMinutes)
+		name, ok := m.store.TimelapsePath(cam.ID, picture)
 		if !ok || now.Sub(t.tried[cam.ID]) < timelapseRetry {
 			continue
 		}
@@ -154,7 +170,7 @@ func (m *Manager) takePictures(t *timelapse, now time.Time) {
 			err = errors.New("not a JPEG picture")
 		}
 		if err == nil {
-			err = m.store.addTimelapse(cam.ID, now, jpeg)
+			err = m.store.addTimelapse(cam.ID, picture, jpeg)
 		}
 		if err != nil && !t.failing[cam.ID] && m.ctx.Err() == nil {
 			log.Printf("[cam:%s] no picture for the timelapse: %v", cam.ID, err)

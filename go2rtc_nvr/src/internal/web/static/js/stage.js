@@ -3,9 +3,12 @@
 // fade out.
 import { setIcon } from './util.js';
 
-const phone = matchMedia('(max-width: 870px)');
+export const phone = matchMedia('(max-width: 870px)');
 /** A phone has everything in one column and the player below the picture. */
 export const oneColumn = () => phone.matches;
+
+/** What scrolls a list of clips: on a phone the page, once its beginning is out of sight. */
+export const scrollerOf = list => (oneColumn() && list.getBoundingClientRect().top < 0 ? document.scrollingElement : list);
 
 /** Number of columns that gives n pictures the largest size in W x H. */
 export function arrange(n, W, H) {

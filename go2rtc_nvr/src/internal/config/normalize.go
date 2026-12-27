@@ -23,6 +23,7 @@ func defaultData() Data {
 func factoryDefaults() Defaults {
 	return Defaults{
 		MotionMode:         ModeHybrid,
+		Sound:              SoundOn,
 		PreBufferSeconds:   6,
 		PostRecordSeconds:  25, // with the pre-buffer a clip has at least half a minute
 		MaxClipSeconds:     300,
@@ -34,6 +35,7 @@ func factoryDefaults() Defaults {
 		JPEGIntervalMS:     2000,
 		JPEGThreshold:      20,
 		JPEGAreaPercent:    1.0,
+		TimelapseMinutes:   60,
 	}
 }
 
@@ -117,6 +119,9 @@ func (v *Defaults) normalize() {
 	if !ValidMode(v.MotionMode) {
 		v.MotionMode = def.MotionMode
 	}
+	if v.Sound != SoundOff {
+		v.Sound = def.Sound
+	}
 	if v.BitrateSensitivity <= 1 {
 		v.BitrateSensitivity = def.BitrateSensitivity
 	}
@@ -131,6 +136,9 @@ func (v *Defaults) normalize() {
 	v.JPEGIntervalMS = max(v.JPEGIntervalMS, 500)
 	clamp(&v.JPEGThreshold, def.JPEGThreshold, 255)
 	clamp(&v.JPEGAreaPercent, def.JPEGAreaPercent, 100)
+	if v.TimelapseMinutes != TimelapseNever && !validInterval(v.TimelapseMinutes) {
+		v.TimelapseMinutes = def.TimelapseMinutes
+	}
 	// Zero is meaningful for both limits: keep forever / no quota.
 	v.RetentionDays = max(v.RetentionDays, 0)
 	v.MaxStorageGB = max(v.MaxStorageGB, 0)
@@ -139,6 +147,9 @@ func (v *Defaults) normalize() {
 func (c *Camera) normalize() {
 	if !ValidMode(c.MotionMode) {
 		c.MotionMode = ""
+	}
+	if c.Sound != SoundOn && c.Sound != SoundOff {
+		c.Sound = ""
 	}
 	if c.BitrateSensitivity <= 1 {
 		c.BitrateSensitivity = 0
@@ -149,6 +160,19 @@ func (c *Camera) normalize() {
 	clamp(&c.BitrateMinBytes, 0, 1_000_000)
 	clamp(&c.BitrateConsecutive, 0, 15)
 	clamp(&c.JPEGAreaPercent, 0, 100)
+	// An interval of its own means that the camera takes pictures, and the other
+	// way round. Without both it follows the common settings.
+	on, off := true, false
+	switch {
+	case c.TimelapseMinutes == TimelapseNever || c.Timelapse != nil && !*c.Timelapse:
+		c.Timelapse, c.TimelapseMinutes = &off, 0
+	case validInterval(c.TimelapseMinutes):
+		c.Timelapse = &on
+	case c.Timelapse != nil:
+		c.TimelapseMinutes = 60
+	default:
+		c.TimelapseMinutes = 0
+	}
 	clamp(&c.MinMotionPercent, 0, 50)
 
 	zones := c.Zones[:0]
@@ -161,6 +185,8 @@ func (c *Camera) normalize() {
 	}
 	c.Zones = zones
 }
+
+func validInterval(minutes int) bool { return minutes == 15 || minutes == 30 || minutes == 60 }
 
 // clamp replaces unset values with def and caps the rest at limit.
 func clamp[T int | float64](v *T, def, limit T) {

@@ -26,6 +26,7 @@ type Manager struct {
 	history *History
 	notify  *Notifier
 	tapo    tapoArchive
+	fast    fastRuns
 
 	searched atomic.Int64 // directories, see FindFolders
 
@@ -53,6 +54,7 @@ func NewManager(cfg *config.Config, store *Store, client *go2rtc.Client) *Manage
 		history: history,
 		notify:  newNotifier(ctx, cfg, history),
 		tapo:    tapoArchive{store: store},
+		fast:    fastRuns{stop: make(map[string]context.CancelFunc)},
 		workers: make(map[string]*CameraWorker),
 		ctx:     ctx,
 		cancel:  cancel,
@@ -89,6 +91,7 @@ func (m *Manager) Start() {
 	go m.retentionLoop()
 	go m.folderLoop()
 	go m.timelapseLoop()
+	go m.resumeFast()
 	go m.talkLoop()
 	go m.statusLoop()
 	go func() {
@@ -112,6 +115,9 @@ func (m *Manager) Stop() {
 		}()
 	}
 	wg.Wait()
+	m.fast.mu.Lock()   // whoever holds it is starting one
+	m.fast.mu.Unlock() //nolint:staticcheck
+	m.fast.wg.Wait()
 	m.history.Save()
 }
 
@@ -159,6 +165,7 @@ func (m *Manager) SyncCameras() {
 		go func() { defer wg.Done(); w.UpdateConfig(eff) }()
 	}
 	wg.Wait()
+	m.events.publish(Event{Type: EventCamerasChanged})
 	select {
 	case m.talkCheck <- struct{}{}:
 	default:

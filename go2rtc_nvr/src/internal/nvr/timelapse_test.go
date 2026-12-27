@@ -65,26 +65,62 @@ func TestTimelapse(t *testing.T) {
 	for _, day := range []int{-1100, -100, -5} {
 		for hour := range 24 {
 			at := time.Date(2026, 6, 15+day, hour, 0, 0, 0, time.Local)
-			if err := r.store.addTimelapse("removed", at, []byte("x")); err != nil {
+			if err := r.store.addTimelapse("removed", pictureName(at, 0), []byte("x")); err != nil {
+				t.Fatal(err)
+			}
+			if err := r.store.addTimelapse("removed", pictureName(at.Add(30*time.Minute), 30), []byte("x")); err != nil {
 				t.Fatal(err)
 			}
 		}
 	}
 	r.takePictures(state, noon.AddDate(0, 0, 1))
 	left := r.store.Timelapse("removed")
-	if len(left) != 8+24 || left[0] != "2026-03-07T00" || left[1] != "2026-03-07T03" {
+	if len(left) != 8+48 || left[0] != "2026-03-07T00" || left[1] != "2026-03-07T03" {
 		t.Errorf("%d pictures left: %q", len(left), left)
 	}
 	if days, _ := os.ReadDir(r.store.timelapseDir("removed")); len(days) != 2 {
 		t.Errorf("%d days left, want 2", len(days))
 	}
 
-	for _, bad := range [][2]string{{"..", "2026-06-15T12"}, {"yard", "../../x"}, {"yard", "2026-06-15T24"}, {"a/b", "2026-06-15T12"}, {"", "2026-06-15T12"}} {
+	for _, bad := range [][2]string{{"..", "2026-06-15T12"}, {"yard", "../../x"}, {"yard", "2026-06-15T24"}, {"yard", "2026-06-15T12-60"}, {"yard", "2026-06-15T12-3"}, {"a/b", "2026-06-15T12"}, {"", "2026-06-15T12"}} {
 		if name, ok := r.store.TimelapsePath(bad[0], bad[1]); ok {
 			t.Errorf("%q is %s", bad, name)
 		}
 	}
 	if name, ok := r.store.TimelapsePath("yard", "2026-06-15T12"); !ok || filepath.Base(name) != "12.jpg" {
 		t.Errorf("path = %q, %v", name, ok)
+	}
+}
+
+// Each camera has its own interval; every picture is taken once and in order.
+func TestTimelapseIntervals(t *testing.T) {
+	r := newTapoRig(t)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte{0xFF, 0xD8, 1}) }))
+	defer srv.Close()
+	if err := r.cfg.Update(func(d *config.Data) error {
+		d.Servers = []config.Server{{ID: "s", URL: srv.URL}}
+		d.Cameras = nil
+		d.Defaults.TimelapseMinutes = 30
+		for id, minutes := range map[string]int{"common": 0, "half": 30, "quarter": 15, "own": 60} {
+			d.Cameras = append(d.Cameras, config.Camera{ID: id, ServerID: "s", Stream: id, Enabled: true, TimelapseMinutes: minutes})
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	state := &timelapse{tried: map[string]time.Time{}, failing: map[string]bool{}}
+	for minute := range 75 {
+		r.takePictures(state, time.Date(2026, 6, 15, 12, minute, 5, 0, time.Local))
+	}
+	const day = "2026-06-15T"
+	for id, want := range map[string][]string{
+		"own":     {day + "12", day + "13"},
+		"common":  {day + "12", day + "12-30", day + "13"},
+		"half":    {day + "12", day + "12-30", day + "13"},
+		"quarter": {day + "12", day + "12-15", day + "12-30", day + "12-45", day + "13"},
+	} {
+		if got := r.store.Timelapse(id); !slices.Equal(got, want) {
+			t.Errorf("%s: %q, want %q", id, got, want)
+		}
 	}
 }

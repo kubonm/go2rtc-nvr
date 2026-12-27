@@ -37,6 +37,7 @@ type CameraPatch struct {
 	DetectStream       *string  `json:"detect_stream"`
 	Enabled            *bool    `json:"enabled"`
 	MotionMode         *string  `json:"motion_mode"`
+	Sound              *string  `json:"sound"`
 	PreBufferSeconds   *int     `json:"pre_buffer_seconds"`
 	PostRecordSeconds  *int     `json:"post_record_seconds"`
 	BitrateSensitivity *float64 `json:"bitrate_sensitivity"`
@@ -46,6 +47,7 @@ type CameraPatch struct {
 	MinMotionPercent   *float64 `json:"min_motion_percent"`
 	Zones              *[]Zone  `json:"zones"`
 	Timelapse          *bool    `json:"timelapse"`
+	TimelapseMinutes   *int     `json:"timelapse_minutes"` // decides about Timelapse, too
 	TalkStream         *string  `json:"talk_stream"`
 	PTZ                *string  `json:"ptz"`
 }
@@ -57,6 +59,7 @@ func (p CameraPatch) Apply(c *Camera) {
 	set(&c.DetectStream, p.DetectStream)
 	set(&c.Enabled, p.Enabled)
 	set(&c.MotionMode, p.MotionMode)
+	set(&c.Sound, p.Sound)
 	set(&c.PreBufferSeconds, p.PreBufferSeconds)
 	set(&c.PostRecordSeconds, p.PostRecordSeconds)
 	set(&c.BitrateSensitivity, p.BitrateSensitivity)
@@ -69,6 +72,9 @@ func (p CameraPatch) Apply(c *Camera) {
 	set(&c.PTZ, p.PTZ)
 	if p.Timelapse != nil {
 		c.Timelapse = p.Timelapse
+	}
+	if p.TimelapseMinutes != nil {
+		c.Timelapse, c.TimelapseMinutes = nil, *p.TimelapseMinutes
 	}
 }
 

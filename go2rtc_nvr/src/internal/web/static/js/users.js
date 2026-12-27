@@ -4,15 +4,14 @@ import { api, attempt, h, icon, iconButton, toast } from './util.js';
 import { t } from './i18n.js';
 import { haUsers } from './ha.js';
 import { openMenu } from './menu.js';
-import { LEVELS, state } from './state.js';
+import { inUse, LEVELS } from './state.js';
 import { confirmDialog, field, openDialog, select, toggle, section } from './dialogs.js';
 
 const path = id => 'api/users/' + encodeURIComponent(id);
 const button = (label, onclick, cls = '') => h('button', { type: 'button', class: 'btn ' + cls, onclick }, label);
 const levels = () => LEVELS.map(level => [level, t('level_' + level)]);
 
-/** Cameras in use and removed ones that still have recordings. */
-const cameras = () => [...state.cameras, ...state.recorded.filter(r => !state.cameras.some(c => c.id === r.id))];
+const cameras = () => inUse('none');
 
 function summary(user) {
   if (user.admin) return t('user_admin');

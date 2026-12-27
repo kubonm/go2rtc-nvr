@@ -194,24 +194,58 @@ func parseSampleTable(stbl []byte) ([]indexedSample, error) {
 // Range is a part of a source file.
 type Range struct{ From, To int64 }
 
-// Cut joins parts of clips into one regular MP4. The media is copied as it is:
+// Cut joins parts of clips into one regular MP4. The media is copied as it is,
+// and an edit list hides what is in front of the wanted moment:
 //
 //	ftyp  mdat{range range ...}  moov
 type Cut struct {
 	index   *Index
-	stsd    map[uint32][]byte
+	ftyp    []byte
+	picture []byte // descriptions of the tracks, sound may be nil
+	sound   []byte
 	payload int64
-	seconds float64
+	seconds float64 // of the media, with what is hidden
 	ranges  []Range
 	moov    []byte
 }
 
 // Seconds is the length of the result.
-func (c *Cut) Seconds() float64 { return c.seconds }
+func (c *Cut) Seconds() float64 {
+	if c.index == nil {
+		return 0
+	}
+	if c.index.shown == nil {
+		return c.seconds
+	}
+	total := 0.0
+	for _, s := range c.index.shown {
+		total += s.length
+	}
+	return total
+}
+
+// show adds a section to the edit list, or prolongs the last one. A list that
+// shows everything is left out.
+func (c *Cut) show(at, length, end float64) {
+	const same = 1e-6
+	list := c.index.shown
+	if list == nil && c.seconds > 0 {
+		list = []section{{0, c.seconds}}
+	}
+	if n := len(list); n > 0 && math.Abs(list[n-1].at+list[n-1].length-at) < same {
+		list[n-1].length += length
+	} else {
+		list = append(list, section{at, length})
+	}
+	if len(list) == 1 && list[0].at < same && end-list[0].length < same {
+		list = nil
+	}
+	c.index.shown = list
+}
 
 // Add appends the part of a clip between two times, given in seconds from its
-// start. It begins at the keyframe before from, since decoding cannot start
-// anywhere else. The media of the part is Ranges()[i], where i counts the calls
+// start. The media begins at the keyframe before from, since decoding cannot
+// start anywhere else, but players show it exactly from there. The media of the part is Ranges()[i], where i counts the calls
 // that returned true.
 func (c *Cut) Add(clip *Index, from, to float64) (added bool, err error) {
 	vid := clip.init.VideoTrackID
@@ -230,48 +264,84 @@ func (c *Cut) Add(clip *Index, from, to float64) (added bool, err error) {
 	if begin >= end || to <= from {
 		return false, nil
 	}
-	if c.index == nil {
-		c.index = NewIndex(clip.init)
-		c.stsd = sampleDescriptions(clip.init)
-	} else if !sameDescriptions(c.stsd, sampleDescriptions(clip.init)) {
-		return false, ErrFormatChanged
+	if err := c.accept(clip.init); err != nil {
+		return false, err
 	}
 
 	last := video[end-1]
 	start, stop := float64(video[begin].dt)/scale, float64(last.dt+uint64(last.duration))/scale
 	part := Range{From: math.MaxInt64}
-	selected := make(map[uint32][]indexedSample, len(clip.tracks))
-	for id, all := range clip.tracks {
-		ts := float64(clip.timescale(id))
-		var samples []indexedSample
-		if id == vid {
-			samples = all[begin:end]
-		} else {
-			lo, _ := slices.BinarySearchFunc(all, start*ts, compareTime)
-			hi, _ := slices.BinarySearchFunc(all, stop*ts, compareTime)
-			samples = all[lo:hi]
-		}
+	selected := map[uint32][]indexedSample{vid: video[begin:end]}
+	if id := clip.init.AudioTrackID; id != 0 {
+		all, ts := clip.tracks[id], float64(clip.timescale(id))
+		lo, _ := slices.BinarySearchFunc(all, start*ts, compareTime)
+		hi, _ := slices.BinarySearchFunc(all, stop*ts, compareTime)
+		selected[id] = all[lo:hi]
+	}
+	for _, samples := range selected {
 		for _, s := range samples {
 			part.From, part.To = min(part.From, s.pos), max(part.To, s.pos+int64(s.size))
 		}
-		selected[id] = samples
 	}
 
-	shift := int64(len(c.index.init.Ftyp)) + largeHeader + c.payload - part.From
+	shift := int64(len(c.ftyp)) + largeHeader + c.payload - part.From
 	for id, samples := range selected {
+		into := c.index.init.VideoTrackID
+		if id != vid {
+			into = c.index.init.AudioTrackID
+		}
 		ts := float64(clip.timescale(id))
-		base, skipped := uint64(math.Round(c.seconds*ts)), uint64(math.Round(start*ts))
+		k := float64(c.index.timescale(into)) / ts
+		base, skipped := uint64(math.Round(c.seconds*ts*k)), uint64(math.Round(start*ts))
 		for _, s := range samples {
 			s.pos += shift
-			s.dt = base + max(s.dt, skipped) - skipped
-			c.index.tracks[id] = append(c.index.tracks[id], s)
+			s.dt = max(s.dt, skipped) - skipped
+			s = s.scaled(k)
+			s.dt += base
+			c.index.tracks[into] = append(c.index.tracks[into], s)
 		}
 	}
 	c.payload += part.To - part.From
+	shownFrom, shownTo := max(from, start), min(to, stop)
+	c.show(c.seconds+shownFrom-start, shownTo-shownFrom, c.seconds+stop-start)
 	c.seconds += stop - start
 	c.ranges = append(c.ranges, part)
-	c.moov = nil
+	c.moov, c.index.joined = nil, true
 	return true, nil
+}
+
+// scaled converts the times to a timescale that is k times as fine.
+func (s indexedSample) scaled(k float64) indexedSample {
+	if k != 1 {
+		s.dt = uint64(math.Round(float64(s.dt) * k))
+		s.duration = uint32(math.Round(float64(s.duration) * k))
+		s.compositionOffset = int32(math.Round(float64(s.compositionOffset) * k))
+	}
+	return s
+}
+
+// accept checks that a clip can follow in the same file. Clips with and without
+// sound can be mixed: the file has a sound track as soon as one of them does.
+func (c *Cut) accept(init *InitSegment) error {
+	picture, sound := descriptions(init)
+	if c.index == nil {
+		c.index, c.ftyp, c.picture, c.sound = NewIndex(init), init.Ftyp, picture, sound
+		return nil
+	}
+	if !bytes.Equal(picture, c.picture) || sound != nil && c.sound != nil && !bytes.Equal(sound, c.sound) {
+		return ErrFormatChanged
+	}
+	if sound == nil || c.sound != nil {
+		return nil
+	}
+	old := c.index
+	c.index, c.sound = NewIndex(init), sound
+	c.index.shown = old.shown
+	k := float64(c.index.timescale(init.VideoTrackID)) / float64(old.timescale(old.init.VideoTrackID))
+	for _, s := range old.tracks[old.init.VideoTrackID] {
+		c.index.tracks[init.VideoTrackID] = append(c.index.tracks[init.VideoTrackID], s.scaled(k))
+	}
+	return nil
 }
 
 func compareTime(s indexedSample, t float64) int {
@@ -281,29 +351,33 @@ func compareTime(s indexedSample, t float64) int {
 	return 1
 }
 
-func sampleDescriptions(init *InitSegment) map[uint32][]byte {
-	out := make(map[uint32][]byte)
+// descriptions returns what a decoder has to know about both tracks, nil for a
+// track that does not exist.
+func descriptions(init *InitSegment) (picture, sound []byte) {
 	_ = eachSampleTable(init.Moov, func(id uint32, stbl []byte) error {
 		return walkBoxes(stbl[8:], func(name string, b []byte) error {
-			if name == "stsd" {
-				out[id] = b
+			switch {
+			case name != "stsd":
+			case id == init.VideoTrackID:
+				picture = withoutBitrate(b)
+			case id == init.AudioTrackID:
+				sound = withoutBitrate(b)
 			}
 			return nil
 		})
 	})
-	return out
+	return picture, sound
 }
 
-func sameDescriptions(a, b map[uint32][]byte) bool {
-	if len(a) != len(b) {
-		return false
+// withoutBitrate blanks the statistics that some programs add to a description.
+// They are different in every clip and mean nothing to a decoder.
+func withoutBitrate(b []byte) []byte {
+	b = bytes.Clone(b)
+	const size = 20
+	if i := bytes.Index(b, []byte{0, 0, 0, size, 'b', 't', 'r', 't'}); i >= 0 && i+size <= len(b) {
+		clear(b[i+8 : i+size])
 	}
-	for id := range a {
-		if !bytes.Equal(a[id], b[id]) {
-			return false
-		}
-	}
-	return true
+	return b
 }
 
 // Ranges are the parts of the source files to copy, in the order of Add.
@@ -311,7 +385,7 @@ func (c *Cut) Ranges() []Range { return c.ranges }
 
 // Header is everything in front of the copied media.
 func (c *Cut) Header() []byte {
-	h := slices.Clone(c.index.init.Ftyp)
+	h := slices.Clone(c.ftyp)
 	h = binary.BigEndian.AppendUint32(h, 1) // size follows as 64 bits
 	h = append(h, "mdat"...)
 	return binary.BigEndian.AppendUint64(h, uint64(largeHeader+c.payload))

@@ -83,7 +83,12 @@ function noAccess() {
   return new Promise(() => {});
 }
 
-for (const btn of tabs) btn.onclick = () => { location.hash = btn.dataset.tab; };
+for (const btn of tabs) {
+  btn.onclick = () => {
+    if (btn.dataset.tab === current) scrollTo({ top: 0, behavior: 'smooth' }); // back from a long list
+    else location.hash = btn.dataset.tab;
+  };
+}
 $('btn-menu').onclick = toggleMenu;
 $('btn-more').onclick = () => {
   const items = views[current]?.menu?.() || [];
@@ -118,7 +123,7 @@ if (panelPath().length > 1) history.replaceState(null, '', '#' + panelPath().sli
 ready = true;
 route();
 // A fresh installation outside of Home Assistant starts with the wizard.
-if (state.me.login && state.me.admin && !state.cameras.some(c => c.enabled)) attempt(openWizard);
+if (state.me.login && state.me.admin && !state.cameras.length) attempt(openWizard);
 else showNews();
 connectEvents({ onRecording: rec => each('recordingSaved', rec), onLink: showLink });
 setInterval(() => { if (!document.hidden) loadHealth().catch(() => {}); }, 30000);

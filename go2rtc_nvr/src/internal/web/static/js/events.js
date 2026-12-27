@@ -1,7 +1,8 @@
 // Gallery of all recordings, newest first.
 import { $, api, attempt, clock, dayKey, dayName, dayStart, h, icon, iconButton, outdated, parseDay, pref, redraw, toClip, videoURL } from './util.js';
 import { t } from './i18n.js';
-import { can, hasTapo, state } from './state.js';
+import { can, inUse, onlyUsed, state } from './state.js';
+import { drawKinds } from './kinds.js';
 import { openMenu } from './menu.js';
 import { openCalendar } from './calendar.js';
 import { clipCard } from './live.js';
@@ -34,7 +35,7 @@ function markSeen() {
 
 async function countFresh() {
   if (!seen) return markSeen(); // first visit: nothing to catch up on
-  const query = new URLSearchParams({ from: new Date(seen).toISOString(), trigger: 'motion', limit: 100 });
+  const query = onlyUsed(new URLSearchParams({ from: new Date(seen).toISOString(), trigger: 'motion', limit: 100 }));
   const { recordings } = await api.get('api/recordings?' + query);
   if (!active) setFresh(recordings.filter(r => Date.parse(r.start_time) > seen).length);
 }
@@ -45,7 +46,7 @@ async function load(more) {
   const id = ++request;
   if (!more) stale = false;
   const query = new URLSearchParams({ limit: PAGE + 1 });
-  if ($('ev-cam').value) query.set('camera', $('ev-cam').value);
+  if ($('ev-cam').value) query.set('camera', $('ev-cam').value); else onlyUsed(query);
   if (date) query.set('date', date);
   if (trigger === 'locked') query.set('locked', 1);
   else if (trigger === 'false_alarm') query.set('false_alarm', 1);
@@ -62,18 +63,14 @@ async function load(more) {
 }
 
 function renderFilters() {
-  // In the order of the cameras; what remains was recorded by removed ones.
-  const known = new Set(state.cameras.map(c => c.id));
-  const names = new Map([...state.cameras.filter(c => can('view', c.id)), ...state.recorded.filter(c => !known.has(c.id))].map(c => [c.id, c.name]));
+  const names = new Map(inUse('view').map(c => [c.id, c.name]));
   const select = $('ev-cam'), value = select.value;
   if (outdated(select, t('all_cameras'), [...names])) { // an open menu would close
     select.replaceChildren(...[['', t('all_cameras')], ...names].map(([v, text]) => h('option', { value: v }, text)));
     select.value = names.has(value) ? value : '';
   }
   $('ev-date').lastElementChild.textContent = date ? dayName(parseDay(date)) : t('all_days');
-  if (outdated($('ev-triggers'), trigger, t('all'), hasTapo())) $('ev-triggers').replaceChildren(...['', 'motion', 'manual', 'continuous', ...(hasTapo() ? ['tapo'] : []), 'locked', 'false_alarm'].map(name =>
-    h('button', { type: 'button', class: `chip t-${name}`, 'aria-pressed': String(trigger === name), onclick: () => { trigger = name; attempt(load); } },
-      name === 'locked' ? icon('lock') : name === 'false_alarm' ? icon('false-alarm') : name && h('span', { class: 'dot' }), name ? t(name) : t('all'))));
+  drawKinds($('ev-triggers'), trigger, select.value ? [select.value] : undefined, ['locked', 'false_alarm'], name => { trigger = name; attempt(load); });
 }
 
 function pickDate() {
@@ -178,7 +175,7 @@ export const eventsView = {
   hide() { active = false; markSeen(); },
   menu: () => [binItem()].filter(Boolean),
   relabel() { renderFilters(); if (active) attempt(load); },
-  camerasChanged() { if (active) renderFilters(); },
+  camerasChanged() { if (active) { renderFilters(); refresh(); } },
   recordingSaved(rec) {
     if (active) refresh();
     else if (!rec) countFresh().catch(() => {});

@@ -3,6 +3,8 @@ package web
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
+	"image/png"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -262,6 +264,46 @@ func TestStaticFilesAreRevalidated(t *testing.T) {
 	if resp, err = http.Get(r.url + "/missing.js"); err == nil && resp.StatusCode != 404 {
 		t.Errorf("missing file = %d", resp.StatusCode)
 	}
+}
+
+// A browser installs the page as an app only when all of this fits together.
+func TestInstallableApp(t *testing.T) {
+	t.Parallel()
+	r := newRig(t)
+	get := func(path, contentType string) []byte {
+		t.Helper()
+		resp, err := http.Get(r.url + path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		if resp.StatusCode != 200 || !strings.HasPrefix(resp.Header.Get("Content-Type"), contentType) {
+			t.Fatalf("%s = %d %s", path, resp.StatusCode, resp.Header.Get("Content-Type"))
+		}
+		body, _ := io.ReadAll(resp.Body)
+		return body
+	}
+	var manifest struct {
+		StartURL string `json:"start_url"`
+		Icons    []struct{ Src, Sizes, Type string }
+	}
+	if err := json.Unmarshal(get("/manifest.webmanifest", "application/manifest+json"), &manifest); err != nil {
+		t.Fatal(err)
+	}
+	if manifest.StartURL != "./" || len(manifest.Icons) < 3 {
+		t.Errorf("manifest = %+v", manifest)
+	}
+	for _, icon := range manifest.Icons {
+		img, err := png.DecodeConfig(bytes.NewReader(get("/"+icon.Src, icon.Type)))
+		if err != nil || fmt.Sprintf("%dx%d", img.Width, img.Height) != icon.Sizes {
+			t.Errorf("%s is %dx%d, not %s (%v)", icon.Src, img.Width, img.Height, icon.Sizes, err)
+		}
+	}
+	get("/icons/apple-180.png", "image/png")
+	if worker := string(get("/sw.js", "text/javascript")); !strings.Contains(worker, "'offline.html'") {
+		t.Error("the service worker does not know the page for a lost connection")
+	}
+	get("/offline.html", "text/html")
 }
 
 func TestCameraOrder(t *testing.T) {

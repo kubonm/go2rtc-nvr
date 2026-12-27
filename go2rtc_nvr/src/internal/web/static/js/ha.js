@@ -68,6 +68,8 @@ export function applyTheme(mode = themeMode()) {
     dark = app.hass?.themes?.darkMode ?? isDark(getComputedStyle(app.ownerDocument.body).backgroundColor);
   }
   root.dataset.theme = dark ? 'dark' : 'light';
+  // The bar of a phone above the installed app
+  document.querySelector('meta[name=theme-color]')?.setAttribute('content', getComputedStyle(root).getPropertyValue('--card-background-color').trim());
   document.dispatchEvent(new Event('theme'));
 }
 
@@ -118,6 +120,7 @@ function layout() {
   root.classList.toggle('narrow', narrow);
   root.classList.toggle('has-menu', menu);
   root.classList.toggle('embedded', embedded);
+  document.dispatchEvent(new Event('frame'));
   for (const [side, value] of Object.entries(panel?.safeAreaInsets || {})) root.style.setProperty('--safe-' + side, value || '0px');
 }
 

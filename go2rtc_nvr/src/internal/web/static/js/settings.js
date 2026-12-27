@@ -1,6 +1,6 @@
 // Settings: general, storage, recording defaults, go2rtc servers and cameras.
-import { $, api, attempt, bytes, clockShort, dateShort, duration, h, icon, iconButton, saverMode, setSaver, toast } from './util.js';
-import { langMode, setLang, t } from './i18n.js';
+import { $, api, attempt, bytes, clockShort, dateShort, duration, h, icon, iconButton, pref, saverMode, setSaver, toast, url } from './util.js';
+import { LANGUAGES, langMode, setLang, t } from './i18n.js';
 import { applyTheme, embedded, themeMode } from './ha.js';
 import { openMenu } from './menu.js';
 import { state, loadCameras, loadHealth } from './state.js';
@@ -13,6 +13,7 @@ import { openStatus } from './status.js';
 import { tapoCard } from './tapo.js';
 import { turnable, turnables } from './ptz.js';
 import { backupCard } from './backup.js';
+import { installRow } from './install.js';
 
 let active = false;
 let config = null;
@@ -50,8 +51,9 @@ function appearanceCard() {
   const box = (options, value, onchange) => select(options, value, { class: 'field-box', onchange: e => onchange(e.target.value) });
   const own = [
     row(t('theme'), box([['auto', t(embedded ? 'theme_auto' : 'theme_system')], ['light', t('theme_light')], ['dark', t('theme_dark')]], themeMode(), applyTheme)),
-    row(t('language'), box([['auto', t(embedded ? 'lang_auto' : 'lang_system')], ['en', 'English'], ['sk', 'Slovenčina']], langMode(), setLang)),
+    row(t('language'), box([['auto', t(embedded ? 'lang_auto' : 'lang_system')], ...LANGUAGES], langMode(), setLang)),
     row(t('saver'), box([['auto', t('saver_auto')], ['on', t('saver_on')], ['off', t('saver_off')]], saverMode(), setSaver), t('saver_hint')),
+    installRow(),
     h('p', { class: 'hint', style: 'padding:0 0 16px' }, t('device_hint')),
   ];
   if (!state.me.admin) return section('look', 'palette', t('appearance'), '', h('div', { class: 'card-content' }, own));
@@ -78,7 +80,7 @@ function diskUsage(health) {
 function lasting(usage, retention) {
   if (!usage) return null;
   const days = Math.floor(usage.days ?? -1), most = Math.max(1, ...usage.cameras.map(c => c.bytes));
-  const names = new Map(state.cameras.map(c => [c.id, c.name]));
+  const names = new Map(state.available.map(c => [c.id, c.name]));
   const text = days < 0 ? t('lasts_unknown') : [
     t(days > 999 ? 'lasts_long' : 'lasts', { n: days, size: bytes(usage.per_day) }),
     retention > 0 && days > retention && t('lasts_age', { n: retention }),
@@ -119,7 +121,7 @@ async function storageCard() {
 function clearDisk() {
   const total = { id: '', name: t('all_cameras'), clips: 0, bytes: 0, locked: 0 };
   for (const cam of state.recorded) for (const key of ['clips', 'bytes', 'locked']) total[key] += cam[key];
-  const names = new Map(state.cameras.map(c => [c.id, c.name]));
+  const names = new Map(state.available.map(c => [c.id, c.name]));
   const all = [total, ...state.recorded.filter(c => c.clips || c.locked)];
   if (!total.clips) return toast(t(total.locked ? 'only_locked' : 'no_recordings'));
   const which = select(all.map(c => [c.id, `${names.get(c.id) || c.name} (${bytes(c.bytes)})`]), '');
@@ -202,10 +204,24 @@ function passwordDialog() {
   });
 }
 
+const SOUND = () => [['on', t('sound_rec_on')], ['off', t('sound_rec_off')]];
+const INTERVALS = () => [[60, t('tl_every_hour')], [30, t('tl_every_30')], [15, t('tl_every_15')], [-1, t('tl_never')]];
+const commonInterval = () => INTERVALS().find(([n]) => n === config.defaults.timelapse_minutes)?.[1] || '';
+
+function timelapseCard() {
+  const every = select(INTERVALS(), config.defaults.timelapse_minutes);
+  const own = config.cameras.filter(c => c.enabled && (c.timelapse_minutes || c.timelapse === false)).map(c => c.name);
+  return section('timelapse', 'timelapse', t('timelapse'), commonInterval(), form([
+    h('div', { class: 'form' }, h('div', { class: 'full' }, field(t('tl_take'), every, t('tl_take_hint')))),
+    own.length > 0 && h('p', { class: 'muted' }, t('tl_differs', { names: own.join(', ') })),
+  ], () => api.put('api/config', { defaults: { timelapse_minutes: Number(every.value) } })));
+}
+
 function defaultsCard() {
   const d = config.defaults;
   const inputs = {
     motion_mode: select(MODES(), d.motion_mode),
+    sound: select(SOUND(), d.sound),
     pre_buffer_seconds: number(d.pre_buffer_seconds, 1, 60),
     post_record_seconds: number(d.post_record_seconds, 1, 600),
     max_clip_seconds: number(d.max_clip_seconds, 10, 3600),
@@ -219,7 +235,8 @@ function defaultsCard() {
   return section('record', 'record', t('defaults'), t('mode_' + d.motion_mode), form([
       h('div', { class: 'form' },
         h('div', { class: 'full' }, field(t('mode'), inputs.motion_mode, t('mode_hint'))),
-        field(t('pre_buffer'), inputs.pre_buffer_seconds), field(t('post_record'), inputs.post_record_seconds), field(t('max_clip'), inputs.max_clip_seconds)),
+        field(t('pre_buffer'), inputs.pre_buffer_seconds), field(t('post_record'), inputs.post_record_seconds), field(t('max_clip'), inputs.max_clip_seconds),
+        h('div', { class: 'full' }, field(t('sound_rec'), inputs.sound, t('sound_rec_hint')))),
       h('details', {}, h('summary', {}, t('advanced')), h('div', { class: 'form' },
         field(t('sensitivity'), inputs.bitrate_sensitivity, t('sensitivity_hint')), field(t('min_bytes'), inputs.bitrate_min_bytes), field(t('consecutive'), inputs.bitrate_consecutive),
         field(t('jpeg_interval'), inputs.jpeg_interval_ms), field(t('jpeg_threshold'), inputs.jpeg_threshold), field(t('jpeg_area'), inputs.jpeg_area_percent))),
@@ -229,6 +246,7 @@ function defaultsCard() {
 const discover = () => attempt(async () => {
   const { added } = await api.post('api/go2rtc/discover');
   toast(t('discovered', { n: added }));
+  if (added) moreCameras = true;
   await reload();
 });
 
@@ -296,10 +314,26 @@ const removeCamera = c => attempt(async () => {
   await reload();
 });
 
+let moreCameras = false; // whether those that are not added are open
+/** Opens the list of cameras that can be added. */
+export function showNotAdded() {
+  moreCameras = true;
+  pref.set('settings.open', [...new Set([...pref.get('settings.open', []), 'cameras'])]);
+  location.hash = 'settings';
+}
+
+/** One picture, to tell the cameras apart before they are added. */
+function lookAt(c) {
+  const note = h('div', { class: 'spinner' });
+  const image = h('img', { alt: c.name, hidden: true, onload: () => { note.remove(); image.hidden = false; }, onerror: () => note.replaceWith(h('p', { class: 'muted' }, t('zones_no_image'))) });
+  image.src = url(`${path('cameras', c.id, '/snapshot.jpg')}?quality=hd`);
+  openDialog({ title: c.name, subtitle: c.stream, body: h('div', { class: 'look-at' }, note, image) });
+}
+
 function camerasCard() {
   const servers = new Map(config.servers.map(s => [s.id, s.name]));
   const edit = c => attempt(() => editCamera(c.id));
-  const position = new Map(state.cameras.map((c, i) => [c.id, i]));
+  const position = new Map(state.available.map((c, i) => [c.id, i]));
   const list = config.cameras.toSorted((a, b) => position.get(a.id) - position.get(b.id));
   const cameraRow = c => listRow('live', c.name,
     [servers.size > 1 && servers.get(c.server_id), c.stream, c.motion_mode && t('mode_' + c.motion_mode)].filter(Boolean).join(' · '),
@@ -308,14 +342,20 @@ function camerasCard() {
       checked: c.enabled, title: t('cam_enabled'), 'aria-label': `${t('cam_enabled')}: ${c.name}`,
       onchange: e => attempt(async () => { await api.post(path('cameras', c.id, '/enable'), { enabled: e.target.checked }); await reload(); }),
     }), [
-      { icon: 'pulse', label: t('status'), run: () => openStatus(state.cameras.find(x => x.id === c.id) || c) },
+      ...(c.enabled ? [] : [
+        { icon: 'video', label: t('live_only'), run: () => attempt(async () => { await api.put(path('cameras', c.id), { enabled: true, motion_mode: 'live' }); await reload(); }) },
+        { icon: 'image', label: t('preview'), run: () => lookAt(c) },
+      ]),
+      { icon: 'pulse', label: t('status'), run: () => openStatus(state.available.find(x => x.id === c.id) || c) },
       { icon: 'tune', label: t('tuning'), run: () => attempt(() => openTuning(c.id, c.name)) },
       '-',
       { icon: 'delete', label: t('delete'), danger: true, run: () => removeCamera(c) },
     ], c.enabled ? '' : 'off');
-  const bad = state.cameras.filter(c => c.enabled && c.last_error);
-  return section('cameras', 'live', t('cameras'), bad.length ? t('cameras_bad', { names: bad.map(c => c.name).join(', ') }) : t('cameras_on', { n: list.filter(c => c.enabled).length, all: list.length }),
-    h('div', { class: 'list' }, list.length ? list.map(cameraRow) : h('p', { class: 'card-content muted' }, t('no_cameras'))),
+  const bad = state.cameras.filter(c => c.last_error), on = list.filter(c => c.enabled), off = list.filter(c => !c.enabled);
+  return section('cameras', 'live', t('cameras'), bad.length ? t('cameras_bad', { names: bad.map(c => c.name).join(', ') }) : t('cameras_on', { n: on.length }),
+    h('div', { class: 'list' }, on.length ? on.map(cameraRow) : h('p', { class: 'card-content muted' }, t('no_cameras'))),
+    off.length > 0 && h('details', { class: 'more-cameras', open: moreCameras || !on.length, ontoggle: e => { moreCameras = e.target.open; } },
+      h('summary', {}, t('cameras_off', { n: off.length })), h('div', { class: 'list' }, off.map(cameraRow))),
     h('div', { class: 'card-actions' },
       button(t('discover_cams'), discover, 'plain'),
       button(t('add_camera'), () => attempt(() => editCamera(null)), 'plain')));
@@ -333,6 +373,7 @@ export async function editCamera(id) {
     stream: text(c.stream, { required: true, list: 'streams' }),
     detect_stream: text(c.detect_stream, { list: 'streams' }),
     motion_mode: select([['', t('mode_default')], ...MODES()], c.motion_mode || ''),
+    sound: select([['', `${t('mode_default')} (${SOUND().find(([v]) => v === config.defaults.sound)[1].toLowerCase()})`], ...SOUND()], c.sound || ''),
     pre_buffer_seconds: number(c.pre_buffer_seconds || 0, 0, 60),
     post_record_seconds: number(c.post_record_seconds || 0, 0, 600),
     bitrate_sensitivity: number(c.bitrate_sensitivity || 0, 0, 20, 'any'),
@@ -341,9 +382,8 @@ export async function editCamera(id) {
     jpeg_area_percent: number(c.jpeg_area_percent || 0, 0, 100, 'any'),
     talk_stream: h('select'),
   };
-  const status = state.cameras.find(x => x.id === id);
-  const taken = c.timelapse ?? status?.timelapse ?? true;
-  const pictures = toggle(t('tl_take'), { checked: taken });
+  const every = c.timelapse === false ? -1 : c.timelapse_minutes || 0;
+  const pictures = select([[0, `${t('mode_default')} (${commonInterval().toLowerCase()})`], ...INTERVALS()], every);
   // Only Home Assistant knows what can turn; without it the choice stays as it is.
   const motors = turnables();
   if (motors.length) {
@@ -392,17 +432,18 @@ export async function editCamera(id) {
       h('div', { class: 'full' }, enabled),
       field(t('name'), inputs.name), config.servers.length > 1 && field(t('server'), inputs.server_id),
       field(t('main_stream'), inputs.stream), field(t('detect_stream'), inputs.detect_stream),
-      h('div', { class: 'full' }, field(t('mode'), inputs.motion_mode))),
+      h('div', { class: 'full' }, field(t('mode'), inputs.motion_mode)),
+      h('div', { class: 'full' }, field(t('sound_rec'), inputs.sound))),
     zoneDetails,
     h('details', {}, h('summary', {}, t('extras')), h('div', { class: 'form' },
-      h('div', { class: 'full' }, pictures, h('small', { class: 'hint', style: 'padding-left:64px' }, t('tl_take_hint'))),
+      h('div', { class: 'full' }, field(t('tl_take'), pictures, t('tl_take_own'))),
       talking,
       inputs.ptz && field(t('ptz_from'), inputs.ptz))),
     fine],
     onSubmit: () => attempt(async () => {
       const body = { ...values(inputs), enabled: enabled.firstChild.checked };
       // What nobody touched keeps following the way the camera is used.
-      if (pictures.firstChild.checked !== taken) body.timelapse = pictures.firstChild.checked;
+      body.timelapse_minutes = Number(pictures.value);
       if (zones) Object.assign(body, { zones: zones.value(), min_motion_percent: zones.size() });
       if (id) await api.put(path('cameras', id), body); else await api.post('api/cameras', body);
       toast(t('saved'));
@@ -420,7 +461,7 @@ async function render() {
   if (!config) return;
   const [storage, history, users, notify, tapo] = await Promise.all([storageCard(), historyCard(), usersCard(reload), notifyCard(reload), tapoCard(reload)]);
   const { health } = state;
-  $('tab-settings').replaceChildren(camerasCard(), defaultsCard(), storage, notify, tapo, users, ...(health.login ? [accessCard()] : []), serversCard(), appearanceCard(), backupCard(), history,
+  $('tab-settings').replaceChildren(camerasCard(), defaultsCard(), timelapseCard(), storage, notify, tapo, users, ...(health.login ? [accessCard()] : []), serversCard(), appearanceCard(), backupCard(), history,
     h('p', { class: 'about' }, `NVR (go2rtc) ${health.version} · ${t('about_line', { n: health.stats.total_recordings, mb: health.sys_mb.toFixed(0) })}`, h('br'), 'made by ',
       h('a', { href: 'https://kjubounmedia.com/', target: '_blank', rel: 'noopener' }, 'kjubounmedia'), ' & AI'));
 }

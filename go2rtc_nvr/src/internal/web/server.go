@@ -95,6 +95,11 @@ func (s *Server) Handler() http.Handler {
 	camera(config.LevelLive, "GET /api/cameras/{id}/snapshot.jpg", s.cameraSnapshot)
 	camera(config.LevelView, "GET /api/cameras/{id}/timelapse", s.timelapse)
 	mux.Handle("GET /api/cameras/{id}/timelapse/{picture}", s.camera(config.LevelView, http.HandlerFunc(s.timelapsePicture)))
+	camera(config.LevelControl, "POST /api/cameras/{id}/fast", s.startFast)
+	camera(config.LevelView, "GET /api/cameras/{id}/fast/{run}", s.fastPictures)
+	camera(config.LevelControl, "POST /api/cameras/{id}/fast/{run}/stop", s.stopFast)
+	camera(config.LevelDelete, "DELETE /api/cameras/{id}/fast/{run}", s.deleteFast)
+	mux.Handle("GET /api/cameras/{id}/fast/{run}/{picture}", s.camera(config.LevelView, http.HandlerFunc(s.fastPicture)))
 	mux.Handle("GET /api/cameras/{id}/talk", s.camera(config.LevelControl, http.HandlerFunc(s.cameraTalk)))
 	mux.Handle("GET /api/cameras/{id}/ws", s.camera(config.LevelLive, http.HandlerFunc(s.cameraLive)))
 

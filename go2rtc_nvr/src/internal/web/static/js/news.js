@@ -1,11 +1,32 @@
 // What is new, shown once on every device after an update.
 import { h, pref } from './util.js';
-import { lang, t } from './i18n.js';
+import { lang, own, t } from './i18n.js';
 import { can, state } from './state.js';
 import { openDialog } from './dialogs.js';
 
 // The newest first. A third item says who can use it.
 const NEWS = {
+  '2.8.0': [
+    ['<b>Fast timelapse</b> of a storm or building work: a picture every few seconds for some hours, it ends by itself. ⋮ → Timelapse → Fast timelapse.', '<b>Rýchly časozber</b> búrky alebo stavby: obrázok každých pár sekúnd na niekoľko hodín, skončí sa sám. ⋮ → Časozber → Rýchly časozber.', 'control'],
+    ['<b>Timelapse without dark pictures</b>: those on which nothing can be seen are left out by themselves.', '<b>Časozber bez tmavých záberov</b>: tie, na ktorých nič nevidno, sa vynechajú samé.', 'view'],
+    ['<b>Czech and German</b>: Settings → Appearance → Language.', '<b>Čeština a nemčina</b>: Nastavenia → Vzhľad → Jazyk.'],
+  ],
+  '2.7.1': [
+    ['<b>Only your cameras</b> are in the app. Others that go2rtc offers wait in Settings → Cameras → Not added.', '<b>Iba vaše kamery</b> sú v aplikácii. Ostatné, ktoré ponúka go2rtc, čakajú v Nastavenia → Kamery → Nepridané.', 'admin'],
+    ['<b>Recordings without sound</b>, for all cameras or a single one. The live view keeps the sound.', '<b>Nahrávanie bez zvuku</b> pre všetky kamery alebo len jednu. Naživo zvuk ostáva.', 'admin'],
+    ['<b>Timelapse every 15 or 30 minutes</b>: Settings → Timelapse.', '<b>Časozber po 15 alebo 30 minútach</b>: Nastavenia → Časozber.', 'admin'],
+  ],
+  '2.7.0': [
+    ['<b>Export exactly from – to</b>: ⋮ → Export from – to in Playback. You see the picture of both ends and get one file in one piece.', '<b>Export presne od – do</b>: ⋮ → Exportovať od – do v Záznamoch. Vidíte obraz oboch koncov a dostanete jeden súbor v kuse.', 'view'],
+    ['<b>Timelapse your way</b>: any period, hours, days and speed, one camera or all of them.', '<b>Časozber podľa vás</b>: ľubovoľné obdobie, hodiny, dni aj rýchlosť, jedna kamera alebo všetky.'],
+    ['<b>Timelapse as a GIF</b>, a video or a picture: the arrow at the top of the timelapse.', '<b>Časozber ako GIF</b>, video alebo obrázok: šípka hore v časozbere.'],
+  ],
+  '2.6.0': [
+    ['<b>More picture on a phone</b>: the day of the recordings is in the header and the arrows that turn a camera are below the picture.', '<b>Viac obrazu na telefóne</b>: deň záznamov je v hlavičke a šípky na otáčanie kamery sú pod obrazom.'],
+    ['<b>All or one camera</b> in Playback with one tap. More of them: ⋮ at the top → Choose cameras.', '<b>Všetky alebo jedna kamera</b> v Záznamoch jedným ťuknutím. Viac kamier: ⋮ hore → Vybrať kamery.', 'view'],
+    ['<b>Lists scroll with the page</b> on a phone. A tap on the open tab goes back to the top.', '<b>Zoznamy sa posúvajú so stránkou</b> na telefóne. Ťuknutie na otvorenú kartu vás vráti hore.'],
+    ['<b>Errors in plain words</b> on the picture. A tap on them opens the state of the camera.', '<b>Zrozumiteľné chyby</b> na obraze. Ťuknutím na ne otvoríte stav kamery.', 'admin'],
+  ],
   '2.5.0': [
     ['<b>State of the camera</b>: when there is no picture or sound, it says whether the fault is in the camera, go2rtc, the NVR or the way to your device. ⋮ of a camera.', '<b>Stav kamery</b>: keď nejde obraz či zvuk, povie, či je chyba v kamere, v go2rtc, v NVR alebo cestou do vášho zariadenia. ⋮ pri kamere.', 'admin'],
     ['<b>Tidier settings</b>: they fit on one screen, every part opens with a tap and tells its state even when closed.', '<b>Prehľadnejšie nastavenia</b>: vojdú sa na jednu obrazovku, každá časť sa otvorí ťuknutím a svoj stav povie aj zavretá.', 'admin'],
@@ -28,8 +49,8 @@ const returning = Object.keys(localStorage).some(key => key.startsWith('nvr.'));
 
 const order = version => version.split('.').reduce((n, part) => n * 1000 + Number(part), 0);
 
-const list = version => h('ul', { class: 'news' }, NEWS[version].filter(([, , who]) => !who || (who === 'admin' ? state.me.admin : can(who)))
-  .map(item => h('li', { innerHTML: item[lang() === 'sk' ? 1 : 0] })));
+const list = version => h('ul', { class: 'news' }, NEWS[version].map(([en, sk, who], i) => (!who || (who === 'admin' ? state.me.admin : can(who)))
+  && h('li', { innerHTML: own('news')[version]?.[i] ?? (lang() === 'sk' ? sk : en) })));
 
 export const openNews = () => {
   const [version] = Object.keys(NEWS);
