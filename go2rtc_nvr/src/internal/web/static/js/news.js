@@ -6,6 +6,11 @@ import { openDialog } from './dialogs.js';
 
 // The newest first. A third item says who can use it.
 const NEWS = {
+  '2.11.0': [
+    ['<b>Swipe a clip in the list</b> to the left to delete it, to the right to lock it, on a phone.', '<b>Potiahnite klip v zozname</b> doľava a zmaže sa, doprava a zamkne sa. V telefóne.', 'control'],
+    ['<b>Hold a clip</b> and move on to choose several at once.', '<b>Podržte klip</b> a ťahajte ďalej, vyberiete viac naraz.', 'control'],
+    ['<b>Better picture of a clip</b>: the one on which the most can be seen.', '<b>Lepší náhľad klipu</b>: vyberie sa obrázok, na ktorom je toho najviac vidieť.', 'view'],
+  ],
   '2.10.0': [
     ['<b>Frame by frame</b>: pause a recording and find the clearest picture with the arrows in it.', '<b>Po jednom obrázku</b>: pozastavte záznam a šípkami v obraze nájdite najostrejší záber.', 'view'],
     ['<b>Pull a window down</b> to close it, on a phone.', '<b>Okno zavriete potiahnutím nadol</b>, v telefóne.'],

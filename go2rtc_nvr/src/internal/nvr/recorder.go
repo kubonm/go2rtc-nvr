@@ -8,6 +8,7 @@ import (
 	"slices"
 	"sync"
 	"sync/atomic"
+	"time"
 
 	"go2rtc-nvr/internal/config"
 	"go2rtc-nvr/internal/fmp4"
@@ -35,6 +36,7 @@ type clipRecorder struct {
 	queue chan *fmp4.Fragment
 
 	silent bool
+	began  time.Time
 
 	timescale       uint32
 	firstDT, lastDT uint64 // owned by the worker until the queue is closed
@@ -43,7 +45,10 @@ type clipRecorder struct {
 
 	thumbMu   sync.Mutex
 	thumb     []byte
+	thumbSize float64 // how much of the picture was not there before
 	committed bool
+
+	empty motion.Scene // before the motion, nil when it is not known; owned by the worker
 }
 
 type clipParams struct {
@@ -83,6 +88,7 @@ func startClip(store *Store, init *fmp4.InitSegment, p clipParams, frags []*fmp4
 		firstDT: first.DecodeTime,
 		thumb:   p.thumb,
 		silent:  p.silent,
+		began:   time.Now(),
 	}
 	if p.silent {
 		frags = slices.DeleteFunc(slices.Clone(frags), func(f *fmp4.Fragment) bool { return !f.IsVideo })
@@ -146,14 +152,15 @@ func (cr *clipRecorder) Finish() {
 	close(cr.queue)
 }
 
-// SetThumb keeps the first thumbnail offered.
-func (cr *clipRecorder) SetThumb(jpeg []byte) {
+// SetThumb keeps the thumbnail that shows the most, by the size of what is new in
+// the picture. Of equal ones it is the first.
+func (cr *clipRecorder) SetThumb(jpeg []byte, size float64) {
 	cr.thumbMu.Lock()
 	defer cr.thumbMu.Unlock()
 	if cr.committed {
-		cr.store.AttachThumb(cr.rec.ID, jpeg)
-	} else if cr.thumb == nil {
-		cr.thumb = jpeg
+		cr.store.AttachThumb(cr.rec.ID, jpeg) // unless it has one
+	} else if cr.thumb == nil || size > cr.thumbSize {
+		cr.thumb, cr.thumbSize = jpeg, size
 	}
 }
 

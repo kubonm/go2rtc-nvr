@@ -621,6 +621,11 @@ export const texts = {
 };
 
 export const news = {
+  '2.11.0': [
+    '<b>Potáhněte klip v seznamu</b> doleva, smaže se. Doprava ho zamknete. Na telefonu.',
+    '<b>Podržte klip</b> a táhněte dál, vyberete jich více najednou.',
+    '<b>Lepší náhled klipu</b>: vybere se obrázek, na kterém je toho nejvíc vidět.',
+  ],
   '2.10.0': [
     '<b>O jeden snímek</b>: pozastavte záznam a šipkami v obrazu najděte nejostřejší záběr.',
     '<b>Okno zavřete potažením dolů</b>, na telefonu.',
@@ -678,6 +683,7 @@ export const help = {
       <li><b>Ťukněte na čas</b> pod obrazem a napište, kdy se chcete podívat, například včera 14:35.</li>
       <li>Kliknutí na obraz pozastaví. V telefonu dvojité ťuknutí na okraj obrazu přeskočí 10 sekund.</li>
       <li>Pozastavený záznam posouvají <b>šipky v obrazu</b> po jednom snímku, podržením dál. Přibližte si obraz a najděte nejostřejší záběr.</li>
+      <li>Na telefonu <b>potáhněte klip v seznamu</b> doleva a smažete ho, doprava a zamknete ho. <b>Podržením</b> začnete vybírat, tažením dál vyberete i ostatní.</li>
       <li><b>Rychlost</b> až 16×. Čas bez záznamu se přeskakuje.</li>
       <li><b>Živě</b> ukáže stejnou kameru, jak vypadá teď.</li>
     </ul>`],

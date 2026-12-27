@@ -37,12 +37,17 @@ func (m *Map) Add(other Map) {
 	}
 }
 
+// Scene is the brightness of a picture in a coarse grid.
+type Scene []uint8
+
 // Change describes the difference between two snapshots.
 type Change struct {
 	Moved bool
 	Area  float64 // changed part of the watched area in percent
 	Size  float64 // largest connected change in percent of the whole picture
 	Where Map
+
+	Before, Scene Scene // the pictures that were compared, Before is nil for the first one
 }
 
 // JPEGDetector compares the brightness of consecutive snapshots on a 64x36 grid.
@@ -52,7 +57,7 @@ type JPEGDetector struct {
 	minSize     float64 // smaller things are ignored, in percent of the picture
 	zones       []config.Zone
 
-	prev []uint8
+	prev Scene
 }
 
 func NewJPEGDetector(threshold int, areaPercent, minSize float64, zones []config.Zone) *JPEGDetector {
@@ -80,10 +85,17 @@ func (d *JPEGDetector) Observe(jpegData []byte) (Change, error) {
 	if err != nil {
 		return Change{}, err
 	}
-	grid, prev := lumaGrid(img), d.prev
-	d.prev = grid
-	if prev == nil {
-		return Change{}, nil
+	scene, prev := Scene(lumaGrid(img)), d.prev
+	d.prev = scene
+	c := d.Compare(prev, scene)
+	c.Before, c.Scene = prev, scene
+	return c, nil
+}
+
+// Compare tells what differs between two pictures, nothing when one is missing.
+func (d *JPEGDetector) Compare(prev, grid Scene) Change {
+	if prev == nil || grid == nil {
+		return Change{}
 	}
 
 	// Clouds and automatic exposure change the brightness of the whole picture.
@@ -110,7 +122,7 @@ func (d *JPEGDetector) Observe(jpegData []byte) (Change, error) {
 		}
 	}
 	if watched == 0 {
-		return Change{}, nil
+		return Change{}
 	}
 	c := Change{Area: percent(count, watched)}
 	if count > 0 {
@@ -118,7 +130,7 @@ func (d *JPEGDetector) Observe(jpegData []byte) (Change, error) {
 		c.Size, c.Where = percent(largest, len(moving)), where
 	}
 	c.Moved = c.Area >= d.areaPercent && c.Size >= d.minSize
-	return c, nil
+	return c
 }
 
 func percent(part, whole int) float64 {

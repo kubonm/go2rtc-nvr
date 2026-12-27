@@ -544,6 +544,9 @@ dialog.timelapse { width: min(1100px, 95vw); }
 .clips { grid-area: clips; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
 .clips-head { display: flex; flex-wrap: wrap; align-items: center; gap: 0 4px; padding: 0 0 0 16px; min-height: 48px; border-bottom: 1px solid var(--divider-color); }
 .clips-head strong { font-size: 16px; font-weight: 500; }
+.selecting .clips-head { flex-wrap: nowrap; white-space: nowrap; }
+.selecting .clips-head strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.selecting .clips-head button { flex: none; }
 /* A wide panel shows several columns */
 .clips-list { overflow-y: auto; flex: 1; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, calc(250px * var(--k))), 1fr)); align-content: start; }
 .clips-list > .hour, .clips-list > .empty { grid-column: 1 / -1; }
@@ -552,6 +555,16 @@ dialog.timelapse { width: min(1100px, 95vw); }
 .clip.named { contain-intrinsic-size: auto 300px auto calc(57px * var(--kt)); } /* a line more */
 @media (hover: hover) { .clip:hover { background: var(--hover); } }
 .clip.now { background: color-mix(in srgb, var(--primary-color) 12%, transparent); }
+/* A finger moves it aside */
+.clip { position: relative; touch-action: pan-y; -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; }
+.clip.aside { --side: var(--primary-color); background: linear-gradient(var(--side), var(--side)) left / max(0px, var(--x)) 100% no-repeat; }
+.clip.aside.to-left { --side: var(--error-color); background-position: right; background-size: max(0px, -1 * var(--x)) 100%; }
+.clip.aside > :not(.aside-mark) { translate: var(--x); }
+.aside-mark { position: absolute; inset: 0 auto 0 0; width: 64px; display: grid; place-items: center; color: #fff; opacity: .6; }
+.to-left .aside-mark { inset: 0 0 0 auto; }
+.far .aside-mark { opacity: 1; scale: 1.25; transition: scale .1s; }
+.clip.back { transition: background-size .2s; }
+.clip.back > :not(.aside-mark) { transition: translate .2s; }
 .clip.now .clip-info strong { color: var(--primary-color); }
 /* Mapping of Tapo folders to cameras */
 .tapo-row { display: grid; gap: 8px; padding: 12px 0; border-top: 1px solid var(--divider-color); }
@@ -802,6 +815,10 @@ kbd { padding: 1px 6px; border-radius: 4px; background: var(--ha-color-fill-neut
   .clips { overflow: clip; }
   .clips-list { overflow: visible; }
   .playback .clips .hour { top: calc(var(--top) + var(--stage, 56vw)); }
+  /* What can be done with the chosen clips stays in sight */
+  .playback .selecting .clips-head { position: sticky; top: calc(var(--top) + var(--stage, 56vw)); z-index: 2; background: var(--card-background-color); }
+  .selecting #clips-title { display: none; } /* there is not enough space for it */
+  .playback .selecting .hour { top: calc(var(--top) + var(--stage, 56vw) + 49px); }
   .live:not(.solo) .clips .hour { top: var(--top); }
   /* All cameras below each other; the page scrolls */
   .live:not(.solo):not(.full) .pb-stage-wrap { height: auto; position: relative; top: auto; z-index: auto; margin: 0; background: none; overflow: visible; }

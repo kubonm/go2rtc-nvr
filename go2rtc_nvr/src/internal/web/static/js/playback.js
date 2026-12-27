@@ -22,6 +22,7 @@ import { sound } from './sound.js';
 import { openExport } from './export.js';
 import { openJump } from './jump.js';
 import { markFalse } from './tuning.js';
+import { touchRows } from './rowtouch.js';
 
 const SPANS = [['24h', 24 * 3600e3], ['6h', 6 * 3600e3], ['1h', 3600e3], ['10m', 600e3]];
 const RATES = [.5, 1, 2, 4, 8, 16];
@@ -329,7 +330,7 @@ function renderList() {
   const what = [day, kind, ...cams.map(c => c.id)].join();
   if (what !== shownFor) { shownFor = what; listAway = false; }
   $('clips-title').textContent = t('clips_n', { n: listed.length });
-  if (outdated($('clips-list'), what, t('motion'), selecting, [...opened], [...names.values()], listed.map(c => [c.id, c.locked, c.false_alarm]))) drawList(names);
+  if (outdated($('clips-list'), what, t('motion'), [...opened], [...names.values()], listed.map(c => [c.id, c.locked, c.false_alarm]))) drawList(names);
   markCurrent();
   renderSelection();
 }
@@ -362,7 +363,6 @@ function clipRow(list, names, named) {
   const first = list[0], end = Math.max(...list.map(c => c.end)), many = list.length > 1;
   const cameras = [...new Set(list.map(c => names.get(c.camera_id)))];
   const el = h('button', { type: 'button', class: 'clip' + (named ? ' named' : ''), data: { clip: (many ? 'event ' : '') + first.id }, onclick: () => clickClip(list, el) },
-    selecting && h('input', { type: 'checkbox', tabIndex: -1 }),
     h('span', { class: 'shot' + (many ? ' stack' : '') }, first.has_thumb && h('img', { src: thumbURL(first), loading: 'lazy', alt: '' }),
       h('span', { class: 'shot-state' }, icon('play'), icon('pause')),
       h('span', { class: 'len' }, duration((end - first.start) / 1000))),
@@ -405,10 +405,41 @@ function clickClip(list, row) {
   renderSelection();
 }
 
+let anchor = '', before = new Set(); // where the finger began to choose, and what had been chosen until then
+/** Chooses the rows between the one that was held and the given one. */
+function chooseTo(row) {
+  const at = id => rows.findIndex(([, el]) => el.dataset.clip === id);
+  const ends = [at(anchor), at(row.dataset.clip)].sort((a, b) => a - b);
+  if (ends[0] < 0) return;
+  selected.clear();
+  for (const id of before) selected.add(id);
+  for (const [list] of rows.slice(ends[0], ends[1] + 1)) for (const clip of list) selected.add(clip.id);
+  renderSelection();
+}
+function startChoosing(row) {
+  anchor = row.dataset.clip;
+  before = new Set(selected);
+  selecting = true;
+  renderList();
+  chooseTo(row);
+}
+
+/** What moving a row aside does: to the left into the bin, to the right locks. */
+function sides(row) {
+  const list = !selecting && rows.find(([, el]) => el === row)?.[0];
+  if (!list) return null;
+  const all = need => list.every(c => can(need, c.camera_id)), locked = list.every(c => c.locked);
+  return {
+    left: all('delete') && !list.some(c => c.external) && { icon: 'delete', run: () => deleteClips(list.map(c => c.id)) },
+    right: all('control') && { icon: locked ? 'lock-open' : 'lock', run: async () => { for (const clip of list.filter(c => !!c.locked === locked)) await toggleLock(clip); } },
+  };
+}
+
 const stopSelecting = () => { selecting = false; selected.clear(); renderList(); };
 
 function renderSelection() {
   hold('selecting', active && selecting, stopSelecting);
+  $('clips-list').parentElement.classList.toggle('selecting', selecting);
   pressed($('clips-select'), selecting);
   $('clips-select').hidden = !can('control');
   const chosenClips = listed.filter(c => selected.has(c.id)), allowed = need => chosenClips.every(c => can(need, c.camera_id) && !c.external);
@@ -416,9 +447,12 @@ function renderSelection() {
   $('clips-delete').hidden = !selecting || !selected.size || !allowed('delete');
   $('clips-false').hidden = !selecting || !selected.size || !allowed('control');
   $('clips-delete').textContent = t('delete_n', { n: selected.size });
-  if (!selecting) return;
   for (const [list, row] of rows) {
-    const n = list.filter(c => selected.has(c.id)).length, box = row.querySelector('input');
+    // The rows stay the same ones: a finger that has just held one goes on choosing.
+    let box = row.querySelector('input');
+    if (!selecting) { box?.remove(); continue; }
+    if (!box) row.prepend(box = h('input', { type: 'checkbox', tabIndex: -1 }));
+    const n = list.filter(c => selected.has(c.id)).length;
     box.checked = n === list.length;
     box.indeterminate = n > 0 && n < list.length;
   }
@@ -654,6 +688,7 @@ export function initPlayback() {
   }, { passive: true });
   addEventListener('scroll', () => { if (active) placeControls(); }, { passive: true });
   addEventListener('resize', () => { if (active) placeControls(); });
+  touchRows($('clips-list'), { side: sides, canHold: () => can('control'), start: startChoosing, over: chooseTo, scroller: () => (oneColumn() ? document.scrollingElement : $('clips-list')) });
   $('clips-select').onclick = () => { selecting = !selecting; selected.clear(); renderList(); };
   $('clips-all').onclick = () => {
     const all = selected.size < listed.length;

@@ -435,7 +435,7 @@ func (w *CameraWorker) startClipLocked(trigger string, score float64, thumb []by
 		w.goLocked(func(ctx context.Context) {
 			data, err := w.fetchJPEG(ctx)
 			if err == nil {
-				cr.SetThumb(data)
+				cr.SetThumb(data, 0)
 			}
 			announce(data)
 		})

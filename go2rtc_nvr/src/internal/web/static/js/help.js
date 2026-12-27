@@ -78,6 +78,7 @@ const TOPICS = [
       <li><b>Tap the time</b> under the picture to type when you want to look, for example yesterday 14:35.</li>
       <li>A click on the picture pauses. On a phone, a double tap on its side skips 10 seconds.</li>
       <li>When it is paused, the <b>arrows in the picture</b> move by a single frame, holding one goes on. Zoom in and find the clearest face.</li>
+      <li>On a phone, <b>swipe a clip in the list</b> to the left to delete it, to the right to lock it. <b>Hold</b> one to start choosing, and move on to choose those on the way.</li>
       <li><b>Speed</b> up to 16×. Time without recordings is skipped.</li>
       <li><b>Live</b> shows the same camera as it is now.</li>
     </ul>`],
@@ -89,6 +90,7 @@ const TOPICS = [
       <li><b>Ťuknite na čas</b> pod obrazom a napíšte, kedy sa chcete pozrieť, napríklad včera 14:35.</li>
       <li>Kliknutie na obraz pozastaví. V telefóne dvojité ťuknutie na okraj obrazu preskočí 10 sekúnd.</li>
       <li>Pri pozastavenom zázname posúvajú <b>šípky v obraze</b> po jednom obrázku, podržaním ďalej. Priblížte si obraz a nájdite najostrejší záber.</li>
+      <li>Na telefóne <b>potiahnite klip v zozname</b> doľava a zmažete ho, doprava a zamknete ho. <b>Podržaním</b> začnete vyberať, ťahaním ďalej vyberiete aj ostatné.</li>
       <li><b>Rýchlosť</b> až 16×. Čas bez záznamu sa preskakuje.</li>
       <li><b>Naživo</b> ukáže tú istú kameru, ako vyzerá teraz.</li>
     </ul>`] },

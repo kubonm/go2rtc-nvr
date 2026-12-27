@@ -621,6 +621,11 @@ export const texts = {
 };
 
 export const news = {
+  '2.11.0': [
+    '<b>Einen Clip in der Liste wischen</b>: nach links löscht ihn, nach rechts sperrt ihn. Auf dem Telefon.',
+    '<b>Einen Clip halten</b> und weiterziehen wählt mehrere auf einmal aus.',
+    '<b>Besseres Vorschaubild</b>: Der Clip bekommt das Bild, auf dem am meisten zu sehen ist.',
+  ],
   '2.10.0': [
     '<b>Bild für Bild</b>: Halten Sie eine Aufnahme an und suchen Sie mit den Pfeilen im Bild das schärfste.',
     '<b>Ein Fenster nach unten ziehen</b> schließt es, auf dem Telefon.',
@@ -678,6 +683,7 @@ export const help = {
       <li><b>Tippen Sie auf die Uhrzeit</b> unter dem Bild und geben Sie ein, wann Sie nachsehen möchten, zum Beispiel gestern 14:35.</li>
       <li>Ein Klick auf das Bild pausiert. Auf dem Telefon springt ein Doppeltippen am Rand 10 Sekunden.</li>
       <li>Ist die Aufnahme angehalten, gehen die <b>Pfeile im Bild</b> um ein einzelnes Bild weiter, beim Halten immer weiter. Zoomen Sie hinein und suchen Sie das schärfste Bild.</li>
+      <li>Auf dem Telefon <b>wischen Sie einen Clip in der Liste</b> nach links, um ihn zu löschen, nach rechts, um ihn zu sperren. <b>Halten</b> Sie einen, um mit dem Auswählen zu beginnen, und ziehen Sie weiter, um die nächsten dazuzunehmen.</li>
       <li><b>Geschwindigkeit</b> bis 16×. Zeit ohne Aufnahmen wird übersprungen.</li>
       <li><b>Live</b> zeigt dieselbe Kamera, wie sie jetzt aussieht.</li>
     </ul>`],

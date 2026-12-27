@@ -1,5 +1,10 @@
 # Changelog
 
+## [2.11.0] - 2026-12-27
+- **Swipe a clip in the list** of *Playback* on a phone: to the left it goes into the bin, with a button that brings it back, to the right it is locked or unlocked. A clip of a Tapo camera can only be kept, not deleted. Swiping needs the same rights as the buttons.
+- **Hold a clip to start choosing**, and move the finger on to choose those on the way; at the edge of the screen the list goes on by itself. The buttons for the chosen clips now stay in sight on a phone.
+- **Better picture of a clip**: at the beginning of a motion hardly anybody is in the picture yet. In the modes `hybrid` and `jpeg` the NVR takes a second look after about 2 seconds, if something is still moving, and keeps the picture with the most of what was not there before. That is at most one more picture from go2rtc for a clip. `bitrate` keeps the first one, as it has nothing to compare it with. Notifications still come right away, with the first picture.
+
 ## [2.10.0] - 2026-12-27
 - **Frame by frame**: when a recording is paused, two arrows in the picture move it by exactly one frame, also on a phone. Holding one goes on, and at the end of a clip it continues in the next one. The keys `,` and `.` do the same; until now they could skip a frame or stay on the same one, depending on the camera.
 - **Pull a window down to close it** on a phone, like in other apps. A list that is scrolled down goes back first. Once you have changed something in a form, only pulling its title closes it, so that nothing gets lost by accident.

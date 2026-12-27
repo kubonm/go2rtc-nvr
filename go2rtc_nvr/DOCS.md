@@ -36,6 +36,7 @@ The same guide in short, with a search, is in the panel under **⋮ → Guide**.
 - **Go to a time**: tap the time in the player, press `G` or use **⋮ → Go to a time**, and type the day and the time. When nothing was recorded in that minute, the closest recording plays and you are told so.
 - **Live** in the player leaves the recording and shows the same camera live.
 - **Sound** is recorded when the camera sends AAC, G.711 (PCMA, PCMU) or PCM. **Settings → Recording and motion → Sound in recordings** leaves it out for all cameras, and the settings of a camera for that one only; the live view still has it. The choice of sound on or off is remembered on each device. With several cameras you hear the first one that has a recording with sound at that moment.
+- **On a phone, swipe a clip in the list** to the left to delete it or to the right to lock it. Hold a clip to start choosing and move on to choose more.
 - **Frame by frame**: pause a recording and use the two arrows in the picture, or the keys `,` and `.`. Holding an arrow goes on.
 - **Copy link to this moment** (**⋮** in Playback) gives an address that you can send to another user of your Home Assistant or use in a dashboard. `/playback/<camera_id>` after the address of the panel opens the latest recording of a camera, `/live/<camera_id>` its live video.
 

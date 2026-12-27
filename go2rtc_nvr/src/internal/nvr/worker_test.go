@@ -2,6 +2,9 @@ package nvr
 
 import (
 	"bytes"
+	"image"
+	"image/color"
+	"image/jpeg"
 	"os"
 	"testing"
 	"time"
@@ -9,6 +12,7 @@ import (
 	"go2rtc-nvr/internal/config"
 	"go2rtc-nvr/internal/fmp4"
 	"go2rtc-nvr/internal/go2rtc"
+	"go2rtc-nvr/internal/motion"
 	"go2rtc-nvr/internal/testmedia"
 )
 
@@ -259,5 +263,61 @@ func TestLiveOnlyCameraKeepsNoStreamOpen(t *testing.T) {
 	}
 	if err := r.SetManualRecording(true); err == nil {
 		t.Error("recording started without a stream")
+	}
+}
+
+// The thumbnail is the picture with the most of what was not there before, not the
+// one with the largest change: that may be somebody who has just left.
+func TestThumbShowsTheMost(t *testing.T) {
+	t.Parallel()
+	r := newRig(t, config.ModeBitrate, nil) // takes no pictures by itself
+	picture := func(width int) []byte {
+		img := image.NewGray(image.Rect(0, 0, 640, 360))
+		for y := range 360 {
+			for x := range 640 {
+				img.SetGray(x, y, color.Gray{Y: 40})
+				if x < width && y > 100 {
+					img.SetGray(x, y, color.Gray{Y: 220})
+				}
+			}
+		}
+		var buf bytes.Buffer
+		_ = jpeg.Encode(&buf, img, nil)
+		return buf.Bytes()
+	}
+	look := motion.NewJPEGDetector(20, 1, 0, nil)
+	hit := func(width int) motionHit {
+		data := picture(width)
+		change, err := look.Observe(data)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return motionHit{score: 2, ratio: 2, change: change, thumb: data}
+	}
+	hit(0)
+	first := hit(60)
+	eventually(t, "the clip to start", func() bool {
+		r.mu.Lock()
+		defer r.mu.Unlock()
+		r.lastVerify = time.Now().Add(-time.Millisecond)
+		r.triggerMotionLocked(first)
+		return r.recorder != nil
+	})
+	r.mu.Lock()
+	if d := r.verifyIntervalLocked(); d != secondLook {
+		t.Errorf("the second look comes after %s", d)
+	}
+	for _, width := range []int{300, 200, 0} {
+		r.triggerMotionLocked(hit(width))
+	}
+	r.lastVerify = time.Now()
+	if d := r.verifyIntervalLocked(); d == secondLook {
+		t.Errorf("every look comes after %s", d)
+	}
+	r.mu.Unlock()
+	eventually(t, "the clip to be saved", func() bool { return len(r.clips()) == 1 })
+	path, ok := r.store.ThumbPath(r.clips()[0].ID)
+	if got, err := os.ReadFile(path); !ok || err != nil || !bytes.Equal(got, picture(300)) {
+		t.Errorf("another thumbnail: ok=%v err=%v first=%v", ok, err, bytes.Equal(got, picture(60)))
 	}
 }

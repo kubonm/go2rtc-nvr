@@ -15,6 +15,9 @@ import (
 // possible.
 const (
 	verifyInterval = 600 * time.Millisecond
+	// At the beginning of a motion hardly anybody is in the picture yet, so the
+	// thumbnail gets a second chance soon.
+	secondLook = 2 * time.Second
 
 	// Constant-bitrate cameras hide motion from the bitrate detector, so
 	// snapshots are compared in the background as well.
@@ -58,6 +61,9 @@ func (w *CameraWorker) verifyIntervalLocked() time.Duration {
 	if w.recorder == nil {
 		return verifyInterval
 	}
+	if w.lastVerify.Before(w.recorder.began) {
+		return secondLook
+	}
 	return max(verifyInterval, seconds(w.cfg.PostRecordSeconds)/4)
 }
 
@@ -82,7 +88,7 @@ func (w *CameraWorker) triggerMotionLocked(hit motionHit) {
 	if w.recorder != nil {
 		w.recorder.note(hit.ratio, hit.change)
 		if hit.thumb != nil {
-			w.recorder.SetThumb(hit.thumb)
+			w.recorder.SetThumb(hit.thumb, w.newInLocked(hit.change.Scene))
 		}
 		return
 	}
@@ -91,7 +97,19 @@ func (w *CameraWorker) triggerMotionLocked(hit motionHit) {
 	}
 	if w.startClipLocked(triggerMotion, hit.score, hit.thumb, w.ring.SnapshotFromFirstKeyframe()) == nil {
 		w.recorder.note(hit.ratio, hit.change)
+		if hit.thumb != nil {
+			w.recorder.empty = hit.change.Before
+			w.recorder.SetThumb(hit.thumb, w.newInLocked(hit.change.Scene))
+		}
 	}
+}
+
+// newInLocked says how much of the picture is something that was not there before
+// the motion. Somebody who has just left changes the picture too, but not here.
+func (w *CameraWorker) newInLocked(scene motion.Scene) float64 {
+	w.jpegMu.Lock()
+	defer w.jpegMu.Unlock()
+	return w.jpeg.Compare(w.recorder.empty, scene).Size
 }
 
 // endMotionClipLocked closes a clip once nothing moved for the post-record time.
