@@ -1,5 +1,7 @@
+import { hold } from './back.js';
 import { h, icon, iconButton, pref, toastBar } from './util.js';
 import { t } from './i18n.js';
+import { pullToClose } from './pull.js';
 
 /**
  * Opens a modal dialog. With "submit" (a label) it is a form: onSubmit may be
@@ -31,7 +33,9 @@ export function openDialog({ title, subtitle, body, submit, danger, cls = '', ac
     e.stopPropagation(); // playback shortcuts must not react
   });
   dialog.addEventListener('click', e => { if (e.target === dialog && !submit) close(); });
+  pullToClose(dialog, close);
   dialog.addEventListener('close', () => {
+    hold(dialog, false);
     // The toast may live in the dialog while it is open.
     if (dialog.contains(toastBar)) document.body.append(toastBar);
     dialog.remove();
@@ -39,6 +43,7 @@ export function openDialog({ title, subtitle, body, submit, danger, cls = '', ac
   });
   document.body.append(dialog);
   dialog.showModal();
+  hold(dialog, true, close);
   if (!toastBar.hidden) dialog.append(toastBar); // the page behind is covered
   // On a phone the keyboard would cover half of the form.
   if (submit && !cls && matchMedia('(hover: hover)').matches) dialog.querySelector('.body input:not([type=checkbox]), .body select')?.focus();

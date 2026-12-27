@@ -2,9 +2,38 @@ package web
 
 import (
 	"net/http"
+	"slices"
 	"strings"
 	"time"
+
+	"go2rtc-nvr/internal/config"
+	"go2rtc-nvr/internal/nvr"
 )
+
+// listFast lists the fast timelapses of all cameras, the latest first, each with
+// a picture from its middle.
+func (s *Server) listFast(w http.ResponseWriter, r *http.Request) error {
+	type run struct {
+		nvr.FastTimelapse
+		CameraID string `json:"camera_id"`
+		Picture  string `json:"picture,omitempty"`
+	}
+	out := []run{}
+	for _, cam := range s.cfg.Snapshot().Cameras {
+		if !cam.Enabled || !from(r).allows(cam.ID, config.LevelView) {
+			continue
+		}
+		for _, f := range s.store.FastTimelapses(cam.ID) {
+			one := run{FastTimelapse: f, CameraID: cam.ID}
+			if names, err := s.store.FastPictures(cam.ID, f.ID); err == nil && len(names) > 0 {
+				one.Picture = names[len(names)/2]
+			}
+			out = append(out, one)
+		}
+	}
+	slices.SortStableFunc(out, func(a, b run) int { return b.From.Compare(a.From) })
+	return ok(w, map[string]any{"runs": out})
+}
 
 // startFast begins a fast timelapse, at once or later. It ends by itself.
 func (s *Server) startFast(w http.ResponseWriter, r *http.Request) error {

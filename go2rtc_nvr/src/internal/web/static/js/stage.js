@@ -1,6 +1,7 @@
 // A picture that fills the window with a player over it, shared by the live view
 // and playback: sizes in proportion to the window, fullscreen and controls that
 // fade out.
+import { hold } from './back.js';
 import { setIcon } from './util.js';
 
 export const phone = matchMedia('(max-width: 870px)');
@@ -95,6 +96,7 @@ export class Stage {
 
   #show(on) {
     this.root.classList.toggle('full', on);
+    hold(this, on, () => this.leaveFull());
     setIcon(this.button, on ? 'fullscreen-exit' : 'fullscreen');
     this.wake();
     this.fit();

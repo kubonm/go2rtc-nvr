@@ -1,8 +1,9 @@
-// The dialog that starts a fast timelapse: a picture every few seconds for some
+// The dialogs that start and list fast timelapses: a picture every few seconds for some
 // hours, of a storm or of building work, at once or later. The NVR ends it by itself.
-import { addDays, api, attempt, bytes, clockShort, dayName, dayStart, h, pref, stamp, toast } from './util.js';
+import { addDays, api, attempt, bytes, clockShort, dayName, dayStart, h, icon, iconButton, pref, stamp, toast, url } from './util.js';
 import { t } from './i18n.js';
-import { field, openDialog, select } from './dialogs.js';
+import { can } from './state.js';
+import { confirmDialog, field, openDialog, select } from './dialogs.js';
 
 const EVERY = [5, 10, 20, 30, 60, 300], HOURS = [1, 2, 4, 8, 12, 24, 48, 72], PICTURE = 120 * 1024; // a usual one
 const LATEST = 30 * 864e5; // the server does not plan further ahead
@@ -53,3 +54,38 @@ export function openFast({ cams, cam, started }) {
     }).then(done => done === true),
   });
 }
+
+/**
+ * Lists those of all cameras, finished or not. open(cam, id) shows one, total(run) is how many
+ * pictures it will have, gone(cameraId, id) comes after one was deleted.
+ */
+export const openRuns = ({ cams, open, total, gone = () => {} }) => attempt(async () => {
+  const names = new Map(cams.map(c => [c.id, c]));
+  let runs = (await api.get('api/fast')).runs.filter(r => names.has(r.camera_id));
+  const path = r => `api/cameras/${encodeURIComponent(r.camera_id)}/fast/${r.id}`;
+  const box = h('div', { class: 'list bin runs' });
+  const remove = r => attempt(async () => {
+    if (!await confirmDialog(t('fast_delete'), t('fast_delete_text', { n: r.pictures }), t('delete'))) return;
+    await api.del(path(r));
+    runs = runs.filter(other => other !== r);
+    draw();
+    gone(r.camera_id, r.id);
+  });
+  const row = r => {
+    const cam = names.get(r.camera_id);
+    const state = r.running ? `${t('fast_on')} · ${r.pictures}/${total(r)}` : r.planned ? t('fast_waits') : `${t('fast_pictures', { n: r.pictures })} · ${bytes(r.bytes)}`;
+    return h('div', { class: 'list-row' },
+      h('button', { type: 'button', class: 'run', onclick: () => { dialog.close(); open(cam, r.id); } },
+        h('span', { class: 'shot' }, r.picture ? h('img', { src: url(`${path(r)}/${r.picture}.jpg`), loading: 'lazy', alt: '' }) : icon('timelapse')),
+        h('span', { class: 'list-main' }, h('strong', {}, cam.name), h('small', {}, `${when(Date.parse(r.from))} – ${clockShort(Date.parse(r.to))}`), h('small', { class: r.running ? 'on' : '' }, state))),
+      !r.running && !r.planned && can('delete', cam.id) && iconButton('delete', t('delete'), () => remove(r)));
+  };
+  const draw = () => box.replaceChildren(...(runs.length ? runs.map(row) : [h('div', { class: 'empty' }, icon('timelapse'), h('p', {}, t('fast_none')))]));
+  draw();
+  const able = cams.filter(c => can('control', c.id));
+  const dialog = openDialog({
+    title: t('fast_all'), body: [box, able.length > 0 && h('div', { class: 'tl-foot' }, h('button', { type: 'button', class: 'btn tonal', onclick: () => {
+      openFast({ cams: able, cam: able[0].id, started: (id, r) => { dialog.close(); open(names.get(id), r.id); } });
+    } }, icon('plus'), t('fast') + '…'))],
+  });
+});

@@ -19,7 +19,8 @@ import { Stage, arrange, oneColumn, phone, scrollerOf } from './stage.js';
 import { Zoom } from './zoom.js';
 import { sound, unlock } from './sound.js';
 import { Talk } from './talk.js';
-import { fastTotal, hasTimelapse, openTimelapse, soon, timelapseItem } from './timelapse.js';
+import { hold, openView } from './back.js';
+import { fastItem, fastTotal, hasTimelapse, openTimelapse, soon, timelapseItem } from './timelapse.js';
 import { canAddCard, openCardDialog } from './dashboard.js';
 import { confirmDialog, field, openDialog } from './dialogs.js';
 import * as ptz from './ptz.js';
@@ -451,6 +452,7 @@ function layout() {
 
 function render() {
   if (solo && !soloCam()) solo = ''; // it was removed
+  hold('solo', !!solo, () => show(''));
   const query = $('live-search').value.trim().toLowerCase();
   const found = state.cameras.filter(c => (!server || c.server_id === server)
     && (!query || `${c.name} ${c.stream}`.toLowerCase().includes(query)));
@@ -580,7 +582,7 @@ export function initLive() {
   $('live-search').oninput = render;
   $('live-discover').onclick = discover;
   $('live-wizard').onclick = () => attempt(openWizard);
-  $('recent-all').onclick = () => { location.hash = 'events'; };
+  $('recent-all').onclick = () => { openView('events'); };
   $('live-rec').onclick = () => record(soloCam());
   $('live-history').onclick = () => openLatest(soloCam());
   $('live-all').onclick = () => show('');
@@ -661,6 +663,7 @@ export const liveView = {
   },
   hide() {
     active = false;
+    hold('solo', false);
     talk.close();
     const wall = pref.get('live.wall', false);
     view.leaveFull();
@@ -676,6 +679,7 @@ export const liveView = {
     '-',
     state.me.admin && state.cameras.length > 1 && { icon: 'sort', label: t('order'), run: openOrder },
     timelapseItem(),
+    fastItem(),
     canAddCard() && { icon: 'dashboard', label: t('card_title'), run: () => openCardDialog(soloCam()) },
   ],
   relabel() { for (const card of cards.values()) { card.el.remove(); card.play(null); } cards.clear(); if (active) { render(); loadRecent(); } },

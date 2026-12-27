@@ -89,6 +89,8 @@ export const texts = {
   link_copied: 'Odkaz je zkopírovaný',
   some_cameras: 'Vybrat kamery',
   show: 'Zobrazit',
+  frame_back: 'O jeden obrázek zpět',
+  frame_next: 'O jeden obrázek vpřed',
   prev_clip: 'Předchozí klip (↓)',
   next_clip: 'Následující klip (↑)',
   back_10: 'Zpět o 10 s (←)',
@@ -165,10 +167,16 @@ export const texts = {
   tl_work: 'Pracovní dny',
   tl_weekend: 'Víkendy',
   tl_first: 'První den v měsíci',
+  tl_smooth: 'Plynulé přechody',
   tl_skip_dark: 'Vynechat tmavé záběry',
   tl_skipped: 'tmavé vynechány: {n}',
   tl_all_dark: 'Všechny tyto obrázky jsou tmavé',
   fast: 'Rychlý časosběr',
+  fast_all: 'Dokončené časosběry',
+  fast_none: 'Zatím tu není žádný rychlý časosběr. Spusťte ho níže a najdete ho tady.',
+  fast_pictures: 'Obrázky: {n}',
+  fast_ready: 'Časosběr je hotový: {name}',
+  fast_open: 'Otevřít',
   fast_on: 'běží',
   fast_progress: 'Běží: {n} z {all} obrázků, ještě {left}, do {time}',
   fast_failing: 'Poslední obrázek nepřišel.',
@@ -613,6 +621,15 @@ export const texts = {
 };
 
 export const news = {
+  '2.10.0': [
+    '<b>O jeden snímek</b>: pozastavte záznam a šipkami v obrazu najděte nejostřejší záběr.',
+    '<b>Okno zavřete potažením dolů</b>, na telefonu.',
+    '<b>Plynulé přechody</b> v časosběru: Další možnosti v jeho okně.',
+  ],
+  '2.9.1': [
+    '<b>Tlačítko Zpět funguje</b>: postupně zavře okno, nabídku, celou obrazovku i velkou kameru.',
+    '<b>Dokončené časosběry</b>: rychlé časosběry všech kamer v jednom seznamu, ⋮ nahoře.',
+  ],
   '2.9.0': [
     '<b>Přejít na čas</b>: v Záznamech ťukněte na čas pod obrazem a napište například včera 14:35.',
     '<b>Rychlý časosběr na později</b>: naplánujte ho třeba na zítřejší východ slunce.',
@@ -637,6 +654,7 @@ export const help = {
   live: ['Živý obraz', `
     <ul>
       <li><b>Kliknutím na kameru</b> ji uvidíte velkou, v HD a s posledními záznamy. Zpět na mřížku se dostanete přes <b>Všechny</b>.</li>
+      <li><b>Tlačítko Zpět</b> v telefonu i prohlížeči zavře to, co jste otevřeli naposledy: okno, nabídku, celou obrazovku nebo velkou kameru. Teprve potom stránku opustí. V telefonu okno zavřete i <b>potažením dolů</b>.</li>
       <li><b>Přiblížíte</b> kolečkem nebo dvěma prsty, tažením obraz posouváte. Číslo v rohu ukáže znovu celý obraz.</li>
       <li><b>⋮ u kamery</b>: obraz v obraze, časosběr a pro správce i její stav a nastavení. <b>⋮ nahoře</b>: rozložení a pořadí kamer.</li>
       <li><b>Potažením</b> po velkém obraze přejdete na další kameru.</li>
@@ -659,6 +677,7 @@ export const help = {
       <li><b>Kliknutím na časovou osu</b> spustíte daný okamžik nebo nejbližší klip. Tažením si ji prohlížíte, kolečkem nebo dvěma prsty přibližujete.</li>
       <li><b>Ťukněte na čas</b> pod obrazem a napište, kdy se chcete podívat, například včera 14:35.</li>
       <li>Kliknutí na obraz pozastaví. V telefonu dvojité ťuknutí na okraj obrazu přeskočí 10 sekund.</li>
+      <li>Pozastavený záznam posouvají <b>šipky v obrazu</b> po jednom snímku, podržením dál. Přibližte si obraz a najděte nejostřejší záběr.</li>
       <li><b>Rychlost</b> až 16×. Čas bez záznamu se přeskakuje.</li>
       <li><b>Živě</b> ukáže stejnou kameru, jak vypadá teď.</li>
     </ul>`],
@@ -683,7 +702,9 @@ export const help = {
     <ul>
       <li><b>⋮ nahoře → Časosběr</b> v Živě a Záznamech, nebo ⋮ u kamery, přehraje obrázky ukládané každou hodinu, nebo po 15 či 30 minutách podle nastavení kamery. Zvolte období, hodiny, dny a rychlost, jednu kameru nebo všechny. Stejná hodina každý den je klidnější než celý den.</li>
       <li><b>Šipka nahoře</b> v časosběru ho uloží jako video, GIF nebo obrázek. Vytvoří ho prohlížeč, takže to NVR nezatíží.</li>
+      <li><b>Další možnosti → Plynulé přechody</b>: obrázky se jemně prolínají místo toho, aby přeskakovaly. Platí to i pro uložené video a GIF.</li>
       <li><b>Rychlý časosběr</b> dole v tomtéž okně ukládá obrázek každých pár sekund na několik hodin, například za bouřky, a skončí sám. Začít může i později, například před východem slunce. Dokud běží, na živém obrazu vidíte štítek s počtem obrázků; ťuknutím na něj uvidíte nejnovější a kolik ještě zbývá. Záběry, na kterých není nic vidět, se vynechají.</li>
+      <li><b>⋮ nahoře → Dokončené časosběry</b> ukáže rychlé časosběry všech kamer. Ťuknutím je přehrajete, uložíte nebo smažete. Když se některý právě dokončí, stránka vám to řekne.</li>
       <li>První obrázky přibudou po pár hodinách. Rok jedné kamery zabere asi 400 MB.</li>
       <li><b>Živě → ⋮ nahoře → Karta na dashboard</b> dá živou kameru s posledními událostmi na dashboard Home Assistanta. Přidat ji může jen jeho správce.</li>
     </ul>`],

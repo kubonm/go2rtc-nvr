@@ -1,4 +1,5 @@
 // Dropdown menus and other popovers, like ha-dropdown.
+import { hold } from './back.js';
 import { h, icon } from './util.js';
 
 let current = null;
@@ -27,6 +28,7 @@ export function openPopover(anchor, node) {
   const close = () => {
     if (current?.node !== node) return;
     current = null;
+    hold(node, false);
     anchor.setAttribute('aria-expanded', 'false');
     removeEventListener('pointerdown', outside, true);
     removeEventListener('keydown', keys, true);
@@ -34,6 +36,7 @@ export function openPopover(anchor, node) {
     node.remove();
   };
   current = { anchor, node, close };
+  hold(node, true, close);
   addEventListener('pointerdown', outside, true);
   addEventListener('keydown', keys, true);
   addEventListener('blur', close); // a click into the sidebar of Home Assistant

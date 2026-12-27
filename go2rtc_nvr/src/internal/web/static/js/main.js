@@ -1,3 +1,4 @@
+import { openView, replaceView } from './back.js';
 import { connectPanel, panelPath, setPanelPath, toggleMenu } from './ha.js';
 import { $, api, attempt, h, hideToast, icon, toast } from './util.js';
 import { t, translate } from './i18n.js';
@@ -25,7 +26,7 @@ function route() {
   const decode = part => { try { return decodeURIComponent(part); } catch { return ''; } };
   const [name, ...args] = location.hash.slice(1).split('/').map(decode);
   const next = name in views && !tabs.find(btn => btn.dataset.tab === name).hidden ? name : 'live';
-  if (args.length) history.replaceState(null, '', '#' + next);
+  if (args.length) replaceView(next);
   if (next === current && !args.length) return;
   const changed = next !== current;
   if (changed) {
@@ -45,7 +46,7 @@ function route() {
 /** The address of the panel in Home Assistant changed, e.g. by a link in a dashboard. */
 function openPanelPath(path) {
   if (path.length < 2 || path === '/' + current) return;
-  history.replaceState(null, '', '#' + path.slice(1));
+  replaceView(path.slice(1));
   route();
 }
 
@@ -86,7 +87,7 @@ function noAccess() {
 for (const btn of tabs) {
   btn.onclick = () => {
     if (btn.dataset.tab === current) scrollTo({ top: 0, behavior: 'smooth' }); // back from a long list
-    else location.hash = btn.dataset.tab;
+    else openView(btn.dataset.tab);
   };
 }
 $('btn-menu').onclick = toggleMenu;
@@ -119,7 +120,7 @@ initLive();
 initPlayback();
 initEvents();
 await attempt(() => Promise.all([loadCameras(), loadHealth()]));
-if (panelPath().length > 1) history.replaceState(null, '', '#' + panelPath().slice(1));
+replaceView(panelPath().length > 1 ? panelPath().slice(1) : location.hash.slice(1) || 'live');
 ready = true;
 route();
 // A fresh installation outside of Home Assistant starts with the wizard.

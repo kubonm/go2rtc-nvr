@@ -2,6 +2,16 @@
 
 All notable changes to **NVR (go2rtc)** are documented in this file.
 
+## [2.10.0] - 2026-12-27
+- **Frame by frame**: when a recording is paused, two arrows in the picture move it by exactly one frame, also on a phone. Holding one goes on, and at the end of a clip it continues in the next one. The keys `,` and `.` do the same; until now they could skip a frame or stay on the same one, depending on the camera.
+- **Pull a window down to close it** on a phone, like in other apps. A list that is scrolled down goes back first. Once you have changed something in a form, only pulling its title closes it, so that nothing gets lost by accident.
+- **Smooth transitions** in the timelapse, as an option: the pictures melt into each other instead of jumping, on the screen and in a saved video or GIF. Turn it on under **More options** of the timelapse, or when you save it. The browser does it, the NVR has no work with it.
+
+## [2.9.1] - 2026-12-27
+- **The Back button works**, on a phone, in the app of Home Assistant and in a browser. It closes what was opened last: a window, a menu, choosing of clips, the full screen or a large camera. Only then does it leave the page. Until now it left the page right away.
+- **Finished timelapses**: ⋮ at the top of *Live* and *Playback*, or the button at the bottom of the timelapse, lists the fast timelapses of all cameras with a picture, time and size. Tap one to play or save it, the bin deletes it. Until now they were hidden in the menu *Period* of their camera.
+- When a fast timelapse has just been finished, the open page says so, with a button that opens it.
+
 ## [2.9.0] - 2026-12-27
 - **Go to a time**: tap the time in the player of *Playback*, press `G` or use **⋮ → Go to a time**, and type for example yesterday 14:35. When nothing was recorded then, the closest recording plays and you are told so.
 - **Fast timelapse for later**: it can begin up to 30 days ahead, for example before tomorrow's sunrise. A badge on the live picture shows it on the last day before, and it can be called off until it begins. A restart of the NVR does not matter.

@@ -44,7 +44,7 @@ export async function openWizard() {
     }
     await Promise.all([loadCameras(), loadHealth()]);
     toast(t('wizard_done'));
-    location.hash = 'live';
+    openView('live');
   };
 
   const dialog = openDialog({

@@ -6,6 +6,15 @@ import { openDialog } from './dialogs.js';
 
 // The newest first. A third item says who can use it.
 const NEWS = {
+  '2.10.0': [
+    ['<b>Frame by frame</b>: pause a recording and find the clearest picture with the arrows in it.', '<b>Po jednom obrázku</b>: pozastavte záznam a šípkami v obraze nájdite najostrejší záber.', 'view'],
+    ['<b>Pull a window down</b> to close it, on a phone.', '<b>Okno zavriete potiahnutím nadol</b>, v telefóne.'],
+    ['<b>Smooth transitions</b> in the timelapse: More options in its window.', '<b>Plynulé prechody</b> v časozbere: Ďalšie možnosti v jeho okne.', 'view'],
+  ],
+  '2.9.1': [
+    ['<b>The Back button works</b>: it closes a window, a menu, the full screen or a large camera, one after another.', '<b>Tlačidlo Späť funguje</b>: postupne zavrie okno, ponuku, celú obrazovku aj veľkú kameru.'],
+    ['<b>Finished timelapses</b>: the fast ones of all cameras in one list, ⋮ at the top.', '<b>Dokončené časozbery</b>: rýchle časozbery všetkých kamier v jednom zozname, ⋮ hore.', 'view'],
+  ],
   '2.9.0': [
     ['<b>Go to a time</b>: in Playback tap the time under the picture and type, for example, yesterday 14:35.', '<b>Prejsť na čas</b>: v Záznamoch ťuknite na čas pod obrazom a napíšte napríklad včera 14:35.', 'view'],
     ['<b>Fast timelapse for later</b>: plan it for the next sunrise, for example.', '<b>Rýchly časozber na neskôr</b>: naplánujte ho napríklad na zajtrajší východ slnka.', 'control'],

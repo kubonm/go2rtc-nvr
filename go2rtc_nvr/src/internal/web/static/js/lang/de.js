@@ -89,6 +89,8 @@ export const texts = {
   link_copied: 'Link kopiert',
   some_cameras: 'Kameras auswählen',
   show: 'Anzeigen',
+  frame_back: 'Ein Bild zurück',
+  frame_next: 'Ein Bild vor',
   prev_clip: 'Vorheriger Clip (↓)',
   next_clip: 'Nächster Clip (↑)',
   back_10: '10 s zurück (←)',
@@ -165,10 +167,16 @@ export const texts = {
   tl_work: 'Werktage',
   tl_weekend: 'Wochenenden',
   tl_first: 'Erster Tag im Monat',
+  tl_smooth: 'Weiche Übergänge',
   tl_skip_dark: 'Dunkle Bilder auslassen',
   tl_skipped: '{n} dunkle ausgelassen',
   tl_all_dark: 'Alle diese Bilder sind dunkel',
   fast: 'Schneller Zeitraffer',
+  fast_all: 'Fertige Zeitraffer',
+  fast_none: 'Noch kein schneller Zeitraffer. Starten Sie unten einen, dann ist er hier.',
+  fast_pictures: 'Bilder: {n}',
+  fast_ready: 'Der Zeitraffer ist fertig: {name}',
+  fast_open: 'Öffnen',
   fast_on: 'läuft',
   fast_progress: 'Läuft: {n} von {all} Bildern, noch {left}, bis {time}',
   fast_failing: 'Das letzte Bild ist nicht angekommen.',
@@ -613,6 +621,15 @@ export const texts = {
 };
 
 export const news = {
+  '2.10.0': [
+    '<b>Bild für Bild</b>: Halten Sie eine Aufnahme an und suchen Sie mit den Pfeilen im Bild das schärfste.',
+    '<b>Ein Fenster nach unten ziehen</b> schließt es, auf dem Telefon.',
+    '<b>Weiche Übergänge</b> im Zeitraffer: Weitere Optionen in seinem Fenster.',
+  ],
+  '2.9.1': [
+    '<b>Die Zurück-Taste funktioniert</b>: Sie schließt nacheinander ein Fenster, ein Menü, das Vollbild oder eine große Kamera.',
+    '<b>Fertige Zeitraffer</b>: die schnellen aller Kameras in einer Liste, ⋮ oben.',
+  ],
   '2.9.0': [
     '<b>Zu einer Zeit springen</b>: Tippen Sie in den Aufnahmen auf die Uhrzeit unter dem Bild und geben Sie etwa gestern 14:35 ein.',
     '<b>Schneller Zeitraffer für später</b>: Planen Sie ihn zum Beispiel für den morgigen Sonnenaufgang.',
@@ -637,6 +654,7 @@ export const help = {
   live: ['Live-Bild', `
     <ul>
       <li><b>Klicken Sie auf eine Kamera</b>, um sie groß, in HD und mit den letzten Aufnahmen zu sehen. <b>Alle</b> führt zurück zum Raster.</li>
+      <li>Die <b>Zurück-Taste</b> des Telefons oder Browsers schließt, was zuletzt geöffnet wurde: ein Fenster, ein Menü, das Vollbild oder eine große Kamera. Erst dann verlässt sie die Seite. Auf dem Telefon können Sie ein Fenster auch <b>nach unten ziehen</b>, um es zu schließen.</li>
       <li><b>Zoomen</b> Sie mit dem Mausrad oder zwei Fingern und verschieben Sie das Bild durch Ziehen. Die Zahl in der Ecke zeigt wieder das ganze Bild.</li>
       <li><b>⋮ einer Kamera</b>: Bild im Bild, Zeitraffer und für Administratoren Zustand und Einstellungen. <b>⋮ oben</b>: Anordnung und Reihenfolge der Kameras.</li>
       <li><b>Wischen</b> Sie über ein großes Bild, um zur nächsten Kamera zu kommen.</li>
@@ -659,6 +677,7 @@ export const help = {
       <li><b>Klicken Sie auf die Zeitleiste</b>, um diesen Moment oder den nächstgelegenen Clip abzuspielen. Ziehen Sie sie zum Umsehen, zoomen Sie mit dem Mausrad oder zwei Fingern.</li>
       <li><b>Tippen Sie auf die Uhrzeit</b> unter dem Bild und geben Sie ein, wann Sie nachsehen möchten, zum Beispiel gestern 14:35.</li>
       <li>Ein Klick auf das Bild pausiert. Auf dem Telefon springt ein Doppeltippen am Rand 10 Sekunden.</li>
+      <li>Ist die Aufnahme angehalten, gehen die <b>Pfeile im Bild</b> um ein einzelnes Bild weiter, beim Halten immer weiter. Zoomen Sie hinein und suchen Sie das schärfste Bild.</li>
       <li><b>Geschwindigkeit</b> bis 16×. Zeit ohne Aufnahmen wird übersprungen.</li>
       <li><b>Live</b> zeigt dieselbe Kamera, wie sie jetzt aussieht.</li>
     </ul>`],
@@ -683,7 +702,9 @@ export const help = {
     <ul>
       <li><b>⋮ oben → Zeitraffer</b> bei Live oder Aufnahmen, oder ⋮ einer Kamera, spielt die Bilder ab, die jede Stunde oder je nach Einstellung alle 15 oder 30 Minuten entstehen. Wählen Sie Zeitraum, Stunden, Tage und Geschwindigkeit, eine Kamera oder alle. Dieselbe Tageszeit ist ruhiger als der ganze Tag.</li>
       <li>Der <b>Pfeil oben</b> im Zeitraffer speichert ihn als Video, GIF oder Bild. Das macht der Browser, das NVR hat damit keine Arbeit.</li>
+      <li><b>Weitere Optionen → Weiche Übergänge</b>: Die Bilder gehen sanft ineinander über, statt zu springen. Das gilt auch für ein gespeichertes Video oder GIF.</li>
       <li><b>Schneller Zeitraffer</b> unten im selben Fenster macht einige Stunden lang alle paar Sekunden ein Bild, zum Beispiel von einem Gewitter, und endet von selbst. Er kann auch später beginnen, etwa vor Sonnenaufgang. Solange er läuft, zeigt ein Schild auf dem Livebild die Zahl der Bilder; tippen Sie darauf, um das neueste und die verbleibende Zeit zu sehen. Bilder, auf denen nichts zu sehen ist, werden ausgelassen.</li>
+      <li><b>⋮ oben → Fertige Zeitraffer</b> zeigt die schnellen Zeitraffer aller Kameras. Tippen Sie auf einen, um ihn abzuspielen, zu speichern oder zu löschen. Ist einer gerade fertig geworden, sagt es Ihnen die Seite.</li>
       <li>Die ersten Bilder erscheinen nach einigen Stunden. Ein Jahr einer Kamera belegt etwa 400 MB.</li>
       <li><b>Live → ⋮ oben → Karte für ein Dashboard</b> bringt eine Live-Kamera mit ihren letzten Ereignissen auf ein Dashboard von Home Assistant. Nur dessen Administrator kann sie hinzufügen.</li>
     </ul>`],

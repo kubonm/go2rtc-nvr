@@ -1,6 +1,7 @@
 // Recordings view: day navigation, camera choice, synchronized player,
 // timeline and clip list.
-import { hasTimelapse, openTimelapse, timelapseItem } from './timelapse.js';
+import { hold, openView } from './back.js';
+import { fastItem, hasTimelapse, openTimelapse, timelapseItem } from './timelapse.js';
 import {
   $, addDays, api, attempt, bytes, clock, copyText, dateShort, dayName, dayStart, debounce, duration, h, icon, iconButton, keepAwake, outdated, pref, redraw, pressed, saveBlob, setIcon, stamp, thumbURL, toast, toClip, videoURL,
 } from './util.js';
@@ -167,7 +168,7 @@ export async function openRecording(cameraIds, ms) {
     mode = 'single'; single = ids[0];
   }
   positioned = true;
-  location.hash = 'playback';
+  openView('playback');
   await attempt(async () => {
     await clips.ensure(ms, ms);
     // It has to be in the list and on the timeline, too.
@@ -194,7 +195,7 @@ function step(direction) {
 /** Leaves the recordings for the live picture of the same camera. */
 function goLive() {
   const cams = player.visible.map(x => x.cam).filter(c => c.enabled);
-  if (cams.length) location.hash = 'live/' + (cams.length === 1 ? encodeURIComponent(cams[0].id) : 'all');
+  if (cams.length) openView('live/' + (cams.length === 1 ? encodeURIComponent(cams[0].id) : 'all'));
 }
 
 // --- Rendering ---
@@ -287,6 +288,7 @@ function showDay() {
 
 let shownClip;
 function renderTime() {
+  showFrames();
   const ms = player.cursor;
   $('pb-time').textContent = clock(ms);
   timeline.setCursor(ms, player.playing);
@@ -403,7 +405,10 @@ function clickClip(list, row) {
   renderSelection();
 }
 
+const stopSelecting = () => { selecting = false; selected.clear(); renderList(); };
+
 function renderSelection() {
+  hold('selecting', active && selecting, stopSelecting);
   pressed($('clips-select'), selecting);
   $('clips-select').hidden = !can('control');
   const chosenClips = listed.filter(c => selected.has(c.id)), allowed = need => chosenClips.every(c => can(need, c.camera_id) && !c.external);
@@ -441,6 +446,7 @@ export async function toggleLock(clip) {
 
 function setRange(range) {
   timeline.range = range;
+  hold('range', active && !!range, () => setRange(null));
   timeline.draw();
   $('pb-range').hidden = !range;
   pressed($('pb-export'), range);
@@ -537,7 +543,24 @@ function updateSpans() {
   for (const btn of $('pb-spans').children) pressed(btn, Math.abs(timeline.span / btn.value - 1) < .02);
 }
 
+/** The arrows for single frames are there while a picture stands still. */
+function showFrames() {
+  $('pb-frames').hidden = player.playing || !player.visible.some(x => x.clip && !x.failed);
+}
+
+/** A press moves by one frame, holding goes on. */
+function frameButton(button, direction) {
+  let timer = 0, held = false;
+  const end = () => { clearTimeout(timer); timer = 0; };
+  const again = async () => { held = true; await player.step(direction); if (timer) timer = setTimeout(again, 120); };
+  button.onpointerdown = e => { held = false; if (!e.button) timer = setTimeout(again, 400); };
+  for (const name of ['pointerup', 'pointercancel', 'pointerleave']) button.addEventListener(name, end);
+  button.oncontextmenu = e => e.preventDefault(); // holding a finger opens it
+  button.onclick = () => { if (!held) player.step(direction); held = false; };
+}
+
 function updateButtons() {
+  showFrames();
   for (const id of ['pb-play', 'cl-play']) setIcon($(id), player.playing ? 'pause' : 'play');
   $('clips-list').classList.toggle('playing', player.playing);
   $('pb-rate').textContent = `${player.rate}×`;
@@ -571,8 +594,7 @@ const KEYS = {
   ' ': () => player.toggle(),
   arrowleft: () => goTo(player.cursor - 10e3), arrowright: () => goTo(player.cursor + 10e3),
   j: () => KEYS.arrowleft(), l: () => KEYS.arrowright(),
-  ',': () => { player.pause(); player.seek(player.cursor - 1000 / 15); },
-  '.': () => { player.pause(); player.seek(player.cursor + 1000 / 15); },
+  ',': () => player.step(-1), '.': () => player.step(1),
   // The list has the newest clip at the top.
   arrowup: () => step(1), arrowdown: () => step(-1), n: goLive, g: () => jump(),
   x: () => { const clip = player.currentClip; if (clip?.trigger === 'motion' && can('control', clip.camera_id)) toggleFalse([clip]); },
@@ -608,6 +630,8 @@ export function initPlayback() {
     $(place + '-prev').onclick = () => step(-1);
     $(place + '-next').onclick = () => step(1);
   }
+  frameButton($('pb-frame-back'), -1);
+  frameButton($('pb-frame-next'), 1);
   $('pb-time').onclick = jump;
   $('pb-live').onclick = goLive;
   $('pb-rate').onclick = showRates;
@@ -677,13 +701,14 @@ async function openLink(cam, time) {
   timeline.setView(ms - 3 * 3600e3, 6 * 3600e3);
   // A message about motion comes before its clip is finished.
   const live = state.cameras.find(c => c.id === cam);
-  if (live?.recording && !clips.at(cam, ms)) location.hash = 'live/' + encodeURIComponent(cam);
+  if (live?.recording && !clips.at(cam, ms)) openView('live/' + encodeURIComponent(cam));
   else goTo(ms, { play: true });
 }
 
 export const playbackView = {
   show(cam, time) {
     active = true;
+    hold('range', !!timeline.range, () => setRange(null));
     placeDay();
     if (cam) { positioned = true; return attempt(() => openLink(cam, time)); }
     applyCameras();
@@ -693,6 +718,8 @@ export const playbackView = {
   },
   hide() {
     active = false;
+    hold('selecting', false);
+    hold('range', false);
     placeDay();
     resume = player.playing; // coming back continues
     player.destroyMedia();
@@ -707,6 +734,6 @@ export const playbackView = {
   },
   recordingSaved(rec) { rec ? clips.add(toClip(rec)) : reload(); },
   recordingsChanged: reload,
-  menu: () => [cameras().length > 0 && { icon: 'cut', label: t('export_range') + '…', run: exportRange }, cameras().length > 2 && { icon: 'grid', label: t('some_cameras') + '…', run: openChoice }, timelapseItem(), binItem()].filter(Boolean),
+  menu: () => [cameras().length > 0 && { icon: 'cut', label: t('export_range') + '…', run: exportRange }, cameras().length > 2 && { icon: 'grid', label: t('some_cameras') + '…', run: openChoice }, timelapseItem(), fastItem(), binItem()].filter(Boolean),
   reload,
 };

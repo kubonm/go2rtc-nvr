@@ -33,6 +33,7 @@ const TOPICS = [
   { id: 'live', view: 'live', icon: 'live', en: ['Live view', `
     <ul>
       <li><b>Click a camera</b> to see it large, in HD and with its latest recordings. <b>All</b> goes back to the grid.</li>
+      <li>The <b>Back button</b> of the phone or browser closes what was opened last: a window, a menu, the full screen or a large camera. Only then does it leave the page. On a phone you can also <b>pull a window down</b> to close it.</li>
       <li><b>Zoom</b> with the wheel or two fingers and drag the picture to move. The number in the corner shows all of it again.</li>
       <li><b>⋮ of a camera</b>: picture in picture, timelapse and, for administrators, its state and settings. <b>⋮ at the top</b>: layout and order of cameras.</li>
       <li><b>Swipe</b> over a large picture to get to the next camera.</li>
@@ -43,6 +44,7 @@ const TOPICS = [
   sk: ['Živý obraz', `
     <ul>
       <li><b>Kliknutím na kameru</b> ju uvidíte veľkú, v HD a s poslednými záznamami. Späť na mriežku sa dostanete cez <b>Všetky</b>.</li>
+      <li><b>Tlačidlo Späť</b> v telefóne aj prehliadači zavrie to, čo ste otvorili naposledy: okno, ponuku, celú obrazovku alebo veľkú kameru. Až potom odíde zo stránky. V telefóne okno zavriete aj <b>potiahnutím nadol</b>.</li>
       <li><b>Priblížite</b> kolieskom alebo dvoma prstami, ťahaním obraz posúvate. Číslo v rohu ukáže znova celý obraz.</li>
       <li><b>⋮ pri kamere</b>: obraz v obraze, časozber a pre správcu aj jej stav a nastavenia. <b>⋮ hore</b>: rozloženie a poradie kamier.</li>
       <li><b>Potiahnutím</b> po veľkom obraze prejdete na ďalšiu kameru.</li>
@@ -75,6 +77,7 @@ const TOPICS = [
       <li><b>Click the timeline</b> to play that moment, or the closest clip. Drag it to look around, zoom with the wheel or two fingers.</li>
       <li><b>Tap the time</b> under the picture to type when you want to look, for example yesterday 14:35.</li>
       <li>A click on the picture pauses. On a phone, a double tap on its side skips 10 seconds.</li>
+      <li>When it is paused, the <b>arrows in the picture</b> move by a single frame, holding one goes on. Zoom in and find the clearest face.</li>
       <li><b>Speed</b> up to 16×. Time without recordings is skipped.</li>
       <li><b>Live</b> shows the same camera as it is now.</li>
     </ul>`],
@@ -85,6 +88,7 @@ const TOPICS = [
       <li><b>Kliknutím na časovú os</b> spustíte daný okamih alebo najbližší klip. Ťahaním sa po nej pozeráte, kolieskom alebo dvoma prstami približujete.</li>
       <li><b>Ťuknite na čas</b> pod obrazom a napíšte, kedy sa chcete pozrieť, napríklad včera 14:35.</li>
       <li>Kliknutie na obraz pozastaví. V telefóne dvojité ťuknutie na okraj obrazu preskočí 10 sekúnd.</li>
+      <li>Pri pozastavenom zázname posúvajú <b>šípky v obraze</b> po jednom obrázku, podržaním ďalej. Priblížte si obraz a nájdite najostrejší záber.</li>
       <li><b>Rýchlosť</b> až 16×. Čas bez záznamu sa preskakuje.</li>
       <li><b>Naživo</b> ukáže tú istú kameru, ako vyzerá teraz.</li>
     </ul>`] },
@@ -129,7 +133,9 @@ const TOPICS = [
     <ul>
       <li><b>⋮ at the top → Timelapse</b> in Live or Playback, or ⋮ of a camera, plays the pictures taken every hour, or every 15 or 30 minutes as set for the camera. Choose the period, hours, days and speed, one camera or all. The same time of day is calmer than the whole day.</li>
       <li>The <b>arrow at the top</b> of the timelapse saves it as a video, a GIF or a picture. The browser makes it, so the NVR has no work with it.</li>
+      <li><b>More options → Smooth transitions</b> makes the pictures melt into each other instead of jumping, also in a saved video or GIF.</li>
       <li><b>Fast timelapse</b> at the bottom of the same window takes a picture every few seconds for some hours, for example of a storm, and ends by itself. It can also begin later, such as before sunrise. While it runs, a badge on the live picture says how many pictures there are; tap it to see the latest one and the time left. Pictures on which nothing can be seen are left out.</li>
+      <li><b>⋮ at the top → Finished timelapses</b> lists the fast ones of all cameras. Tap one to play, save or delete it. The page also tells you when one has just been finished.</li>
       <li>The first pictures appear after a few hours. A year of one camera takes about 400 MB.</li>
       <li><b>Live → ⋮ at the top → Card for a dashboard</b> puts a live camera with its latest events on a dashboard of Home Assistant. Only its administrator can add it.</li>
     </ul>`],
@@ -137,7 +143,9 @@ const TOPICS = [
     <ul>
       <li><b>⋮ hore → Časozber</b> v Naživo a Záznamoch, alebo ⋮ pri kamere, prehrá obrázky odkladané každú hodinu, alebo po 15 či 30 minútach podľa nastavenia kamery. Zvoľte obdobie, hodiny, dni a rýchlosť, jednu kameru alebo všetky. Rovnaká hodina každý deň je pokojnejšia než celý deň.</li>
       <li><b>Šípka hore</b> v časozbere ho uloží ako video, GIF alebo obrázok. Vytvorí ho prehliadač, takže NVR to nezaťaží.</li>
+      <li><b>Ďalšie možnosti → Plynulé prechody</b>: obrázky sa jemne prelínajú, namiesto toho, aby preskakovali. Platí to aj pre uložené video a GIF.</li>
       <li><b>Rýchly časozber</b> dole v tom istom okne odkladá obrázok každých pár sekúnd na niekoľko hodín, napríklad počas búrky, a skončí sa sám. Začať sa môže aj neskôr, napríklad pred východom slnka. Kým beží, na živom obraze vidíte štítok s počtom obrázkov; ťuknutím naň uvidíte najnovší a koľko ešte zostáva. Zábery, na ktorých nič nevidno, sa vynechajú.</li>
+      <li><b>⋮ hore → Dokončené časozbery</b> ukáže rýchle časozbery všetkých kamier. Ťuknutím ich prehráte, uložíte alebo zmažete. Keď sa niektorý práve dokončí, stránka vám to povie.</li>
       <li>Prvé obrázky pribudnú po pár hodinách. Rok jednej kamery zaberie asi 400 MB.</li>
       <li><b>Naživo → ⋮ hore → Karta na dashboard</b> dá živú kameru s poslednými udalosťami na dashboard Home Assistanta. Pridať ju môže iba jeho správca.</li>
     </ul>`] },

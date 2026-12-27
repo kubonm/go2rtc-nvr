@@ -5,9 +5,9 @@ import { lang, t } from './i18n.js';
 import { can, inUse, state } from './state.js';
 import { problem } from './problems.js';
 import { confirmDialog, openDialog, select, toggle } from './dialogs.js';
-import { openFast, when } from './fast.js';
+import { openFast, openRuns, when } from './fast.js';
 import { openRecording } from './playback.js';
-import { clockOf, openExport, SPEEDS, time } from './tlexport.js';
+import { between, clockOf, openExport, SPEEDS, time } from './tlexport.js';
 
 const DAY = 864e5, AHEAD = 24, LOADS = 4, DARK = 30, GROW = 1000;
 const RANGES = { day: 1, week: 7, month: 31, quarter: 92, year: 366, all: Infinity };
@@ -22,6 +22,9 @@ export const fastTotal = f => Math.max(f.pictures || 0, Math.round((Date.parse(f
 
 /** One that runs or begins within a day is what the user looks for. */
 export const soon = f => !!f && (f.planned ? Date.parse(f.from) - Date.now() < DAY : f.running ?? true);
+
+/** For the menu at the top: the list of all fast ones. */
+export const fastItem = () => cameras().length > 0 && { icon: 'timelapse', label: t('fast_all'), run: () => openRuns({ cams: cameras(), total: fastTotal, open: openTimelapse }) };
 
 /** For the menu at the top. The camera can be changed in the dialog. */
 export const timelapseItem = () => cameras().length > 0 && { icon: 'timelapse', label: t('timelapse'), run: () => openTimelapse(cameras().find(c => soon(c.fast)) || cameras().find(c => c.timelapse) || cameras()[0]) };
@@ -75,20 +78,27 @@ export class Frames {
     return { width: cols * 640, height: Math.ceil(n / cols) * 360, cols };
   }
 
-  /** Paints them on a canvas of any size, with their time when stamp is set. */
-  paint(canvas, images, cols, stamp) {
+  /**
+   * Paints them on a canvas of any size, with their time when stamp is set. Of the pictures
+   * that come after them, a part (0 to 1) can already be seen.
+   */
+  paint(canvas, images, cols, stamp, after, part = 0) {
     const g = canvas.getContext('2d'), rows = Math.ceil(this.cams.length / cols), W = canvas.width / cols, H = canvas.height / rows;
     g.fillStyle = '#000';
     g.fillRect(0, 0, canvas.width, canvas.height);
     g.imageSmoothingQuality = 'high';
-    images.forEach((image, i) => {
-      const x = (i % cols) * W, y = Math.floor(i / cols) * H;
-      if (image) {
-        const scale = Math.min(W / image.width, H / image.height), w = image.width * scale, tall = image.height * scale;
-        g.drawImage(image, x + (W - w) / 2, y + (H - tall) / 2, w, tall);
-      }
-      if (this.cams.length > 1) tag(g, this.cams[i].name, x, y, H, false);
-    });
+    const put = (image, i) => {
+      if (!image) return;
+      const scale = Math.min(W / image.width, H / image.height), w = image.width * scale, tall = image.height * scale;
+      g.drawImage(image, (i % cols) * W + (W - w) / 2, Math.floor(i / cols) * H + (H - tall) / 2, w, tall);
+    };
+    images.forEach(put);
+    if (after && part > 0) {
+      g.globalAlpha = part;
+      after.forEach(put);
+      g.globalAlpha = 1;
+    }
+    if (this.cams.length > 1) this.cams.forEach((cam, i) => tag(g, cam.name, (i % cols) * W, Math.floor(i / cols) * H, H, false));
     if (stamp) tag(g, stamp, 0, canvas.height, canvas.height, true);
   }
 }
@@ -119,7 +129,8 @@ function tag(g, text, x, y, height, up) {
   g.fillText(text, x + size * 1.1, top + size * 1.1);
 }
 
-export const openTimelapse = first => attempt(async () => {
+/** Opens the timelapse of a camera, or one of its fast ones. */
+export const openTimelapse = (first, wanted) => attempt(async () => {
   const all = cameras(), known = new Map(); // camera id -> {pictures, fast}
   if (!all.some(c => c.id === first.id)) all.unshift(first);
   const read = async cams => {
@@ -154,7 +165,7 @@ export const openTimelapse = first => attempt(async () => {
     if (runs.children.length) range.append(runs); else runs.remove();
   };
   offer();
-  const going = runsOf(first.id).find(soon) || (!frames.names.length && runsOf(first.id)[0]);
+  const going = runsOf(first.id).find(r => r.id === wanted) || runsOf(first.id).find(soon) || (!frames.names.length && runsOf(first.id)[0]);
   if (going) range.value = going.id;
   const run1 = () => runsOf(camera.value).find(r => r.id === range.value);
   const step = box('tl_step', ['', '30', '60', '180'].map(n => [n, t('tl_step_' + (n || 'all'))]), '');
@@ -166,15 +177,16 @@ export const openTimelapse = first => attempt(async () => {
   const ownDates = span(from, to), ownHours = span(since, until);
 
   const skip = toggle(t('tl_skip_dark'), { checked: pref.get('tl.skipdark', true), onchange: e => { pref.set('tl.skipdark', e.target.checked); choose(); } });
+  const smooth = toggle(t('tl_smooth'), { checked: pref.get('tl.smooth', false), onchange: e => pref.set('tl.smooth', e.target.checked) });
   const skips = () => skip.firstChild.checked && !run1()?.running; // the latest one is shown as it is
   // What is chosen in the closed part is told next to its title.
   const chosen = h('small', { class: 'muted' });
-  const more = h('details', { class: 'tl-more' }, h('summary', {}, t('more'), chosen), h('div', { class: 'tl-options' }, part, days, step, ownHours), skip);
+  const more = h('details', { class: 'tl-more' }, h('summary', {}, t('more'), chosen), h('div', { class: 'tl-options' }, part, days, step, ownHours), smooth, skip);
   const fastState = h('span', {}), fastStop = h('button', { type: 'button', class: 'btn plain', onclick: () => endFast() }), fastDelete = h('button', { type: 'button', class: 'btn plain danger', onclick: () => deleteFast() }, t('delete'));
   const fastBar = h('div', { class: 'bar' }, h('i', { style: '--c:var(--primary-color)' })), fastWrong = h('div', { class: 'danger-text', hidden: true });
   const fastLine = h('div', { class: 'tl-fast', hidden: true }, fastBar, fastWrong, fastState, fastStop, fastDelete);
 
-  let shown = [], left = new Set(), at = 0, playing = false, timer = 0, loading = 0, closed = false, turn = 0, batch = 0;
+  let shown = [], left = new Set(), at = 0, playing = false, timer = 0, melting = 0, turned = 0, loading = 0, closed = false, turn = 0, batch = 0;
   const loaded = new Map(); // name -> images, or null while they load
 
   function draw() {
@@ -220,8 +232,18 @@ export const openTimelapse = first => attempt(async () => {
     }
   }
 
+  /** While a picture is shown, the next one slowly appears in it. */
+  function melt() {
+    if (!playing || closed) return;
+    melting = requestAnimationFrame(melt);
+    const images = loaded.get(shown[at]), after = loaded.get(shown[at + 1]);
+    if (!images || !after || !smooth.firstChild.checked || between(speed.value) < 2) return;
+    frames.paint(canvas, images, frames.size(images).cols, '', after, Math.min(1, (performance.now() - turned) * speed.value / 1000));
+  }
+
   function tick() {
     if (!playing || closed) return;
+    turned = performance.now();
     timer = setTimeout(tick, 1000 / speed.value);
     const last = at >= shown.length - 1;
     if (last && !loop.matches('[aria-pressed=true]')) return run(false);
@@ -234,11 +256,12 @@ export const openTimelapse = first => attempt(async () => {
 
   function run(on) {
     clearTimeout(timer);
+    cancelAnimationFrame(melting);
     if (on && at >= shown.length - 1) { at = 0; draw(); }
     playing = on && shown.length > 1;
     setIcon(play, playing ? 'pause' : 'play');
     play.title = t(playing ? 'pause' : 'play');
-    if (playing) tick();
+    if (playing) { tick(); melt(); } else if (loaded.get(shown[at])) draw(); // not half of the next one
   }
 
   const summary = () => { sum.textContent = shown.length ? t('tl_sum', { n: shown.length, time: duration(shown.length / speed.value) }) + (left.size ? ' · ' + t('tl_skipped', { n: left.size }) : '') : ''; };
@@ -316,6 +339,13 @@ export const openTimelapse = first => attempt(async () => {
     await choose();
   };
   const begin = () => openFast({ cams: all.filter(c => can('control', c.id)), cam: camera.value || first.id, started: (id, f) => reread(id, f.id) });
+  const listRuns = () => {
+    run(false);
+    return openRuns({
+      cams: all, total: fastTotal, open: (cam, id) => attempt(() => reread(cam.id, id)),
+      gone: (id, deleted) => { if (camera.value === id) attempt(() => reread(id, range.value === deleted ? '' : range.value)); else known.delete(id); },
+    });
+  };
   const endFast = () => attempt(async () => { const f = run1(); await api.post(fastURL() + '/stop'); await reread(camera.value, f.planned ? '' : f.id); });
   const deleteFast = () => attempt(async () => {
     const f = run1();
@@ -370,10 +400,23 @@ export const openTimelapse = first => attempt(async () => {
       fastLine,
       h('div', { class: 'tl-options' }, all.length > 1 && camera, range, speed, ownDates),
       more,
-      h('div', { class: 'tl-foot' }, all.some(c => can('control', c.id)) && h('button', { type: 'button', class: 'btn plain', onclick: begin }, icon('timelapse'), t('fast') + '…')),
+      h('div', { class: 'tl-foot' }, h('button', { type: 'button', class: 'btn plain', onclick: listRuns }, icon('timelapse'), t('fast_all')),
+        all.some(c => can('control', c.id)) && h('button', { type: 'button', class: 'btn plain', onclick: begin }, icon('plus'), t('fast') + '…')),
     ],
     onClose: () => { closed = true; clearTimeout(timer); clearInterval(grow); loaded.clear(); },
   });
   dialog.addEventListener('keydown', e => { if (e.key === ' ' && !e.target.matches('select, button, input[type=date]')) { e.preventDefault(); run(!playing); } });
   await choose();
 });
+
+/** Says when a fast one is ready, unless its window is open. */
+const were = new Map(); // camera id -> its run that was in progress
+function follow(cam) {
+  const before = were.get(cam.id);
+  if (cam.fast && !cam.fast.planned) were.set(cam.id, cam.fast); else were.delete(cam.id);
+  if (!before || cam.fast?.id === before.id || !can('view', cam.id)) return;
+  if (Date.now() < Date.parse(before.to) - 1e4 || document.querySelector('dialog.timelapse')) return; // ended early by hand
+  toast(t('fast_ready', { name: cam.name }), { ms: 20000, action: { label: t('fast_open'), run: () => openTimelapse(cam, before.id) } });
+}
+document.addEventListener('camera', e => follow(e.detail));
+document.addEventListener('cameras', () => state.cameras.forEach(follow));

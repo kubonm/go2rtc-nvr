@@ -321,7 +321,7 @@ let moreCameras = false; // whether those that are not added are open
 export function showNotAdded() {
   moreCameras = true;
   pref.set('settings.open', [...new Set([...pref.get('settings.open', []), 'cameras'])]);
-  location.hash = 'settings';
+  openView('settings');
 }
 
 /** One picture, to tell the cameras apart before they are added. */

@@ -334,6 +334,9 @@ dialog.timelapse { width: min(1100px, 95vw); }
 @keyframes spot { from { opacity: 0; transform: scale(.96); } }
 
 .bin .shot { width: 88px; flex: none; border-radius: 8px; }
+.runs .run { flex: 1; min-width: 0; display: flex; align-items: center; gap: 16px; padding: 0; border: 0; border-radius: 8px; background: none; color: inherit; font: inherit; text-align: left; }
+.runs .shot:has(> .icon) { display: grid; place-items: center; background: var(--ha-color-form-background); color: var(--secondary-text-color); }
+.runs small.on { color: var(--primary-color); }
 .news { margin: 0; padding-left: 20px; line-height: 1.5; color: var(--secondary-text-color); }
 .news li + li { margin-top: 10px; }
 .news b { font-weight: 500; color: var(--primary-text-color); }
@@ -459,6 +462,8 @@ dialog.timelapse { width: min(1100px, 95vw); }
 @media (hover: hover) { .tile > .icon-btn:not(:disabled):hover { background: rgba(0, 0, 0, .7); } }
 .tile-gap { position: absolute; inset: 0; border: 0; background: rgba(0, 0, 0, .72); color: #aaa; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; }
 .tile-gap b { color: var(--primary-color); font-weight: 500; }
+.frames { position: absolute; inset: 0; z-index: 4; display: flex; align-items: center; justify-content: space-between; padding: 0 8px; pointer-events: none; }
+.frames .icon-btn { width: 44px; height: 44px; padding: 10px; background: rgba(0, 0, 0, .35); color: #fff; pointer-events: auto; touch-action: manipulation; -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; }
 .tile .spinner { position: absolute; left: calc(50% - 14px); top: calc(50% - 14px); }
 .tile .skip { position: absolute; inset: 0 auto 0 0; width: 40%; display: grid; place-content: center; font-size: 16px; font-weight: 500; background: rgba(255, 255, 255, .18); border-radius: 0 50% 50% 0; animation: fade .5s forwards; pointer-events: none; }
 .tile .skip.next { inset: 0 0 0 auto; border-radius: 50% 0 0 50%; }
@@ -653,8 +658,15 @@ dialog {
   border: 0; padding: 0; color: inherit; background: var(--card-background-color); border-radius: var(--ha-dialog-border-radius);
   width: min(580px, 95vw); max-width: none; max-height: calc(100dvh - 80px); box-shadow: var(--shadow-l); overflow: hidden;
 }
+@media (pointer: coarse) {
+  /* It can be pulled down */
+  dialog > header { position: relative; }
+  dialog > header::before { content: ''; position: absolute; top: 6px; left: calc(50% - 16px); width: 32px; height: 4px; border-radius: 2px; background: var(--divider-color); }
+}
 dialog[open] { display: flex; flex-direction: column; animation: rise .2s ease-out; }
 @keyframes rise { from { opacity: 0; transform: scale(.96); } }
+dialog:is(.pulled, .let-go) { animation: none; }
+dialog.let-go { transition: transform .2s ease-out; }
 dialog::backdrop { background: rgba(0, 0, 0, .01); backdrop-filter: var(--ha-dialog-scrim-backdrop-filter); }
 dialog > header { display: flex; align-items: center; padding: 8px; min-height: 64px; }
 dialog > header > div { flex: 1; min-width: 0; padding: 0 4px; }
@@ -810,6 +822,9 @@ kbd { padding: 1px 6px; border-radius: 4px; background: var(--ha-color-fill-neut
   .playback:not(.full) .transport-side .icon-btn { width: 36px; height: 40px; padding: 8px 6px; }
   .playback:not(.full) .transport-side .btn { padding: 4px 8px; }
   .playback:not(.full) .now-playing { gap: 8px; }
+  .playback.full .transport-side :is(.icon-btn, .btn) { padding-inline: 6px; }
+  .playback.full .transport-side .icon-btn { width: 36px; }
+  .playback.full .now-playing button { font-size: 18px; }
   .playback:not(.full) .clock { font-size: 18px; }
 }
 @media (max-width: 480px) {

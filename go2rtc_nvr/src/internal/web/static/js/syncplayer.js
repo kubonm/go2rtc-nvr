@@ -13,10 +13,26 @@ import { ClipCache, fast, upcoming } from './ahead.js';
 
 const MAX_WAIT = 4000; // a broken clip must not block the other cameras forever
 const LOOK_AHEAD = 300; // ms between looks at what comes next
+const STEP = 1000 / 15; // a frame of a usual camera, where the browser does not tell
+
+/** Goes to a moment of a video and returns the time of the frame that is shown then, or null when it is not known. */
+const present = (video, at) => new Promise(resolve => {
+  let timer = setTimeout(() => done(null), 2000);
+  const call = video.requestVideoFrameCallback((_, { mediaTime }) => done(mediaTime));
+  const seeked = () => { clearTimeout(timer); timer = setTimeout(() => done(null), 150); }; // the same frame may not be told again
+  function done(time) {
+    clearTimeout(timer);
+    video.cancelVideoFrameCallback(call);
+    video.removeEventListener('seeked', seeked);
+    resolve(time);
+  }
+  video.addEventListener('seeked', seeked);
+  video.currentTime = at;
+});
 
 class Tile {
-  clip = null; failed = false;
-  #ms = 0;
+  clip = null; failed = false; stepping = false;
+  #ms = 0; #shown = null; #length = 0;
 
   constructor(player, cam) {
     this.player = player; this.cam = cam;
@@ -100,6 +116,7 @@ class Tile {
 
   #show(clip) {
     this.failed = false;
+    this.#length = 0;
     this.clip = clip;
     this.video.pause();
     if (!clip) return;
@@ -114,6 +131,40 @@ class Tile {
     if (this.video.currentTime) this.video.currentTime = 0;
   }
 
+  /** Shows the next or previous frame of the clip. Returns false when there is none. */
+  async step(direction) {
+    const v = this.video;
+    if (!v.requestVideoFrameCallback) {
+      const at = v.currentTime + direction * STEP / 1000;
+      if (at < 0 || at > v.duration) return false;
+      v.currentTime = at;
+      return true;
+    }
+    const known = this.#shown?.video === v && this.#shown.src === v.src && this.#shown.at === v.currentTime;
+    // The browser tells the frame only after a move, however small.
+    const beside = v.currentTime + (v.currentTime + .001 < v.duration ? .001 : -.001);
+    const now = known ? this.#shown.frame : await present(v, beside) ?? v.currentTime;
+    let frame = null;
+    if (direction < 0) {
+      if (now < .004) return false;
+      frame = await present(v, now - .003);
+      if (frame === null || frame >= now) return false;
+    } else {
+      // Cameras do not keep the same time between frames. So it goes a little over
+      // the shortest one seen, and on in small steps until the picture changes.
+      const length = this.#length || 1 / 30;
+      for (let n = 0; n < 40 && !(frame > now + .0005); n++) {
+        const at = now + length * (1.2 + n * .25);
+        if (at >= v.duration) break;
+        frame = await present(v, at);
+      }
+      if (!(frame > now + .0005)) { v.currentTime = now; return false; }
+      this.#length = Math.min(this.#length || 1, frame - now);
+    }
+    this.#shown = { video: v, src: v.src, at: v.currentTime, frame };
+    return true;
+  }
+
   /** Opens the clip that follows, so that the change to it is not visible. */
   prepare(clip, rate) {
     if (this.spare.dataset.clip === clip.id || clip.id === this.clip?.id) return;
@@ -125,7 +176,7 @@ class Tile {
   #overlay() {
     const none = !this.clip || this.failed;
     this.gap.hidden = !none;
-    this.spinner.hidden = none || this.ready;
+    this.spinner.hidden = none || this.ready || this.stepping;
     if (!none) return;
     this.gapText.textContent = this.failed ? t('playback_failed') : t('gap');
     const next = this.player.clips.next(this.cam.id, this.#ms);
@@ -307,6 +358,25 @@ export class SyncPlayer extends EventTarget {
   }
 
   toggle() { this.playing ? this.pause() : this.play(); }
+
+  /** Stops and moves by a single frame of the leading camera, also into the clip next to this one. */
+  async step(direction) {
+    this.pause();
+    const tile = this.#master;
+    if (!tile || tile.stepping || tile.video.seeking) return;
+    const { clip } = tile;
+    tile.stepping = true;
+    const moved = await tile.step(direction).finally(() => { tile.stepping = false; });
+    if (this.playing || tile !== this.#master || tile.clip !== clip) return; // something else was chosen meanwhile
+    if (moved) {
+      this.cursor = tile.time;
+      return this.refresh();
+    }
+    const beside = direction < 0 ? clip.start - STEP : clip.end + STEP;
+    if ((this.clips.at(tile.cam.id, beside) || clip).id !== clip.id) return this.seek(beside);
+    const next = direction > 0 && this.skipGaps && this.clips.next(tile.cam.id, this.cursor);
+    if (next) this.seek(next.start);
+  }
 
   jumpToNext(cameraId) {
     const next = this.clips.next(cameraId, this.cursor);
