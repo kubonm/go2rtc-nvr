@@ -4,7 +4,7 @@
 // Cards are kept between updates, so a changed filter or a started recording
 // never interrupts the running video.
 import {
-  $, api, attempt, clock, dayName, dayStart, debounce, duration, h, icon, iconButton, keepAwake, outdated, pref, pressed, redraw, saveBlob, saving, setIcon, stamp, thumbURL, toast, toClip, url,
+  $, api, attempt, clock, clockShort, dayName, dayStart, debounce, duration, h, icon, iconButton, keepAwake, outdated, pref, pressed, redraw, saveBlob, saving, setIcon, stamp, thumbURL, toast, toClip, url,
 } from './util.js';
 import { t } from './i18n.js';
 import { can, onlyUsed, state, loadCameras, updateCamera } from './state.js';
@@ -19,10 +19,12 @@ import { Stage, arrange, oneColumn, phone, scrollerOf } from './stage.js';
 import { Zoom } from './zoom.js';
 import { sound, unlock } from './sound.js';
 import { Talk } from './talk.js';
-import { hasTimelapse, openTimelapse, timelapseItem } from './timelapse.js';
+import { fastTotal, hasTimelapse, openTimelapse, soon, timelapseItem } from './timelapse.js';
 import { canAddCard, openCardDialog } from './dashboard.js';
 import { confirmDialog, field, openDialog } from './dialogs.js';
 import * as ptz from './ptz.js';
+import { Floating } from './float.js';
+import { buzz } from './haptic.js';
 import { openStatus } from './status.js';
 import { problem } from './problems.js';
 
@@ -39,6 +41,10 @@ let server = '';
 const talk = new Talk();
 let wallButton = h('button');
 let turning = pref.get('live.ptz', true); // the arrows are shown
+/** On a phone they fit below the small picture, too. Elsewhere the buttons are at its bottom. */
+const arrows = new Floating($('ptz'), 'live.ptz.at', box => (oneColumn() && !view.full
+  ? Math.max(box.bottom, Math.min(innerHeight, document.querySelector('.tabs').getBoundingClientRect().top))
+  : document.querySelector('#tab-live .transport').getBoundingClientRect().top || box.bottom), () => !!held);
 let target = null; // what turns the camera shown alone
 let follow = pref.get('live.follow', false); // the camera with motion gets large
 let spot = ''; // the one that is large because of motion
@@ -50,7 +56,10 @@ const soloCard = () => cards.get(solo);
 
 // --- Actions ---
 
-const record = cam => can('control', cam.id) && attempt(async () => updateCamera(await api.post(path(cam, 'record'), { recording: !cam.manual_hold })));
+const record = cam => can('control', cam.id) && attempt(async () => {
+  buzz();
+  updateCamera(await api.post(path(cam, 'record'), { recording: !cam.manual_hold }));
+});
 
 /** Turns recording off, and with it the stream that is open all the time, or on again. */
 const liveOnly = (cam, on = true) => attempt(async () => {
@@ -59,6 +68,7 @@ const liveOnly = (cam, on = true) => attempt(async () => {
 });
 
 const snapshot = cam => attempt(async () => {
+  buzz();
   const res = await fetch(url(path(cam, 'snapshot.jpg?quality=hd')));
   if (!res.ok) throw new Error(t('zones_no_image'));
   saveBlob(await res.blob(), `${cam.id}_${stamp(Date.now())}.jpg`);
@@ -92,16 +102,52 @@ const silent = () => !sound.audible || talk.state === 'talking';
 
 // --- Talking and turning ---
 
-const speak = () => { if (solo && !$('live-talk').hidden) attempt(() => talk.press(solo)); };
+const speak = () => { if (solo && !$('live-talk').hidden) { buzz(); attempt(() => talk.press(solo)); } };
 
 let moving = false;
-/** One step; the camera needs a moment for it, so further presses are left out. */
-const turn = way => {
-  if (!target || moving) return;
-  if (!ptz.canTurn(target)) return toast(t('ptz_off'), true);
+/** One step; the camera needs a moment for it, so further presses are left out. Resolves to whether it turned. */
+const turn = async way => {
+  if (!target || moving) return false;
+  if (!ptz.canTurn(target)) { toast(t('ptz_off'), true); return false; }
   moving = true;
-  attempt(() => ptz.turn(target, way)).finally(() => { moving = false; });
+  const done = await attempt(async () => { await ptz.turn(target, way); return true; });
+  moving = false;
+  return done === true;
 };
+
+const HOLD = 400, PACE = 300, LONGEST = 60e3;
+let held = null; // the way of the arrow under the finger, once it is held long enough
+/** While an arrow is held the camera makes one step after another; the next one waits for the one before. */
+async function turnOn(btn) {
+  const mine = held = { way: btn.dataset.way }, cam = solo, end = Date.now() + LONGEST;
+  btn.classList.add('held');
+  buzz(); // once, not at every step
+  while (held === mine && solo === cam && !document.hidden && Date.now() < end) {
+    const next = Date.now() + PACE;
+    if (!await turn(mine.way)) break;
+    await new Promise(r => setTimeout(r, next - Date.now()));
+  }
+  btn.classList.remove('held');
+  if (held === mine) held = null;
+  view.wake();
+}
+
+function holdable(btn) {
+  let timer = 0, was = false;
+  const end = () => { clearTimeout(timer); held = null; };
+  btn.addEventListener('pointerdown', e => {
+    was = false;
+    if (e.button) return;
+    timer = setTimeout(() => { if (!arrows.dragging) { was = true; turnOn(btn); } }, HOLD);
+  });
+  for (const name of ['pointerup', 'pointercancel']) addEventListener(name, end);
+  addEventListener('blur', end);
+  btn.onclick = e => {
+    if (was) e.stopPropagation(); // the finger was lifted after holding
+    else { buzz(); turn(btn.dataset.way); }
+    was = false;
+  };
+}
 
 /** Privacy, night vision, light and siren of a Tapo camera. */
 function controlItems(cam, anchor) {
@@ -134,6 +180,8 @@ function positionsMenu() {
     }))) },
     '-',
     ...(step ? ptz.STEPS.map(n => ({ icon: 'move', label: t('ptz_step', { n }), checked: step === n, run: run(() => ptz.setStep(aim, n)) })) : []),
+    '-',
+    arrows.moved && { icon: 'undo', label: t('ptz_home'), run: () => arrows.reset() },
   ]);
 }
 
@@ -164,19 +212,23 @@ const onScreen = new IntersectionObserver(entries => {
 
 class Card {
   player = null; forcedHD = false; near = true; leaving = 0;
+  taken = 0; // when the picture was that is shown until the stream plays
 
   constructor(cam) {
     this.cam = cam;
     this.video = h('video', { muted: true, autoplay: true, playsInline: true });
-    this.badges = h('div', { class: 'cam-badges' });
+    this.still = h('canvas', { hidden: true, width: 0, height: 0 });
+    this.marks = h('div', { class: 'marks' });
+    this.fast = h('button', { type: 'button', class: 'badge fast', hidden: true, title: t('fast'), onclick: e => { e.stopPropagation(); openTimelapse(this.cam); } });
+    this.badges = h('div', { class: 'cam-badges' }, this.marks, this.fast);
     this.note = h('div', { class: 'cam-note', hidden: true });
-    this.name = h('span'); this.sub = h('small');
+    this.name = h('span'); this.sub = h('small'); this.when = h('small', { class: 'when' });
     this.why = h('button', { type: 'button', class: 'why', title: t('status'), onclick: () => openStatus(this.cam, () => this.player) });
     this.recBtn = iconButton('stop', t('record_stop'), () => record(this.cam), 'recording');
     const more = iconButton('dots', t('more'), () => openMenu(more, this.menu(more)));
-    this.view = h('div', { class: 'cam-view', tabIndex: 0 }, this.video, this.badges, this.note,
+    this.view = h('div', { class: 'cam-view', tabIndex: 0 }, this.video, this.still, this.badges, this.note,
       h('div', { class: 'cam-foot' }, h('div', { class: 'cam-name' }, this.name, this.sub, this.why), this.recBtn, more));
-    this.zoom = new Zoom(this.view, [this.video], () => solo === this.cam.id || !$('live-grid').classList.contains('scrolls'));
+    this.zoom = new Zoom(this.view, [this.video, this.still], () => solo === this.cam.id || !$('live-grid').classList.contains('scrolls'));
     this.view.addEventListener('click', e => { if (!solo && !e.target.closest('button')) show(this.cam.id); });
     this.view.addEventListener('dblclick', e => { if (solo && !e.target.closest('button')) view.toggleFull(); });
     this.view.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target === this.view) this.view.click(); });
@@ -201,16 +253,52 @@ class Card {
       this.player = null;
     }
     if (quality && !this.player) {
-      this.player = new LivePlayer(this.video, this.cam.id, quality, (status, message) => this.showNote(status, message));
+      this.player = new LivePlayer(this.video, this.cam.id, quality, (status, message) => this.showNote(status, message), () => this.keepPicture());
     }
   }
 
+  /** The last picture stays until the stream is back, so nothing turns black. */
+  keepPicture() {
+    if (this.video.videoWidth && this.video.readyState >= 2) this.paint(this.video, this.video.videoWidth, this.video.videoHeight, Date.now());
+  }
+
+  paint(picture, width, height, at) {
+    const w = Math.min(960, width);
+    Object.assign(this.still, { width: w, height: Math.round(w * height / width) });
+    this.still.getContext('2d').drawImage(picture, 0, 0, this.still.width, this.still.height);
+    this.taken = at;
+  }
+
+  /** On the first opening the NVR has one from the timelapse or the last recording. */
+  async stored() {
+    if (this.asked || this.taken || !can('view', this.cam.id)) return;
+    this.asked = true;
+    try {
+      const res = await fetch(url(path(this.cam, 'last.jpg')));
+      if (!res.ok) return;
+      const picture = await createImageBitmap(await res.blob());
+      if (this.taken) return;
+      this.paint(picture, picture.width, picture.height, Date.parse(res.headers.get('Last-Modified')));
+      if (!this.note.hidden) this.showStill();
+    } catch { /* it stays black, as without it */ }
+  }
+
+  showStill() {
+    this.still.hidden = !this.taken;
+    const old = this.taken && Date.now() - this.taken > 60e3;
+    this.when.textContent = old ? t('last_picture', { time: `${this.taken < dayStart(Date.now()) ? dayName(this.taken) + ' ' : ''}${clockShort(this.taken)}` }) : '';
+  }
+
+
   showNote(status, message) {
     this.note.hidden = status === 'playing';
-    if (status === 'connecting') this.note.replaceChildren(h('div', { class: 'spinner' }));
+    if (status === 'playing') { this.still.hidden = true; return; }
+    this.stored();
+    this.showStill();
+    if (status === 'connecting') this.note.replaceChildren(h('div', { class: 'spinner' }), this.when);
     else if (status === 'error') {
       this.note.replaceChildren(icon('alert'), h('span', {}, message),
-        state.me.admin && h('button', { type: 'button', class: 'btn tonal small', onclick: () => openStatus(this.cam, () => this.player) }, t('status')) || '');
+        state.me.admin && h('button', { type: 'button', class: 'btn tonal small', onclick: () => openStatus(this.cam, () => this.player) }, t('status')) || '', this.when);
     }
   }
 
@@ -246,7 +334,9 @@ class Card {
     this.why.hidden = !wrong;
     this.sub.hidden = wrong;
     const badges = [cam.recording && ['rec', duration(cam.recording_sec)], cam.motion_active && ['motion', t('motion')]].filter(Boolean);
-    this.badges.replaceChildren(...badges.map(([cls, text]) => h('span', { class: 'badge ' + cls }, text)));
+    this.marks.replaceChildren(...badges.map(([cls, text]) => h('span', { class: 'badge ' + cls }, text)));
+    this.fast.hidden = !soon(cam.fast) || !can('view', cam.id);
+    if (cam.fast) this.fast.textContent = cam.fast.planned ? t('fast_at', { time: clockShort(Date.parse(cam.fast.from)) }) : `${t('timelapse')} ${cam.fast.pictures}/${fastTotal(cam.fast)}${cam.fast.failing ? ' !' : ''}`;
     this.recBtn.hidden = !cam.manual_hold || !can('control', cam.id);
     if (was.stream !== cam.stream || was.detect_stream !== cam.detect_stream) this.sync();
   }
@@ -262,6 +352,7 @@ class Card {
 const view = new Stage($('tab-live'), {
   button: $('live-full'),
   running: () => true,
+  busy: () => !!held || arrows.dragging,
   size: (W, H) => {
     const n = $('live-grid').children.length;
     if (solo) return n ? { height: W * 9 / 16, width: arrange(1, W, H).width } : null;
@@ -416,10 +507,10 @@ function renderPlayer() {
   $('live-talk').hidden = !control || !cam.talk;
   $('live-talk').className = 'play-btn talk ' + talk.state;
   $('live-talk').title = t(talk.state === 'connecting' ? 'connecting' : 'talk') + ' (T)';
-  const below = placeArrows();
-  $('live-ptz').hidden = !target || below;
+  $('live-ptz').hidden = !target;
   pressed($('live-ptz'), turning);
-  $('ptz').hidden = !target || !(turning || below);
+  $('ptz').hidden = !target || !turning;
+  arrows.place();
   $('live-all').hidden = !cam || state.cameras.length < 2;
   wallButton.hidden = !!cam; // the player has one
   if (!cam) return;
@@ -428,14 +519,6 @@ function renderPlayer() {
   $('live-rec').classList.toggle('on', cam.manual_hold);
   setIcon($('live-rec'), cam.manual_hold ? 'stop' : 'record');
   setIcon($('live-sound'), sound.audible ? 'volume-on' : 'volume-off');
-}
-
-/** On a phone the arrows are among the buttons below the picture, elsewhere over it. */
-function placeArrows() {
-  const below = oneColumn() && !view.full, home = below ? $('live-ptz').parentElement : $('live-grid').parentElement;
-  if ($('ptz').parentElement !== home) home.append($('ptz'));
-  $('ptz').classList.toggle('row', below);
-  return below;
 }
 
 const setting = change => () => { change(); pref.set('live.cols', cols); render(); };
@@ -514,6 +597,8 @@ export function initLive() {
   mic.onkeyup = () => talk.release();
   document.addEventListener('keyup', e => { if (e.key.toLowerCase() === 't') talk.release(); });
   addEventListener('blur', () => talk.release());
+  talk.onlevel = level => mic.style.setProperty('--level', level.toFixed(2));
+  talk.addEventListener('silent', () => toast(t('talk_silent'), { ms: 7000 }));
   let before = talk.state;
   talk.addEventListener('change', () => {
     // The question for the microphone took the finger off the button.
@@ -523,7 +608,7 @@ export function initLive() {
   });
   $('live-ptz').onclick = () => { turning = !turning; pref.set('live.ptz', turning); renderPlayer(); };
   swipes($('live-grid'));
-  for (const btn of $('ptz').querySelectorAll('[data-way]')) btn.onclick = () => turn(btn.dataset.way);
+  $('ptz').querySelectorAll('[data-way]').forEach(holdable);
   $('ptz-menu').onclick = positionsMenu;
 
   document.addEventListener('keydown', e => {
@@ -545,6 +630,7 @@ export function initLive() {
   });
   document.addEventListener('saver', () => cards.forEach(card => card.sync()));
   new ResizeObserver(() => requestAnimationFrame(layout)).observe($('live-grid'));
+  new ResizeObserver(() => arrows.place()).observe($('ptz').parentElement);
   phone.addEventListener('change', () => { if (active) renderPlayer(); });
   setInterval(() => { if (active) $('live-time').textContent = clock(Date.now()); }, 1000);
 

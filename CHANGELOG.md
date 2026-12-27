@@ -2,6 +2,34 @@
 
 All notable changes to **NVR (go2rtc)** are documented in this file.
 
+## [2.9.0] - 2026-12-27
+- **Go to a time**: tap the time in the player of *Playback*, press `G` or use **⋮ → Go to a time**, and type for example yesterday 14:35. When nothing was recorded then, the closest recording plays and you are told so.
+- **Fast timelapse for later**: it can begin up to 30 days ahead, for example before tomorrow's sunrise. A badge on the live picture shows it on the last day before, and it can be called off until it begins. A restart of the NVR does not matter.
+- **The microphone shows that it hears you**: while you talk through a camera, the ring around the button grows with your voice. When it hears nothing for 3 seconds, the page says so.
+- Fixed: a long name of the day made *Playback* a little wider than the window on some computers.
+
+## [2.8.5] - 2026-12-27
+- **A running fast timelapse can be seen**: a badge on the live picture, such as *Timelapse 12/1440*, opens it. The timelapse opens with the one that is running, shows the latest picture as it comes, a progress bar, the time left and when it ends.
+- It says so when the camera gives no picture, and why. Until now this was only in the log.
+- The latest picture is shown also when it is dark. In a dark room the preview stayed empty.
+
+## [2.8.4] - 2026-12-27
+- **Vibration only where it matters**, and even gentler: turning a camera, talking, starting or stopping a recording, a photo and deleting. Other buttons, lists and errors no longer vibrate.
+
+## [2.8.3] - 2026-12-27
+- **Vibration is much gentler**: a tiny tap when you press a button, a slightly longer one when recording starts or you take hold of something. In the Android app of Home Assistant it no longer uses the vibrations of the app, which are all as strong as a key press.
+
+## [2.8.2] - 2026-12-27
+- **Hold an arrow and the camera goes on turning**, step after step, until you let go.
+- **No black picture while a camera connects.** The last picture is shown, dimmed, until the live one is there; if it is older than a minute, with its time. The NVR takes it from the timelapse or the last recording, so go2rtc has no work with it. A lost connection keeps the last picture too.
+- **The circle with the arrows hides after a while on a phone** as well, a tap on the picture brings it back.
+- **Simpler timelapse**: only the camera, the period and the speed are in sight, the rest is under **More options**, which says what is chosen there.
+- **Vibration** when you press a button, turn a camera, start recording, take hold of something or get an error. In the app of Home Assistant it goes through the app, elsewhere through the browser, which only Android can do. Settings → Appearance → Vibration turns it off on this device.
+
+## [2.8.1] - 2026-12-27
+- **The arrows that turn a camera are a circle again** on a phone, too. It is almost transparent, at the right edge in the middle of the picture. Drag it wherever you like, on a phone also below the picture; the device remembers the place. The star in the middle has **Put the arrows back**.
+- The button next to the microphone hides the arrows on a phone as well.
+
 ## [2.8.0] - 2026-12-27
 - **Fast timelapse** for a storm, a sunset or building work: a picture every 5 seconds to 5 minutes, for 1 to 72 hours. It ends by itself, and a restart of the NVR does not stop it. ⋮ → Timelapse → Fast timelapse; afterwards it is in the menu Period, where it can be ended early, saved as a video or GIF, and deleted. The dialog says how many pictures and how much space it will take.
 - **Timelapse without dark pictures**: those on which nothing can be seen are left out by themselves, in the saved video too. The browser finds them, so the NVR has no work with it. A switch below the timelapse shows them again. Pictures from night vision stay.

@@ -65,7 +65,7 @@ The NVR keeps one connection per camera and shares it between recording, motion 
 - One button from a recording to the live picture of the same camera and back.
 - Recordings of Tapo cameras that Home Assistant copies from their SD cards, in the same timeline. Lock one and it stays for good.
 - Timelapse from one picture an hour: any period, hours and days, one camera or all, saved as a video or a GIF.
-- Fast timelapse of a storm or building work: a picture every few seconds for some hours.
+- Fast timelapse of a storm or building work: a picture every few seconds for some hours, at once or planned.
 - A slider for the current recording, and a timeline from days to minutes, with scrubbing, thumbnails and filters. Time without recordings is skipped.
 - A picture preview above the slider, before you jump there.
 - Fullscreen with controls. The layout scales with the window, from a phone to a large monitor.
@@ -211,6 +211,7 @@ If a camera records too much, mark the needless clips as **false alarms** and ap
 | `↑` / `↓` | Newer / older clip |
 | `,` / `.` | One frame back / forward |
 | `1`–`9` / `0` | One camera / all of them |
+| `G` | Go to a time in the recordings |
 | `N` | Live picture of the camera |
 | `T` | Hold to talk through the live camera |
 | Arrows | Turn the live camera, if it can |

@@ -14,6 +14,7 @@ export const texts = {
   ha_menu: 'Menü von Home Assistant',
   today: 'Heute',
   yesterday: 'Gestern',
+  tomorrow: 'Morgen',
   new: 'Neu',
   undo: 'Rückgängig',
   cancel: 'Abbrechen',
@@ -29,6 +30,10 @@ export const texts = {
   no_sound: 'Diese Aufnahme hat keinen Ton',
   camera: 'Kamera',
   day: 'Tag',
+  jump: 'Zu einer Zeit springen',
+  jump_time: 'Uhrzeit',
+  jump_future: 'Diese Zeit liegt in der Zukunft',
+  jump_near: 'Zu dieser Zeit wurde nichts aufgenommen. Die nächste Aufnahme: {time}',
 
   search_cameras: 'Kamera suchen',
   cols_auto: 'Automatische Anordnung',
@@ -165,15 +170,26 @@ export const texts = {
   tl_all_dark: 'Alle diese Bilder sind dunkel',
   fast: 'Schneller Zeitraffer',
   fast_on: 'läuft',
-  fast_until: 'Läuft bis {time}, alle {n} s ein Bild',
+  fast_progress: 'Läuft: {n} von {all} Bildern, noch {left}, bis {time}',
+  fast_failing: 'Das letzte Bild ist nicht angekommen.',
   fast_wait: 'Das erste Bild kommt gleich',
   fast_every: 'Alle {n} s ein Bild',
   fast_stop: 'Jetzt beenden',
   fast_start: 'Starten',
-  fast_started: 'Der schnelle Zeitraffer läuft',
-  fast_busy: 'Diese Kamera macht bereits einen schnellen Zeitraffer, oder der Datenträger ist voll',
+  fast_started: 'Der schnelle Zeitraffer läuft. Den Fortschritt sehen Sie hier und auf dem Livebild der Kamera.',
+  fast_busy: 'Diese Kamera hat bereits einen schnellen Zeitraffer, der läuft oder auf seine Zeit wartet, oder der Datenträger ist voll',
   fast_interval: 'Ein Bild alle',
   fast_length: 'Wie lange',
+  fast_begins: 'Beginnt',
+  fast_now: 'Sofort',
+  fast_later: 'Später',
+  fast_begin: 'Wann',
+  fast_planned: 'Geplant. Beginnt von selbst: {time}.',
+  fast_waits: 'geplant',
+  fast_not_yet: 'Hat noch nicht begonnen',
+  fast_plan: 'Beginnt: {from}, endet: {to}. Bilder: {n}.',
+  fast_cancel: 'Zeitraffer absagen',
+  fast_at: 'Zeitraffer um {time}',
   fast_seconds: '{n} s',
   fast_minutes: '{n} min',
   fast_hours: '{n} h',
@@ -193,6 +209,7 @@ export const texts = {
   talk_no_mic: 'Kein Mikrofon gefunden',
   talk_denied: 'Das Mikrofon ist für diese Seite nicht erlaubt',
   talk_failed: 'Keine Verbindung zum Lautsprecher. Nötig ist eine direkte Verbindung zu go2rtc: zu Hause oder über ein VPN.',
+  talk_silent: 'Das Mikrofon hört nichts. Ist es stumm oder von einer anderen App belegt?',
   talk_stream: 'Stream zum Sprechen',
   talk_stream_hint: 'Automatisch findet Kameras mit Zwei-Wege-Audio in go2rtc.',
   talk_none: 'Kein Sprechen',
@@ -208,6 +225,7 @@ export const texts = {
   ptz_delete: 'Position löschen',
   ptz_delete_text: 'Position {name} aus der Kamera löschen?',
   ptz_step: 'Schritt {n}°',
+  ptz_home: 'Pfeile zurücksetzen',
   ptz_off: 'Die Kamera lässt sich gerade nicht schwenken. Sie ist offline oder im Privatmodus.',
   ptz_from: 'Schwenken über Home Assistant',
   ptz_none: 'Kein Schwenken',
@@ -361,6 +379,9 @@ export const texts = {
   tl_cannot: 'Dieser Browser kann keine Videos erstellen',
   follow: 'Bewegung folgen',
   follow_hint: 'Die Kamera mit Bewegung wird von selbst groß',
+  last_picture: 'Letztes Bild: {time}',
+  haptic: 'Vibration',
+  haptic_hint: 'Sanft beim Schwenken, Sprechen, Aufnehmen, Fotografieren und Löschen',
   privacy: 'Privatmodus',
   night_vision: 'Nachtsicht',
   light: 'Licht',
@@ -425,6 +446,7 @@ export const texts = {
 
   did_settings: 'Einstellungen geändert',
   did_fast_on: 'Schneller Zeitraffer gestartet: {name}',
+  did_fast_plan: 'Schneller Zeitraffer geplant: {name}',
   did_fast_gone: 'Schneller Zeitraffer gelöscht: {name}',
   did_notify: 'Benachrichtigungen geändert',
   did_folder: 'Tapo-Aufnahmen von {name} geändert',
@@ -591,6 +613,11 @@ export const texts = {
 };
 
 export const news = {
+  '2.9.0': [
+    '<b>Zu einer Zeit springen</b>: Tippen Sie in den Aufnahmen auf die Uhrzeit unter dem Bild und geben Sie etwa gestern 14:35 ein.',
+    '<b>Schneller Zeitraffer für später</b>: Planen Sie ihn zum Beispiel für den morgigen Sonnenaufgang.',
+    '<b>Das Mikrofon zeigt, dass es Sie hört</b>: Der Ring um die Taste wächst mit Ihrer Stimme.',
+  ],
   '2.8.0': [
     '<b>Schneller Zeitraffer</b> von einem Gewitter oder Bauarbeiten: alle paar Sekunden ein Bild, einige Stunden lang, endet von selbst. ⋮ → Zeitraffer → Schneller Zeitraffer.',
     '<b>Zeitraffer ohne dunkle Bilder</b>: Bilder, auf denen nichts zu sehen ist, werden von selbst ausgelassen.',
@@ -619,9 +646,9 @@ export const help = {
     </ul>`],
   talk: ['Sprechen und Tapo-Steuerung', `
     <ul>
-      <li><b>Mikrofon</b>: Öffnen Sie eine Kamera, halten Sie die Taste und sprechen Sie. Nach dem Loslassen wird nichts mehr gesendet. Der Ton der Kamera ist solange stumm.</li>
+      <li><b>Mikrofon</b>: Öffnen Sie eine Kamera, halten Sie die Taste und sprechen Sie. Der Ring darum wächst mit Ihrer Stimme. Nach dem Loslassen wird nichts mehr gesendet. Der Ton der Kamera ist solange stumm.</li>
       <li>Nötig sind eine Kamera mit Zwei-Wege-Audio in go2rtc, eine Seite mit <b>https</b>, und Sie müssen zu Hause oder im VPN sein.</li>
-      <li><b>Pfeile</b> schwenken eine Tapo-Kamera, auf dem Telefon liegen sie unter dem Bild. Hinter dem <b>Stern</b> dazwischen sind die gespeicherten Positionen und die Schrittweite.</li>
+      <li><b>Pfeile</b> schwenken eine Tapo-Kamera, halten Sie einen, um weiterzuschwenken. Der Kreis lässt sich verschieben, verschwindet nach einer Weile und kommt beim Tippen auf das Bild zurück. Hinter dem <b>Stern</b> dazwischen sind die gespeicherten Positionen und die Schrittweite.</li>
       <li><b>⋮ der Kamera</b>: Privatmodus, Nachtsicht, Licht und Sirene, soweit vorhanden.</li>
       <li>All das läuft über die Integration „Tapo: Cameras Control“ in Home Assistant.</li>
     </ul>`],
@@ -630,6 +657,7 @@ export const help = {
       <li><b>Tippen Sie über dem Bild auf eine Kamera</b>, um nur diese zu sehen. <b>Alle</b> spielt sie im selben Moment ab; <kbd>⤢</kbd> vergrößert eine und behält die Zeit. <b>⋮ oben → Kameras auswählen</b> zeigt nur einige.</li>
       <li>Der <b>Regler</b> bewegt sich im aktuellen Clip, die <b>Zeitleiste</b> im ganzen Tag.</li>
       <li><b>Klicken Sie auf die Zeitleiste</b>, um diesen Moment oder den nächstgelegenen Clip abzuspielen. Ziehen Sie sie zum Umsehen, zoomen Sie mit dem Mausrad oder zwei Fingern.</li>
+      <li><b>Tippen Sie auf die Uhrzeit</b> unter dem Bild und geben Sie ein, wann Sie nachsehen möchten, zum Beispiel gestern 14:35.</li>
       <li>Ein Klick auf das Bild pausiert. Auf dem Telefon springt ein Doppeltippen am Rand 10 Sekunden.</li>
       <li><b>Geschwindigkeit</b> bis 16×. Zeit ohne Aufnahmen wird übersprungen.</li>
       <li><b>Live</b> zeigt dieselbe Kamera, wie sie jetzt aussieht.</li>
@@ -655,7 +683,7 @@ export const help = {
     <ul>
       <li><b>⋮ oben → Zeitraffer</b> bei Live oder Aufnahmen, oder ⋮ einer Kamera, spielt die Bilder ab, die jede Stunde oder je nach Einstellung alle 15 oder 30 Minuten entstehen. Wählen Sie Zeitraum, Stunden, Tage und Geschwindigkeit, eine Kamera oder alle. Dieselbe Tageszeit ist ruhiger als der ganze Tag.</li>
       <li>Der <b>Pfeil oben</b> im Zeitraffer speichert ihn als Video, GIF oder Bild. Das macht der Browser, das NVR hat damit keine Arbeit.</li>
-      <li><b>Schneller Zeitraffer</b> unten im selben Fenster macht einige Stunden lang alle paar Sekunden ein Bild, zum Beispiel von einem Gewitter, und endet von selbst. Sie finden ihn dann unter Zeitraum. Bilder, auf denen nichts zu sehen ist, werden ausgelassen.</li>
+      <li><b>Schneller Zeitraffer</b> unten im selben Fenster macht einige Stunden lang alle paar Sekunden ein Bild, zum Beispiel von einem Gewitter, und endet von selbst. Er kann auch später beginnen, etwa vor Sonnenaufgang. Solange er läuft, zeigt ein Schild auf dem Livebild die Zahl der Bilder; tippen Sie darauf, um das neueste und die verbleibende Zeit zu sehen. Bilder, auf denen nichts zu sehen ist, werden ausgelassen.</li>
       <li>Die ersten Bilder erscheinen nach einigen Stunden. Ein Jahr einer Kamera belegt etwa 400 MB.</li>
       <li><b>Live → ⋮ oben → Karte für ein Dashboard</b> bringt eine Live-Kamera mit ihren letzten Ereignissen auf ein Dashboard von Home Assistant. Nur dessen Administrator kann sie hinzufügen.</li>
     </ul>`],
@@ -704,6 +732,7 @@ export const help = {
       <dt><kbd>↑</kbd> <kbd>↓</kbd></dt><dd>neuerer oder älterer Clip, live die Kamera schwenken</dd>
       <dt><kbd>,</kbd> <kbd>.</kbd></dt><dd>ein Einzelbild zurück oder vor</dd>
       <dt><kbd>1</kbd>–<kbd>9</kbd> <kbd>0</kbd></dt><dd>eine Kamera wählen, alle Kameras</dd>
+      <dt><kbd>G</kbd></dt><dd>in den Aufnahmen zu einer Zeit springen</dd>
       <dt><kbd>N</kbd></dt><dd>von der Aufnahme zum Live-Bild</dd>
       <dt><kbd>T</kbd></dt><dd>halten, um über die Live-Kamera zu sprechen</dd>
       <dt><kbd>S</kbd></dt><dd>Bild speichern</dd>

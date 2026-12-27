@@ -4,6 +4,7 @@ import { api, attempt, bytes, clock, dateShort, dayName, dayStart, h, hideToast,
 import { t } from './i18n.js';
 import { can, state } from './state.js';
 import { clips } from './clips.js';
+import { buzz } from './haptic.js';
 import { confirmDialog, openDialog } from './dialogs.js';
 
 const KEEPS = 24 * 3600e3, UNDO_MS = 8000;
@@ -13,6 +14,7 @@ const tell = (name, ids) => document.dispatchEvent(new CustomEvent(name, { detai
 export const deleteClips = (all, before = () => {}) => attempt(async () => {
   const ids = all.filter(id => !clips.get(id)?.locked), locked = all.length - ids.length;
   if (!ids.length) return toast(t('is_locked'), true);
+  buzz();
   before(ids);
   const res = await api.post('api/recordings/bulk-delete', { ids });
   if (res.deleted === ids.length) tell('deleted', ids);

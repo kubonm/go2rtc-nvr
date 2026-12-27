@@ -277,23 +277,25 @@ select option { background: var(--card-background-color); color: var(--primary-t
 /* Talking while the button is held */
 .play-btn.talk { background: rgba(255, 255, 255, .15); color: inherit; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 .play-btn.talk.ready { box-shadow: 0 0 0 2px var(--success-color); }
-.play-btn.talk.talking { background: var(--error-color); color: #fff; animation: pulse 1.6s ease-in-out infinite; }
+/* The ring grows with the voice, far enough to be seen around a finger. */
+.play-btn.talk.talking { position: relative; z-index: 1; background: var(--error-color); color: #fff; box-shadow: 0 0 0 calc(2px + var(--level, 0) * 22px) color-mix(in srgb, var(--error-color) 45%, transparent); transition: box-shadow .1s linear; }
 .play-btn.talk.connecting { box-shadow: 0 0 0 2px var(--warning-color); animation: pulse 1s ease-in-out infinite; }
 
-/* Arrows that turn the camera, over the picture */
-.ptz { position: absolute; right: 12px; top: 12px; z-index: 5; display: grid; grid-template-columns: repeat(3, auto); padding: 4px; border-radius: 50%; background: rgba(0, 0, 0, .45); color: #fff; --hover: rgba(255, 255, 255, .2); transition: opacity .2s; }
-.ptz .icon-btn { width: calc(40px * var(--k)); height: calc(40px * var(--k)); padding: calc(8px * var(--k)); color: inherit; touch-action: manipulation; }
+/* Arrows that turn the camera, over the picture. They can be dragged, see float.js. */
+.ptz { position: absolute; inset: 0 12px 0 auto; height: fit-content; margin: auto 0; z-index: 5; display: grid; grid-template-columns: repeat(3, auto); padding: 4px; border-radius: 50%; background: rgba(0, 0, 0, .1); color: #fff; --hover: rgba(255, 255, 255, .2); transition: opacity .2s, background .2s; cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.ptz.dragged { background: rgba(0, 0, 0, .35); }
+.ptz .icon { filter: drop-shadow(0 0 1px rgba(0, 0, 0, .9)) drop-shadow(0 1px 2px rgba(0, 0, 0, .6)); } /* nothing else separates it from a bright picture */
+.ptz.outside { background: color-mix(in srgb, var(--card-background-color) 60%, color-mix(in srgb, var(--primary-color) 14%, transparent)); color: var(--primary-text-color); }
+.ptz.outside .icon { filter: drop-shadow(0 0 2px var(--card-background-color)); }
+.ptz.dragged, .ptz.dragged .icon-btn { cursor: grabbing; }
+.ptz .held { background: rgba(255, 255, 255, .25); border-radius: 50%; }
+.ptz .icon-btn { width: calc(40px * var(--k)); height: calc(40px * var(--k)); padding: calc(8px * var(--k)); color: inherit; touch-action: none; }
 .ptz .icon { width: 100%; height: 100%; }
 .ptz [data-way="up"], .ptz [data-way="down"] { grid-column: 2; }
 .ptz [data-way="left"] { grid-column: 1; }
 #live-ptz[aria-pressed="true"] { color: var(--primary-color); }
 @media (pointer: fine) { .ptz .icon-btn { width: calc(32px * var(--k)); height: calc(32px * var(--k)); padding: calc(5px * var(--k)); } }
 .idle .ptz { opacity: 0; pointer-events: none; }
-/* Among the buttons of a phone, where it covers nothing */
-.transport .ptz.row { position: static; display: flex; padding: 0; border-radius: 26px; background: color-mix(in srgb, var(--primary-color) 12%, transparent); color: var(--primary-text-color); opacity: 1; pointer-events: auto; }
-.transport .ptz.row .icon-btn { width: 44px; height: 52px; padding: 10px; }
-.transport .ptz.row #ptz-menu { color: var(--primary-color); }
-
 /* Timelapse */
 dialog.timelapse { width: min(1100px, 95vw); }
 .tl-picture { background: #000; border-radius: 8px; overflow: hidden; }
@@ -308,8 +310,14 @@ dialog.timelapse { width: min(1100px, 95vw); }
 .tl-options .field-box { width: 100%; min-width: 0; text-overflow: ellipsis; }
 .tl-fast, .tl-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; padding-top: 12px; }
 .tl-options .wide { grid-column: 1 / -1; }
+.tl-fast .bar { flex: 1 0 100%; height: 8px; margin: 0; }
+.tl-fast .danger-text { flex: 1 0 100%; }
 .tl-fast span { flex: 1 1 260px; color: var(--secondary-text-color); }
 .tl-foot { justify-content: space-between; }
+.tl-more { margin-top: 12px; }
+.tl-more summary small { padding-left: 8px; }
+.tl-more .switch { margin-top: 12px; }
+.tl-foot:empty { display: none; }
 .tl-span { grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; max-width: 420px; }
 .code { margin: 8px 0 16px; padding: 12px 16px; border-radius: 8px; background: var(--ha-color-form-background); font: 13px/1.5 ui-monospace, monospace; overflow-x: auto; }
 
@@ -354,12 +362,14 @@ dialog.timelapse { width: min(1100px, 95vw); }
 
 /* Zooming with the wheel or two fingers */
 .zoomable { overflow: hidden; touch-action: pan-y; }
-.zoomable video { transform-origin: 0 0; }
+.zoomable :is(video, canvas) { transform-origin: 0 0; }
 .zoomed { cursor: grab !important; touch-action: none; }
 .zoomed:active { cursor: grabbing !important; }
 .zoom-mark { position: absolute; left: 8px; top: 8px; z-index: 2; height: 32px; padding: 0 12px; border: 0; border-radius: 16px; background: rgba(0, 0, 0, .6); color: #fff; font-weight: 500; font-variant-numeric: tabular-nums; }
 .cam-view { position: relative; aspect-ratio: 16 / 9; background: #000; color: #fff; cursor: pointer; }
 .cam-view video { width: 100%; height: 100%; display: block; object-fit: contain; }
+.cam-view > canvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+.cam-note .when:empty { display: none; }
 .cam-foot { position: absolute; inset: auto 0 0; display: flex; align-items: center; min-height: 48px; padding: 4px 4px 4px 16px; background: var(--ha-picture-card-background-color); cursor: default; }
 .cam-name { flex: 1; min-width: 0; font-size: 16px; font-weight: 500; line-height: 1.3; }
 .cam-name span, .cam-name small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -376,6 +386,10 @@ dialog.timelapse { width: min(1100px, 95vw); }
 .badge.rec { --c: var(--error-color); }
 .badge.rec::before { animation: pulse 1.6s ease-in-out infinite; }
 .badge.motion { --c: var(--warning-color); }
+.cam-badges .marks { display: contents; }
+.badge.fast { --c: var(--primary-color); position: relative; border: 0; font-family: inherit; cursor: pointer; pointer-events: auto; }
+.badge.fast::before { animation: pulse 1.6s ease-in-out infinite; }
+.badge.fast::after { content: ''; position: absolute; inset: -8px; }
 @keyframes pulse { 50% { opacity: .3; } }
 .cam-note { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 12px 12px 52px; text-align: center; color: #ccc; background: rgba(0, 0, 0, .55); }
 .cam-note .chips { justify-content: center; }
@@ -426,11 +440,12 @@ dialog.timelapse { width: min(1100px, 95vw); }
 }
 .pb-toolbar { grid-area: tools; margin: 0; min-width: 0; }
 .pb-toolbar .chips { flex-basis: 260px; }
-.day-nav { display: flex; align-items: center; flex: none; }
-.day-nav .icon-btn { width: 40px; height: 40px; padding: 8px; }
-.day-btn { display: inline-flex; align-items: center; gap: 8px; height: 40px; padding: 0 8px; border: 0; border-radius: 8px; background: none; font-size: 16px; white-space: nowrap; }
-.day-btn .icon { width: 20px; height: 20px; color: var(--secondary-text-color); }
-.day-nav .btn { margin-left: 4px; }
+.day-nav { display: flex; align-items: center; min-width: 0; }
+.day-nav .icon-btn { flex: none; width: 40px; height: 40px; padding: 8px; }
+.day-btn { min-width: 0; display: inline-flex; align-items: center; gap: 8px; height: 40px; padding: 0 8px; border: 0; border-radius: 8px; background: none; font-size: 16px; white-space: nowrap; }
+.day-btn span { overflow: hidden; text-overflow: ellipsis; }
+.day-btn .icon { flex: none; width: 20px; height: 20px; color: var(--secondary-text-color); }
+.day-nav .btn { margin-left: 4px; flex: none; }
 @media (hover: hover) { .day-btn:hover { background: var(--hover); } }
 .pb-stage-wrap { grid-area: stage; position: relative; min-height: 0; background: #000; border-radius: var(--ha-card-border-radius); overflow: hidden; }
 .pb-stage-wrap .empty { position: absolute; inset: 0; justify-content: center; color: #aaa; }
@@ -491,6 +506,8 @@ dialog.timelapse { width: min(1100px, 95vw); }
 .controls-row .btn, .timeline-tools .segmented button { font-size: calc(14px * var(--kt)); }
 .timeline-tools .segmented { height: calc(32px * var(--k)); }
 .now-playing { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 12px; padding-left: 8px; }
+.now-playing button { flex: none; margin: 0 -8px; padding: 6px 8px; border: 0; border-radius: 8px; background: none; color: inherit; font-family: inherit; font-weight: 500; cursor: pointer; }
+.now-playing button:hover { background: color-mix(in srgb, currentColor 10%, transparent); }
 .now-playing span { font-size: calc(14px * var(--kt)); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--secondary-text-color); }
 .clock { font-size: calc(22px * var(--k)); font-weight: 400; line-height: 1.2; font-variant-numeric: tabular-nums; }
 .play-btn { width: calc(44px * var(--k)); height: calc(44px * var(--k)); margin: 0 4px; padding: calc(10px * var(--k)); border: 0; border-radius: 50%; background: var(--primary-color); color: var(--text-primary-color); }
@@ -780,6 +797,7 @@ kbd { padding: 1px 6px; border-radius: 4px; background: var(--ha-color-fill-neut
   .live:not(.solo):not(.full) .cam { border-radius: var(--ha-card-border-radius); }
   .live:not(.solo):not(.full) .empty { position: static; }
   .live .now-playing .live-mark { display: inline-flex; }
+  .live.solo:not(.full) .pb-stage-wrap { overflow: visible; } /* the arrows may lie below the picture */
   .live:not(.full) .play-btn.rec:not(.on) { background: color-mix(in srgb, var(--error-color) 15%, transparent); }
   .live:not(.full) .play-btn.talk:not(.talking) { background: color-mix(in srgb, var(--primary-color) 15%, transparent); color: var(--primary-color); }
   #live-all { display: none; } /* the switch above does the same */

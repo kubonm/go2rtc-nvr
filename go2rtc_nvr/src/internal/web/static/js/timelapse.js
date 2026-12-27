@@ -2,13 +2,14 @@
 // camera or of all of them side by side, for any period, time and days.
 import { addDays, api, attempt, bytes, clockShort, dateLong, dateShort, dayKey, duration, h, icon, iconButton, parseDay, pref, pressed, setIcon, toast, url } from './util.js';
 import { lang, t } from './i18n.js';
-import { can, inUse } from './state.js';
+import { can, inUse, state } from './state.js';
+import { problem } from './problems.js';
 import { confirmDialog, openDialog, select, toggle } from './dialogs.js';
-import { openFast } from './fast.js';
+import { openFast, when } from './fast.js';
 import { openRecording } from './playback.js';
 import { clockOf, openExport, SPEEDS, time } from './tlexport.js';
 
-const DAY = 864e5, AHEAD = 24, LOADS = 4, DARK = 30, GROW = 3000;
+const DAY = 864e5, AHEAD = 24, LOADS = 4, DARK = 30, GROW = 1000;
 const RANGES = { day: 1, week: 7, month: 31, quarter: 92, year: 366, all: Infinity };
 const PARTS = { '': [0, 23], light: [7, 18], dark: [19, 6] }; // hours, both included
 
@@ -16,8 +17,14 @@ const PARTS = { '': [0, 23], light: [7, 18], dark: [19, 6] }; // hours, both inc
 export const hasTimelapse = c => can('view', c.id) && (c.timelapse || can('control', c.id));
 const cameras = () => inUse('view').filter(hasTimelapse);
 
+/** How many pictures a fast one will have in the end. */
+export const fastTotal = f => Math.max(f.pictures || 0, Math.round((Date.parse(f.to) - Date.parse(f.from)) / 1000 / f.seconds));
+
+/** One that runs or begins within a day is what the user looks for. */
+export const soon = f => !!f && (f.planned ? Date.parse(f.from) - Date.now() < DAY : f.running ?? true);
+
 /** For the menu at the top. The camera can be changed in the dialog. */
-export const timelapseItem = () => cameras().length > 0 && { icon: 'timelapse', label: t('timelapse'), run: () => openTimelapse(cameras().find(c => c.timelapse) || cameras()[0]) };
+export const timelapseItem = () => cameras().length > 0 && { icon: 'timelapse', label: t('timelapse'), run: () => openTimelapse(cameras().find(c => soon(c.fast)) || cameras().find(c => c.timelapse) || cameras()[0]) };
 
 /**
  * Chooses pictures by {from, to, hours: [first, last], days, step in minutes}. The same hour as
@@ -143,11 +150,12 @@ export const openTimelapse = first => attempt(async () => {
   const runs = h('optgroup', { label: t('fast') });
   /** Offers the fast ones of the chosen camera. */
   const offer = () => {
-    runs.replaceChildren(...runsOf(camera.value).map(r => h('option', { value: r.id }, `${dateShort(Date.parse(r.from))} ${clockShort(Date.parse(r.from))} – ${clockShort(Date.parse(r.to))}${r.running ? ' · ' + t('fast_on') : ''}`)));
+    runs.replaceChildren(...runsOf(camera.value).map(r => h('option', { value: r.id }, `${dateShort(Date.parse(r.from))} ${clockShort(Date.parse(r.from))} – ${clockShort(Date.parse(r.to))}${r.running ? ' · ' + t('fast_on') : r.planned ? ' · ' + t('fast_waits') : ''}`)));
     if (runs.children.length) range.append(runs); else runs.remove();
   };
   offer();
-  if (!frames.names.length && runs.children.length) range.value = runs.children[0].value;
+  const going = runsOf(first.id).find(soon) || (!frames.names.length && runsOf(first.id)[0]);
+  if (going) range.value = going.id;
   const run1 = () => runsOf(camera.value).find(r => r.id === range.value);
   const step = box('tl_step', ['', '30', '60', '180'].map(n => [n, t('tl_step_' + (n || 'all'))]), '');
   const speed = select(SPEEDS.map(n => [n, t('tl_per_second', { n })]), SPEEDS.includes(pref.get('tl.speed', 10)) ? pref.get('tl.speed', 10) : 10, { class: 'field-box', title: t('tl_speed'), 'aria-label': t('tl_speed') });
@@ -158,9 +166,13 @@ export const openTimelapse = first => attempt(async () => {
   const ownDates = span(from, to), ownHours = span(since, until);
 
   const skip = toggle(t('tl_skip_dark'), { checked: pref.get('tl.skipdark', true), onchange: e => { pref.set('tl.skipdark', e.target.checked); choose(); } });
-  const skips = () => skip.firstChild.checked;
-  const fastState = h('span', {}), fastStop = h('button', { type: 'button', class: 'btn plain', onclick: () => endFast() }, t('fast_stop')), fastDelete = h('button', { type: 'button', class: 'btn plain danger', onclick: () => deleteFast() }, t('delete'));
-  const fastLine = h('div', { class: 'tl-fast', hidden: true }, fastState, fastStop, fastDelete);
+  const skips = () => skip.firstChild.checked && !run1()?.running; // the latest one is shown as it is
+  // What is chosen in the closed part is told next to its title.
+  const chosen = h('small', { class: 'muted' });
+  const more = h('details', { class: 'tl-more' }, h('summary', {}, t('more'), chosen), h('div', { class: 'tl-options' }, part, days, step, ownHours), skip);
+  const fastState = h('span', {}), fastStop = h('button', { type: 'button', class: 'btn plain', onclick: () => endFast() }), fastDelete = h('button', { type: 'button', class: 'btn plain danger', onclick: () => deleteFast() }, t('delete'));
+  const fastBar = h('div', { class: 'bar' }, h('i', { style: '--c:var(--primary-color)' })), fastWrong = h('div', { class: 'danger-text', hidden: true });
+  const fastLine = h('div', { class: 'tl-fast', hidden: true }, fastBar, fastWrong, fastState, fastStop, fastDelete);
 
   let shown = [], left = new Set(), at = 0, playing = false, timer = 0, loading = 0, closed = false, turn = 0, batch = 0;
   const loaded = new Map(); // name -> images, or null while they load
@@ -243,7 +255,9 @@ export const openTimelapse = first => attempt(async () => {
       frames = other;
       source = key;
     }
+    more.hidden = !!fast?.running;
     part.hidden = days.hidden = step.hidden = !!fast;
+    chosen.textContent = fast ? '' : [part, days, step].filter(el => el.value).map(el => el.selectedOptions[0].textContent).join(' · ');
     if (fast) ownHours.hidden = true;
     range.classList.toggle('wide', !!fast);
     showFast();
@@ -261,24 +275,35 @@ export const openTimelapse = first => attempt(async () => {
     });
     seek.max = Math.max(0, shown.length - 1);
     seek.disabled = shown.length < 2;
-    at = 0;
+    at = fast?.running ? seek.max : 0; // the latest picture, while it grows
     if (!shown.length) g.clearRect(0, 0, canvas.width, canvas.height);
     draw();
     summary();
-    run(true);
-    if (!shown.length) label.textContent = t(fast?.running ? 'fast_wait' : 'tl_nothing');
+    if (!fast?.running) run(true);
+    if (!shown.length) label.textContent = t(fast?.running ? 'fast_wait' : fast?.planned ? 'fast_not_yet' : 'tl_nothing');
   });
 
   // The part for fast timelapses.
   let source = first.id;
   const fastURL = () => `api/cameras/${encodeURIComponent(camera.value)}/fast/${run1().id}`;
+  /** What the NVR says about it every second. */
+  const liveOf = f => { const now = state.cameras.find(c => c.id === camera.value)?.fast; return now?.id === f.id ? now : null; };
   function showFast() {
     const f = run1();
     fastLine.hidden = !f;
     if (!f) return;
-    fastState.textContent = t(f.running ? 'fast_until' : 'fast_every', { time: clockShort(Date.parse(f.to)), n: f.seconds }) + (f.bytes ? ' · ' + bytes(f.bytes) : '');
-    fastStop.hidden = !f.running || !can('control', camera.value);
-    fastDelete.hidden = !can('delete', camera.value);
+    const now = liveOf(f), from = Date.parse(f.from), to = Date.parse(f.to), left = Math.max(1, Math.ceil((to - Date.now()) / 60e3));
+    fastBar.hidden = !f.running;
+    fastWrong.hidden = !f.running || !now?.failing;
+    if (f.running) {
+      fastBar.firstChild.style.width = `${Math.min(100, Math.max(0, (Date.now() - from) / (to - from) * 100))}%`;
+      fastState.textContent = t('fast_progress', { n: Math.max(now?.pictures || 0, frames.names.length), all: fastTotal(f), left: `${left >= 60 ? Math.floor(left / 60) + ' h ' : ''}${left % 60} min`, time: clockShort(to) });
+      if (now?.failing) fastWrong.textContent = t('fast_failing') + (now.error ? ' ' + problem(now.error) : '');
+    } else if (f.planned) fastState.textContent = t('fast_plan', { from: when(from), to: when(to), n: fastTotal(f) });
+    else fastState.textContent = t('fast_every', { n: f.seconds }) + (f.bytes ? ' · ' + bytes(f.bytes) : '');
+    fastStop.textContent = t(f.planned ? 'fast_cancel' : 'fast_stop');
+    fastStop.hidden = !(f.running || f.planned) || !can('control', camera.value);
+    fastDelete.hidden = f.planned || !can('delete', camera.value);
   }
   /** Reads the list of the camera again and opens one of its fast timelapses, or the usual one. */
   const reread = async (id, chosen) => {
@@ -291,30 +316,42 @@ export const openTimelapse = first => attempt(async () => {
     await choose();
   };
   const begin = () => openFast({ cams: all.filter(c => can('control', c.id)), cam: camera.value || first.id, started: (id, f) => reread(id, f.id) });
-  const endFast = () => attempt(async () => { await api.post(fastURL() + '/stop'); await reread(camera.value, range.value); });
+  const endFast = () => attempt(async () => { const f = run1(); await api.post(fastURL() + '/stop'); await reread(camera.value, f.planned ? '' : f.id); });
   const deleteFast = () => attempt(async () => {
     const f = run1();
     if (!await confirmDialog(t('fast_delete'), t('fast_delete_text', { n: f.pictures }), t('delete'))) return;
     await api.del(fastURL());
     await reread(camera.value);
   });
-  /** One that is still running gets longer while it is open. */
-  let looked = 0;
+  /** One that is still running gets longer while it is open. The latest picture follows, unless the user looks at another one. */
+  let seen = '', reading = false;
   const grow = setInterval(() => {
     const f = run1(), mine = turn;
-    if (!f?.running || document.hidden || (shown.length && Date.now() - looked < 3 * GROW)) return;
-    looked = Date.now();
-    if (Date.now() > Date.parse(f.to)) { f.running = false; showFast(); offer(); range.value = f.id; }
-    readRun(all.find(c => c.id === camera.value), f.id).then(now => {
+    if (f?.planned && !reading && liveOf(f)?.planned === false) { // it has begun
+      reading = true;
+      return void attempt(() => reread(camera.value, f.id)).finally(() => { reading = false; });
+    }
+    if (!f?.running || document.hidden || reading) return;
+    const now = liveOf(f);
+    if (now) seen = f.id;
+    else if (seen === f.id || Date.now() > Date.parse(f.to)) { // it has ended
+      f.running = false;
+      return void attempt(() => reread(camera.value, f.id));
+    }
+    showFast();
+    if (!now || now.pictures === frames.names.length) return;
+    reading = true;
+    readRun(all.find(c => c.id === camera.value), f.id).then(grown => {
       if (closed || mine !== turn) return;
-      const had = new Set(frames.names), more = now.names.filter(name => !had.has(name));
-      frames = now;
+      const had = new Set(frames.names), more = grown.names.filter(name => !had.has(name)), latest = !playing && at >= shown.length - 1;
+      frames = grown;
       shown.push(...more);
       seek.max = Math.max(0, shown.length - 1);
       seek.disabled = shown.length < 2;
+      if (latest) at = Number(seek.max);
       summary();
       draw();
-    }, () => {});
+    }, () => {}).finally(() => { reading = false; });
   }, GROW);
 
   camera.onchange = () => { offer(); if (!range.value) range.value = 'week'; choose(); };
@@ -330,9 +367,10 @@ export const openTimelapse = first => attempt(async () => {
       h('div', { class: 'tl-picture' }, canvas),
       h('div', { class: 'seek' }, h('div', {}, seek)),
       h('div', { class: 'tl-row' }, play, loop, h('div', { class: 'tl-now' }, label, sum)),
-      h('div', { class: 'tl-options' }, all.length > 1 && camera, range, part, days, step, speed, ownDates, ownHours),
       fastLine,
-      h('div', { class: 'tl-foot' }, skip, all.some(c => can('control', c.id)) && h('button', { type: 'button', class: 'btn plain', onclick: begin }, icon('timelapse'), t('fast') + '…')),
+      h('div', { class: 'tl-options' }, all.length > 1 && camera, range, speed, ownDates),
+      more,
+      h('div', { class: 'tl-foot' }, all.some(c => can('control', c.id)) && h('button', { type: 'button', class: 'btn plain', onclick: begin }, icon('timelapse'), t('fast') + '…')),
     ],
     onClose: () => { closed = true; clearTimeout(timer); clearInterval(grow); loaded.clear(); },
   });

@@ -2,6 +2,7 @@ package web
 
 import (
 	"net/http"
+	"os"
 	"slices"
 	"strings"
 
@@ -136,7 +137,9 @@ func (s *Server) recordCamera(w http.ResponseWriter, r *http.Request) error {
 	if err := worker.SetManualRecording(in.Recording); err != nil {
 		return statusError{http.StatusConflict, err}
 	}
-	return ok(w, from(r).status(worker.Status()))
+	st := worker.Status()
+	st.Fast = s.mgr.FastProgress(st.ID)
+	return ok(w, from(r).status(st))
 }
 
 func (s *Server) cameraSnapshot(w http.ResponseWriter, r *http.Request) error {
@@ -170,6 +173,24 @@ func (s *Server) cameraTuning(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	return ok(w, tuning)
+}
+
+// lastPicture is the latest one on the disk, so go2rtc has no work with it. It is
+// shown until the live picture is there.
+func (s *Server) lastPicture(w http.ResponseWriter, r *http.Request) {
+	name, at, found := s.store.LastPicture(r.PathValue("id"))
+	if !found {
+		http.NotFound(w, r)
+		return
+	}
+	f, err := os.Open(name)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	defer f.Close()
+	w.Header().Set("Cache-Control", "no-store")
+	http.ServeContent(w, r, "last.jpg", at, f)
 }
 
 // timelapse lists the pictures taken every hour, by their local time.

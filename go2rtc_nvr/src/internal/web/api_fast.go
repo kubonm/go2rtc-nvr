@@ -3,22 +3,28 @@ package web
 import (
 	"net/http"
 	"strings"
+	"time"
 )
 
-// startFast begins a fast timelapse, which ends by itself.
+// startFast begins a fast timelapse, at once or later. It ends by itself.
 func (s *Server) startFast(w http.ResponseWriter, r *http.Request) error {
 	var in struct {
-		Seconds int `json:"seconds"`
-		Minutes int `json:"minutes"`
+		From    time.Time `json:"from"` // zero is now
+		Seconds int       `json:"seconds"`
+		Minutes int       `json:"minutes"`
 	}
 	if err := readJSON(r, &in); err != nil {
 		return err
 	}
-	run, err := s.mgr.StartFast(r.PathValue("id"), in.Seconds, in.Minutes)
+	run, err := s.mgr.StartFast(r.PathValue("id"), in.From, in.Seconds, in.Minutes)
 	if err != nil {
 		return err
 	}
-	s.did(r, "fast_on", s.cameraName(r.PathValue("id")))
+	what := "fast_on"
+	if run.Planned {
+		what = "fast_plan"
+	}
+	s.did(r, what, s.cameraName(r.PathValue("id")))
 	return writeJSON(w, http.StatusCreated, run)
 }
 

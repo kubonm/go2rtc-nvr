@@ -53,17 +53,17 @@ const TOPICS = [
 
   { id: 'talk', view: 'live', icon: 'mic', show: () => can('control'), en: ['Talking and Tapo controls', `
     <ul>
-      <li><b>Microphone</b>: open one camera, hold the button and talk. Nothing is sent after you let go. The camera is muted meanwhile.</li>
+      <li><b>Microphone</b>: open one camera, hold the button and talk. The ring around it grows with your voice. Nothing is sent after you let go. The camera is muted meanwhile.</li>
       <li>Talking needs a camera with two-way audio in go2rtc, a page with <b>https</b>, and you at home or on a VPN.</li>
-      <li><b>Arrows</b> turn a Tapo camera, on a phone they are below the picture. The <b>star</b> between them holds the saved positions and the size of a step.</li>
+      <li><b>Arrows</b> turn a Tapo camera; hold one to go on turning. Drag their circle to another place if you like. It hides after a while, a tap on the picture brings it back. The <b>star</b> between them holds the saved positions and the size of a step.</li>
       <li><b>⋮ of the camera</b>: privacy mode, night vision, light and siren, as far as it has them.</li>
       <li>All of this goes through the integration “Tapo: Cameras Control” in Home Assistant.</li>
     </ul>`],
   sk: ['Rozprávanie a ovládanie Tapo', `
     <ul>
-      <li><b>Mikrofón</b>: otvorte jednu kameru, podržte tlačidlo a hovorte. Po pustení sa už nič neposiela. Zvuk z kamery je zatiaľ stíšený.</li>
+      <li><b>Mikrofón</b>: otvorte jednu kameru, podržte tlačidlo a hovorte. Krúžok okolo neho rastie s vaším hlasom. Po pustení sa už nič neposiela. Zvuk z kamery je zatiaľ stíšený.</li>
       <li>Treba kameru s obojsmerným zvukom v go2rtc, stránku cez <b>https</b> a byť doma alebo na VPN.</li>
-      <li><b>Šípky</b> otáčajú Tapo kameru, na telefóne sú pod obrazom. Pod <b>hviezdičkou</b> medzi nimi sú uložené polohy a veľkosť kroku.</li>
+      <li><b>Šípky</b> otáčajú Tapo kameru, podržaním sa otáča ďalej. Kruh sa dá potiahnuť inam, po chvíli sa skryje a ťuknutie na obraz ho vráti. Pod <b>hviezdičkou</b> medzi nimi sú uložené polohy a veľkosť kroku.</li>
       <li><b>⋮ pri kamere</b>: súkromný režim, nočné videnie, svetlo a siréna, podľa toho, čo má.</li>
       <li>Toto všetko ide cez rozšírenie „Tapo: Cameras Control“ v Home Assistante.</li>
     </ul>`] },
@@ -73,6 +73,7 @@ const TOPICS = [
       <li><b>Tap a camera</b> above the picture to see only that one, <b>All</b> plays them at the same moment; <kbd>⤢</kbd> enlarges one and keeps the time. <b>⋮ at the top → Choose cameras</b> shows some of them.</li>
       <li>The <b>slider</b> moves within the current clip, the <b>timeline</b> through the whole day.</li>
       <li><b>Click the timeline</b> to play that moment, or the closest clip. Drag it to look around, zoom with the wheel or two fingers.</li>
+      <li><b>Tap the time</b> under the picture to type when you want to look, for example yesterday 14:35.</li>
       <li>A click on the picture pauses. On a phone, a double tap on its side skips 10 seconds.</li>
       <li><b>Speed</b> up to 16×. Time without recordings is skipped.</li>
       <li><b>Live</b> shows the same camera as it is now.</li>
@@ -82,6 +83,7 @@ const TOPICS = [
       <li><b>Ťuknite na kameru</b> nad obrazom a uvidíte len ju. <b>Všetky</b> ich prehrá v tom istom okamihu, <kbd>⤢</kbd> jednu zväčší a čas zostane. Len niektoré ukáže <b>⋮ hore → Vybrať kamery</b>.</li>
       <li><b>Posuvník</b> posúva v práve prehrávanom klipe, <b>časová os</b> v celom dni.</li>
       <li><b>Kliknutím na časovú os</b> spustíte daný okamih alebo najbližší klip. Ťahaním sa po nej pozeráte, kolieskom alebo dvoma prstami približujete.</li>
+      <li><b>Ťuknite na čas</b> pod obrazom a napíšte, kedy sa chcete pozrieť, napríklad včera 14:35.</li>
       <li>Kliknutie na obraz pozastaví. V telefóne dvojité ťuknutie na okraj obrazu preskočí 10 sekúnd.</li>
       <li><b>Rýchlosť</b> až 16×. Čas bez záznamu sa preskakuje.</li>
       <li><b>Naživo</b> ukáže tú istú kameru, ako vyzerá teraz.</li>
@@ -127,7 +129,7 @@ const TOPICS = [
     <ul>
       <li><b>⋮ at the top → Timelapse</b> in Live or Playback, or ⋮ of a camera, plays the pictures taken every hour, or every 15 or 30 minutes as set for the camera. Choose the period, hours, days and speed, one camera or all. The same time of day is calmer than the whole day.</li>
       <li>The <b>arrow at the top</b> of the timelapse saves it as a video, a GIF or a picture. The browser makes it, so the NVR has no work with it.</li>
-      <li><b>Fast timelapse</b> at the bottom of the same window takes a picture every few seconds for some hours, for example of a storm, and ends by itself. You find it under Period then. Pictures on which nothing can be seen are left out.</li>
+      <li><b>Fast timelapse</b> at the bottom of the same window takes a picture every few seconds for some hours, for example of a storm, and ends by itself. It can also begin later, such as before sunrise. While it runs, a badge on the live picture says how many pictures there are; tap it to see the latest one and the time left. Pictures on which nothing can be seen are left out.</li>
       <li>The first pictures appear after a few hours. A year of one camera takes about 400 MB.</li>
       <li><b>Live → ⋮ at the top → Card for a dashboard</b> puts a live camera with its latest events on a dashboard of Home Assistant. Only its administrator can add it.</li>
     </ul>`],
@@ -135,7 +137,7 @@ const TOPICS = [
     <ul>
       <li><b>⋮ hore → Časozber</b> v Naživo a Záznamoch, alebo ⋮ pri kamere, prehrá obrázky odkladané každú hodinu, alebo po 15 či 30 minútach podľa nastavenia kamery. Zvoľte obdobie, hodiny, dni a rýchlosť, jednu kameru alebo všetky. Rovnaká hodina každý deň je pokojnejšia než celý deň.</li>
       <li><b>Šípka hore</b> v časozbere ho uloží ako video, GIF alebo obrázok. Vytvorí ho prehliadač, takže NVR to nezaťaží.</li>
-      <li><b>Rýchly časozber</b> dole v tom istom okne odkladá obrázok každých pár sekúnd na niekoľko hodín, napríklad počas búrky, a skončí sa sám. Nájdete ho potom v ponuke Obdobie. Zábery, na ktorých nič nevidno, sa vynechajú.</li>
+      <li><b>Rýchly časozber</b> dole v tom istom okne odkladá obrázok každých pár sekúnd na niekoľko hodín, napríklad počas búrky, a skončí sa sám. Začať sa môže aj neskôr, napríklad pred východom slnka. Kým beží, na živom obraze vidíte štítok s počtom obrázkov; ťuknutím naň uvidíte najnovší a koľko ešte zostáva. Zábery, na ktorých nič nevidno, sa vynechajú.</li>
       <li>Prvé obrázky pribudnú po pár hodinách. Rok jednej kamery zaberie asi 400 MB.</li>
       <li><b>Naživo → ⋮ hore → Karta na dashboard</b> dá živú kameru s poslednými udalosťami na dashboard Home Assistanta. Pridať ju môže iba jeho správca.</li>
     </ul>`] },
@@ -227,6 +229,7 @@ const TOPICS = [
       <dt><kbd>↑</kbd> <kbd>↓</kbd></dt><dd>newer or older clip; in the live view turn the camera</dd>
       <dt><kbd>,</kbd> <kbd>.</kbd></dt><dd>one frame back or forward</dd>
       <dt><kbd>1</kbd>–<kbd>9</kbd> <kbd>0</kbd></dt><dd>choose a camera, all cameras</dd>
+      <dt><kbd>G</kbd></dt><dd>go to a time in the recordings</dd>
       <dt><kbd>N</kbd></dt><dd>from the recording to the live picture</dd>
       <dt><kbd>T</kbd></dt><dd>hold to talk through the live camera</dd>
       <dt><kbd>S</kbd></dt><dd>save the picture</dd>
@@ -242,6 +245,7 @@ const TOPICS = [
       <dt><kbd>↑</kbd> <kbd>↓</kbd></dt><dd>novší alebo starší klip, naživo otáčanie kamery</dd>
       <dt><kbd>,</kbd> <kbd>.</kbd></dt><dd>o snímku dozadu alebo dopredu</dd>
       <dt><kbd>1</kbd> – <kbd>9</kbd> <kbd>0</kbd></dt><dd>výber kamery, všetky kamery</dd>
+      <dt><kbd>G</kbd></dt><dd>prejsť na čas v záznamoch</dd>
       <dt><kbd>N</kbd></dt><dd>zo záznamu na živý obraz</dd>
       <dt><kbd>T</kbd></dt><dd>podržaním hovoríte cez živú kameru</dd>
       <dt><kbd>S</kbd></dt><dd>uložiť obrázok</dd>

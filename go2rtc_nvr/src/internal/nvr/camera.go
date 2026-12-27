@@ -56,6 +56,8 @@ type CameraStatus struct {
 	Timelapse          bool      `json:"timelapse"` // takes a picture every hour
 	Talk               bool      `json:"talk"`      // has a speaker
 	PTZ                string    `json:"ptz,omitempty"`
+
+	Fast *FastProgress `json:"fast,omitempty"` // while one is running
 }
 
 // CameraWorker keeps one camera connected, detects motion and records clips.

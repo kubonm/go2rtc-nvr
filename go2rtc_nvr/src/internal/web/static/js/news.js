@@ -6,6 +6,11 @@ import { openDialog } from './dialogs.js';
 
 // The newest first. A third item says who can use it.
 const NEWS = {
+  '2.9.0': [
+    ['<b>Go to a time</b>: in Playback tap the time under the picture and type, for example, yesterday 14:35.', '<b>Prejsť na čas</b>: v Záznamoch ťuknite na čas pod obrazom a napíšte napríklad včera 14:35.', 'view'],
+    ['<b>Fast timelapse for later</b>: plan it for the next sunrise, for example.', '<b>Rýchly časozber na neskôr</b>: naplánujte ho napríklad na zajtrajší východ slnka.', 'control'],
+    ['<b>The microphone shows that it hears you</b>: the ring around the button grows with your voice.', '<b>Mikrofón ukazuje, že vás počuje</b>: krúžok okolo tlačidla rastie s vaším hlasom.', 'control'],
+  ],
   '2.8.0': [
     ['<b>Fast timelapse</b> of a storm or building work: a picture every few seconds for some hours, it ends by itself. ⋮ → Timelapse → Fast timelapse.', '<b>Rýchly časozber</b> búrky alebo stavby: obrázok každých pár sekúnd na niekoľko hodín, skončí sa sám. ⋮ → Časozber → Rýchly časozber.', 'control'],
     ['<b>Timelapse without dark pictures</b>: those on which nothing can be seen are left out by themselves.', '<b>Časozber bez tmavých záberov</b>: tie, na ktorých nič nevidno, sa vynechajú samé.', 'view'],

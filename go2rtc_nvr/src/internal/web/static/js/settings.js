@@ -1,6 +1,7 @@
 // Settings: general, storage, recording defaults, go2rtc servers and cameras.
 import { $, api, attempt, bytes, clockShort, dateShort, duration, h, icon, iconButton, pref, saverMode, setSaver, toast, url } from './util.js';
 import { LANGUAGES, langMode, setLang, t } from './i18n.js';
+import { buzz, buzzing, canBuzz } from './haptic.js';
 import { applyTheme, embedded, themeMode } from './ha.js';
 import { openMenu } from './menu.js';
 import { state, loadCameras, loadHealth } from './state.js';
@@ -53,6 +54,7 @@ function appearanceCard() {
     row(t('theme'), box([['auto', t(embedded ? 'theme_auto' : 'theme_system')], ['light', t('theme_light')], ['dark', t('theme_dark')]], themeMode(), applyTheme)),
     row(t('language'), box([['auto', t(embedded ? 'lang_auto' : 'lang_system')], ...LANGUAGES], langMode(), setLang)),
     row(t('saver'), box([['auto', t('saver_auto')], ['on', t('saver_on')], ['off', t('saver_off')]], saverMode(), setSaver), t('saver_hint')),
+    canBuzz() && row(t('haptic'), box([['on', t('state_on')], ['off', t('state_off')]], buzzing() ? 'on' : 'off', value => { pref.set('haptic', value === 'on'); buzz(); }), t('haptic_hint')),
     installRow(),
     h('p', { class: 'hint', style: 'padding:0 0 16px' }, t('device_hint')),
   ];

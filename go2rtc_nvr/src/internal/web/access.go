@@ -209,6 +209,9 @@ func (s *Server) requireClip(a access, id string, need config.Level) error {
 func (a access) status(st nvr.CameraStatus) nvr.CameraStatus {
 	if !a.admin() {
 		st.ServerID, st.ServerName, st.LastError = "", "", ""
+		if st.Fast != nil {
+			st.Fast.Error = "" // a copy of its own
+		}
 	}
 	return st
 }

@@ -124,3 +124,23 @@ func TestTimelapseIntervals(t *testing.T) {
 		}
 	}
 }
+
+func TestLastPicture(t *testing.T) {
+	t.Parallel()
+	r := newTapoRig(t)
+	if _, _, ok := r.store.LastPicture("yard"); ok {
+		t.Error("there is one without any pictures")
+	}
+	if _, _, ok := r.store.LastPicture("../x"); ok {
+		t.Error("an unsafe ID was accepted")
+	}
+	for _, name := range []string{"2026-12-20T23", "2026-12-24T10", "2026-12-24T10-45", "2026-12-24T09-30"} {
+		if err := r.store.addTimelapse("yard", name, []byte(name)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	name, at, ok := r.store.LastPicture("yard")
+	if raw, _ := os.ReadFile(name); !ok || string(raw) != "2026-12-24T10-45" || !at.Equal(time.Date(2026, 12, 24, 10, 45, 0, 0, time.Local)) {
+		t.Errorf("last = %s, %v, %v", name, at, ok)
+	}
+}

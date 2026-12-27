@@ -348,6 +348,10 @@ func TestTimelapseAndKeepingNeedRights(t *testing.T) {
 	i.want("ann", users, "GET", "/api/cameras/yard/timelapse/2026-06-15T13.jpg", "", 404)
 	i.want("ann", users, "GET", "/api/cameras/yard/timelapse/..%2f..%2fx", "", 404)
 	i.want("ann", users, "GET", "/api/cameras/cellar/timelapse", "", 403)
+	i.want("ann", users, "GET", "/api/cameras/cellar/last.jpg", "", 403)
+	if out := i.want("ann", users, "GET", "/api/cameras/yard/last.jpg", "", 200); out != "picture" {
+		t.Errorf("last picture = %q", out)
+	}
 	i.want("ann", users, "GET", "/api/cameras/yard/talk", "", 403)
 
 	id := fmt.Sprintf("/api/recordings/tapo__yard__%d-%d", at, at+30)

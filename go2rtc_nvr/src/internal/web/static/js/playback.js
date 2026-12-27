@@ -19,6 +19,7 @@ import { Timeline } from './timeline.js';
 import { oneColumn, scrollerOf, Stage } from './stage.js';
 import { sound } from './sound.js';
 import { openExport } from './export.js';
+import { openJump } from './jump.js';
 import { markFalse } from './tuning.js';
 
 const SPANS = [['24h', 24 * 3600e3], ['6h', 6 * 3600e3], ['1h', 3600e3], ['10m', 600e3]];
@@ -81,7 +82,18 @@ async function playAt(ms, lane) {
   resumeAfterScrub = false;
   if (!hit) return toast(t('no_recordings'));
   goTo(hit.distance ? hit.clip.start : ms, { play: true });
+  return hit;
 }
+
+/** Asks for a time and plays it. Says so when nothing was recorded in that minute. */
+const jump = () => openJump(player.cursor, ms => attempt(async () => {
+  await clips.ensure(ms, ms);
+  // What was recorded at that moment is shown whatever the list is limited to.
+  const hits = current().map(c => clips.at(c.id, ms)).filter(Boolean);
+  if (hits.length && !hits.some(matches)) showKind('');
+  const hit = await playAt(ms);
+  if (hit?.distance && !(hit.clip.start > ms && hit.distance < 60e3)) toast(t('jump_near', { time: `${dayName(hit.clip.start)} ${clock(hit.clip.start)}` }), { ms: 7000 });
+}));
 
 function goTo(ms, { play = player.playing } = {}) {
   listAway = false;
@@ -471,6 +483,7 @@ function showMenu() {
   const clip = player.currentClip;
   const picture = player.visible.some(x => x.clip && x.video.readyState >= 2);
   openMenu($('pb-more'), [
+    { icon: 'clock', label: t('jump') + '… (G)', run: jump },
     { icon: 'download', label: t('download'), disabled: !clip, href: clip && videoURL(clip, true) },
     { icon: 'image', label: t('save_picture'), disabled: !picture, run: savePicture },
     { icon: 'link', label: t('copy_link'), run: copyLink },
@@ -561,7 +574,7 @@ const KEYS = {
   ',': () => { player.pause(); player.seek(player.cursor - 1000 / 15); },
   '.': () => { player.pause(); player.seek(player.cursor + 1000 / 15); },
   // The list has the newest clip at the top.
-  arrowup: () => step(1), arrowdown: () => step(-1), n: goLive,
+  arrowup: () => step(1), arrowdown: () => step(-1), n: goLive, g: () => jump(),
   x: () => { const clip = player.currentClip; if (clip?.trigger === 'motion' && can('control', clip.camera_id)) toggleFalse([clip]); },
   '+': () => timeline.zoom(.5), '=': () => timeline.zoom(.5), '-': () => timeline.zoom(2),
   i: () => setEdge('from', player.cursor), o: () => setEdge('to', player.cursor),
@@ -595,6 +608,7 @@ export function initPlayback() {
     $(place + '-prev').onclick = () => step(-1);
     $(place + '-next').onclick = () => step(1);
   }
+  $('pb-time').onclick = jump;
   $('pb-live').onclick = goLive;
   $('pb-rate').onclick = showRates;
   $('pb-more').onclick = showMenu;

@@ -20,9 +20,9 @@ export class LivePlayer {
   #ws = null; #pc = null; #retry = 0; #rtcTimer = 0; #delay = 2000; #stopped = false; #session = 0;
   #mseSound = false; #rtcSound = false;
 
-  /** onState('connecting' | 'playing' | 'error', message) */
-  constructor(video, cameraId, quality, onState) {
-    this.video = video; this.cameraId = cameraId; this.quality = quality; this.onState = onState;
+  /** onState('connecting' | 'playing' | 'error', message); beforeClose() comes while the last picture is still there */
+  constructor(video, cameraId, quality, onState, beforeClose = () => {}) {
+    this.video = video; this.cameraId = cameraId; this.quality = quality; this.onState = onState; this.beforeClose = beforeClose;
     video.onvolumechange = () => {
       // Sound that WebRTC cannot carry, such as AAC, is only in the other stream.
       if (this.mode === 'WebRTC' && !video.muted && !this.#rtcSound && this.#mseSound) this.#connect();
@@ -210,6 +210,7 @@ export class LivePlayer {
 
   #close() {
     clearTimeout(this.#retry);
+    this.beforeClose();
     this.#closeRTC();
     this.#session++;
     this.#ws?.close();

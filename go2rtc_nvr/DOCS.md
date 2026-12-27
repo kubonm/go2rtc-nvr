@@ -25,12 +25,14 @@ The same guide in short, with a search, is in the panel under **⋮ → Guide**.
 - **Delay of the live view**: the picture starts through the NVR and changes to WebRTC when the browser can reach go2rtc directly, usually at home (port 8555 of go2rtc, UDP or TCP). Away from home it stays with the NVR and needs no open port. WebRTC cannot carry AAC sound, so a camera with it goes through the NVR while its sound is on. **⋮ → Motion diagnostics** tells which way is used. The NVR checks the rights before it lets a browser connect; a browser that is connected learns the address of go2rtc.
 - **Save data** (**Settings → Appearance**): on mobile data the live view uses the detection stream, also for a single camera. HD can be turned on in the **⋮** menu of the camera. An iPhone does not tell the kind of connection, so choose **Always** there if you need it. Recordings exist in full quality only.
 - **Theme and language** follow Home Assistant. The app speaks English, Slovak, Czech and German. You can choose others for one device under **Settings → Appearance**.
+- **Vibration** on a phone: a tiny one for turning, talking, recording, a photo and deleting. **Settings → Appearance** turns it off on that device.
 
 ## Playback
 
 - **Cameras**: the chips show one camera, or **All** at the same moment. For some of them use **⋮ → Choose cameras**, or hold `Ctrl` and click.
 - **Move within a recording** with the slider in the picture (below it on a phone), which shows a preview of the place under the cursor or finger, through the day with the timeline below it. A click on the picture or on the clip that plays in the list pauses it. On a phone the picture stays at the top while you scroll and gets the controls once the player is out of sight.
 - **Timeline**: a click plays that moment, or the closest clip when there is none. While something plays, the timeline goes along with it, but once you move it away it stays there until you choose a clip, skip or bring the playhead back into view.
+- **Go to a time**: tap the time in the player, press `G` or use **⋮ → Go to a time**, and type the day and the time. When nothing was recorded in that minute, the closest recording plays and you are told so.
 - **Live** in the player leaves the recording and shows the same camera live.
 - **Sound** is recorded when the camera sends AAC, G.711 (PCMA, PCMU) or PCM. **Settings → Recording and motion → Sound in recordings** leaves it out for all cameras, and the settings of a camera for that one only; the live view still has it. The choice of sound on or off is remembered on each device. With several cameras you hear the first one that has a recording with sound at that moment.
 - **Copy link to this moment** (**⋮** in Playback) gives an address that you can send to another user of your Home Assistant or use in a dashboard. `/playback/<camera_id>` after the address of the panel opens the latest recording of a camera, `/live/<camera_id>` its live video.
@@ -53,7 +55,7 @@ The same guide in short, with a search, is in the panel under **⋮ → Guide**.
 
 ## Talking through a camera
 
-Open one camera in **Live**, hold the microphone button (or the key `T`) and speak. The camera is muted while you talk, so that it does not hear itself. Nothing is sent after you let go.
+Open one camera in **Live**, hold the microphone button (or the key `T`) and speak. The ring around the button grows with your voice, and when the microphone hears nothing for 3 seconds, the page says so. The camera is muted while you talk, so that it does not hear itself. Nothing is sent after you let go.
 
 - go2rtc has to support two-way audio of the camera. The NVR finds such cameras by itself: those that offer it in their stream, and those with a second stream called `…_mic`, which is usual for Tapo cameras (`tapo://…`). Another stream can be chosen in the settings of the camera, under **Timelapse, talking and turning**.
 - The browser allows the microphone only on pages with `https`.
@@ -62,7 +64,7 @@ Open one camera in **Live**, hold the microphone button (or the key `T`) and spe
 
 ## Turning and controlling Tapo cameras
 
-When Home Assistant has the integration [Tapo: Cameras Control](https://github.com/JurajNyiri/HomeAssistant-Tapo-Control), the live view of a camera that can turn shows arrows. The star holds the positions saved in the camera, saving the current one, and the size of a step. The arrow keys work, too.
+When Home Assistant has the integration [Tapo: Cameras Control](https://github.com/JurajNyiri/HomeAssistant-Tapo-Control), the live view of a camera that can turn shows arrows. Hold one to go on turning. The star holds the positions saved in the camera, saving the current one, and the size of a step. The circle with the arrows hides after a while, a tap on the picture brings it back. It can be dragged to another place, on a phone also below the picture; the device remembers it, and the menu of the star puts it back. The arrow keys work, too.
 
 The **⋮** menu of the camera has its privacy mode, night vision, light and siren, as far as the camera has them. The siren asks first and stops after 30 seconds.
 
@@ -71,6 +73,8 @@ The page asks Home Assistant itself, with the rights of the user who is signed i
 ## Timelapse
 
 The NVR takes a picture of every camera each hour and stores it in the folder `timelapse` next to the recordings. **Settings → Timelapse** changes this for all cameras to every 30 or 15 minutes, or never. A camera follows it unless it has its own choice in its settings, under **Timelapse, talking and turning**. One without recordings, which is only watched, takes pictures only with its own choice. **⋮ → Timelapse** at the top of Live and Playback, or of a camera, plays them. Everything can be combined:
+
+The time of day, the days, the interval and the dark pictures are under **More options**.
 
 | Choice | Options |
 |---|---|
@@ -84,7 +88,7 @@ The NVR takes a picture of every camera each hour and stores it in the folder `t
 
 Always the same hour is calmer over a longer time. Pictures older than 30 days are three hours apart, so the closest one is taken.
 
-- **Fast timelapse**, at the bottom of the window, is for a storm, a sunset or building work: a picture every 5 seconds to 5 minutes, for 1 to 72 hours. It ends by itself and goes on after a restart of the NVR. Find it in the menu **Period**, also while it is running; there you can end it early, save it or delete it. go2rtc starts `ffmpeg` for every picture, so a short interval is work for the computer that runs go2rtc. The pictures stay in the folder `timelapse` until you delete them. Starting one needs the right **Watch and control**, deleting it **Control and delete**.
+- **Fast timelapse**, at the bottom of the window, is for a storm, a sunset or building work: a picture every 5 seconds to 5 minutes, for 1 to 72 hours. It begins at once, or up to 30 days ahead when you choose **Begins → Later**. It ends by itself and goes on after a restart of the NVR. A camera has one at a time, and one that has not begun yet can be called off in the same window. While it runs, a badge on the live picture shows the number of pictures. Tap it to see the latest picture, the time left and the reason when pictures do not come. Later it is in the menu **Period**, where you can save or delete it. go2rtc starts `ffmpeg` for every picture, so a short interval is work for the computer that runs go2rtc. The pictures stay in the folder `timelapse` until you delete them. Starting one needs the right **Watch and control**, deleting it **Control and delete**.
 - **The arrow at the top** saves the chosen pictures as a **video**, a **GIF** or just the picture on the screen, in three sizes, with or without the date. Your browser makes the file, so it is no load for the NVR. On a page without `https` a video takes as long as playing it.
 - A GIF is much larger than a video, so its size is estimated first. It works everywhere, also in messages and e-mails.
 - After 30 days one picture in 3 hours stays, after three years all are deleted. A year of one camera takes about 400 MB, with a picture every 15 minutes about 650 MB. This does not count to the quota of the recordings, and **Clear disk** does not delete it.

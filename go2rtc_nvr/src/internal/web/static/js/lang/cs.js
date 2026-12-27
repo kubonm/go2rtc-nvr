@@ -14,6 +14,7 @@ export const texts = {
   ha_menu: 'Nabídka Home Assistanta',
   today: 'Dnes',
   yesterday: 'Včera',
+  tomorrow: 'Zítra',
   new: 'Nové',
   undo: 'Vrátit zpět',
   cancel: 'Zrušit',
@@ -29,6 +30,10 @@ export const texts = {
   no_sound: 'Tento záznam je bez zvuku',
   camera: 'Kamera',
   day: 'Den',
+  jump: 'Přejít na čas',
+  jump_time: 'Čas',
+  jump_future: 'Tento čas teprve přijde',
+  jump_near: 'Tehdy se nic nenahrálo. Nejbližší záznam: {time}',
 
   search_cameras: 'Hledat kameru',
   cols_auto: 'Automatické rozložení',
@@ -165,15 +170,26 @@ export const texts = {
   tl_all_dark: 'Všechny tyto obrázky jsou tmavé',
   fast: 'Rychlý časosběr',
   fast_on: 'běží',
-  fast_until: 'Běží do {time}, obrázek každých {n} s',
+  fast_progress: 'Běží: {n} z {all} obrázků, ještě {left}, do {time}',
+  fast_failing: 'Poslední obrázek nepřišel.',
   fast_wait: 'První obrázek přijde za chvíli',
   fast_every: 'Obrázek každých {n} s',
   fast_stop: 'Ukončit hned',
   fast_start: 'Spustit',
-  fast_started: 'Rychlý časosběr běží',
-  fast_busy: 'Tato kamera už rychlý časosběr dělá, nebo je plný disk',
+  fast_started: 'Rychlý časosběr běží. Průběh vidíte tady a na živém obrazu kamery.',
+  fast_busy: 'Tato kamera už má rychlý časosběr, který běží nebo čeká na svůj čas, nebo je plný disk',
   fast_interval: 'Obrázek každých',
   fast_length: 'Jak dlouho',
+  fast_begins: 'Začne',
+  fast_now: 'Hned',
+  fast_later: 'Později',
+  fast_begin: 'Kdy',
+  fast_planned: 'Naplánováno. Začne samo: {time}.',
+  fast_waits: 'naplánovaný',
+  fast_not_yet: 'Ještě nezačal',
+  fast_plan: 'Začne: {from}, skončí: {to}. Obrázky: {n}.',
+  fast_cancel: 'Zrušit časosběr',
+  fast_at: 'Časosběr v {time}',
   fast_seconds: '{n} s',
   fast_minutes: '{n} min',
   fast_hours: '{n} h',
@@ -193,6 +209,7 @@ export const texts = {
   talk_no_mic: 'Nenašel se žádný mikrofon',
   talk_denied: 'Mikrofon není pro tuto stránku povolený',
   talk_failed: 'K reproduktoru se nelze připojit. Je potřeba přímé spojení s go2rtc: doma nebo přes VPN.',
+  talk_silent: 'Mikrofon nic neslyší. Není ztlumený nebo ho nepoužívá jiná aplikace?',
   talk_stream: 'Stream na mluvení',
   talk_stream_hint: 'Automaticky najde kamery s obousměrným zvukem v go2rtc.',
   talk_none: 'Bez mluvení',
@@ -208,6 +225,7 @@ export const texts = {
   ptz_delete: 'Smazat polohu',
   ptz_delete_text: 'Smazat z kamery polohu {name}?',
   ptz_step: 'Krok {n}°',
+  ptz_home: 'Vrátit šipky na místo',
   ptz_off: 'Kameru teď nelze otáčet. Je nedostupná nebo v režimu soukromí.',
   ptz_from: 'Otáčení z Home Assistanta',
   ptz_none: 'Bez otáčení',
@@ -361,6 +379,9 @@ export const texts = {
   tl_cannot: 'Tento prohlížeč neumí vytvořit video',
   follow: 'Sledovat pohyb',
   follow_hint: 'Kamera s pohybem se sama zvětší',
+  last_picture: 'Poslední obraz: {time}',
+  haptic: 'Vibrace',
+  haptic_hint: 'Jemné při otáčení, mluvení, nahrávání, fotce a mazání',
   privacy: 'Režim soukromí',
   night_vision: 'Noční vidění',
   light: 'Světlo',
@@ -425,6 +446,7 @@ export const texts = {
 
   did_settings: 'Změněno nastavení',
   did_fast_on: 'Spuštěn rychlý časosběr: {name}',
+  did_fast_plan: 'Naplánován rychlý časosběr: {name}',
   did_fast_gone: 'Smazán rychlý časosběr: {name}',
   did_notify: 'Změněna upozornění',
   did_folder: 'Změněny Tapo nahrávky {name}',
@@ -591,6 +613,11 @@ export const texts = {
 };
 
 export const news = {
+  '2.9.0': [
+    '<b>Přejít na čas</b>: v Záznamech ťukněte na čas pod obrazem a napište například včera 14:35.',
+    '<b>Rychlý časosběr na později</b>: naplánujte ho třeba na zítřejší východ slunce.',
+    '<b>Mikrofon ukazuje, že vás slyší</b>: kroužek kolem tlačítka roste s vaším hlasem.',
+  ],
   '2.8.0': [
     '<b>Rychlý časosběr</b> bouřky nebo stavby: obrázek každých pár sekund na několik hodin, skončí sám. ⋮ → Časosběr → Rychlý časosběr.',
     '<b>Časosběr bez tmavých záběrů</b>: ty, na kterých není nic vidět, se vynechají samy.',
@@ -619,9 +646,9 @@ export const help = {
     </ul>`],
   talk: ['Mluvení a ovládání Tapo', `
     <ul>
-      <li><b>Mikrofon</b>: otevřete jednu kameru, podržte tlačítko a mluvte. Po puštění se už nic neposílá. Zvuk z kamery je mezitím ztlumený.</li>
+      <li><b>Mikrofon</b>: otevřete jednu kameru, podržte tlačítko a mluvte. Kroužek kolem něj roste s vaším hlasem. Po puštění se už nic neposílá. Zvuk z kamery je mezitím ztlumený.</li>
       <li>Je potřeba kamera s obousměrným zvukem v go2rtc, stránka přes <b>https</b> a být doma nebo na VPN.</li>
-      <li><b>Šipky</b> otáčejí Tapo kameru, na telefonu jsou pod obrazem. Pod <b>hvězdičkou</b> mezi nimi jsou uložené polohy a velikost kroku.</li>
+      <li><b>Šipky</b> otáčejí Tapo kameru, podržením se otáčí dál. Kruh se dá přetáhnout jinam, po chvíli se skryje a ťuknutí na obraz ho vrátí. Pod <b>hvězdičkou</b> mezi nimi jsou uložené polohy a velikost kroku.</li>
       <li><b>⋮ u kamery</b>: režim soukromí, noční vidění, světlo a siréna, podle toho, co má.</li>
       <li>To všechno jde přes rozšíření „Tapo: Cameras Control“ v Home Assistantu.</li>
     </ul>`],
@@ -630,6 +657,7 @@ export const help = {
       <li><b>Ťukněte na kameru</b> nad obrazem a uvidíte jen ji. <b>Všechny</b> je přehraje ve stejném okamžiku, <kbd>⤢</kbd> jednu zvětší a čas zůstane. Jen některé ukáže <b>⋮ nahoře → Vybrat kamery</b>.</li>
       <li><b>Posuvník</b> posouvá v právě přehrávaném klipu, <b>časová osa</b> v celém dni.</li>
       <li><b>Kliknutím na časovou osu</b> spustíte daný okamžik nebo nejbližší klip. Tažením si ji prohlížíte, kolečkem nebo dvěma prsty přibližujete.</li>
+      <li><b>Ťukněte na čas</b> pod obrazem a napište, kdy se chcete podívat, například včera 14:35.</li>
       <li>Kliknutí na obraz pozastaví. V telefonu dvojité ťuknutí na okraj obrazu přeskočí 10 sekund.</li>
       <li><b>Rychlost</b> až 16×. Čas bez záznamu se přeskakuje.</li>
       <li><b>Živě</b> ukáže stejnou kameru, jak vypadá teď.</li>
@@ -655,7 +683,7 @@ export const help = {
     <ul>
       <li><b>⋮ nahoře → Časosběr</b> v Živě a Záznamech, nebo ⋮ u kamery, přehraje obrázky ukládané každou hodinu, nebo po 15 či 30 minutách podle nastavení kamery. Zvolte období, hodiny, dny a rychlost, jednu kameru nebo všechny. Stejná hodina každý den je klidnější než celý den.</li>
       <li><b>Šipka nahoře</b> v časosběru ho uloží jako video, GIF nebo obrázek. Vytvoří ho prohlížeč, takže to NVR nezatíží.</li>
-      <li><b>Rychlý časosběr</b> dole v tomtéž okně ukládá obrázek každých pár sekund na několik hodin, například za bouřky, a skončí sám. Najdete ho pak v nabídce Období. Záběry, na kterých není nic vidět, se vynechají.</li>
+      <li><b>Rychlý časosběr</b> dole v tomtéž okně ukládá obrázek každých pár sekund na několik hodin, například za bouřky, a skončí sám. Začít může i později, například před východem slunce. Dokud běží, na živém obrazu vidíte štítek s počtem obrázků; ťuknutím na něj uvidíte nejnovější a kolik ještě zbývá. Záběry, na kterých není nic vidět, se vynechají.</li>
       <li>První obrázky přibudou po pár hodinách. Rok jedné kamery zabere asi 400 MB.</li>
       <li><b>Živě → ⋮ nahoře → Karta na dashboard</b> dá živou kameru s posledními událostmi na dashboard Home Assistanta. Přidat ji může jen jeho správce.</li>
     </ul>`],
@@ -704,6 +732,7 @@ export const help = {
       <dt><kbd>↑</kbd> <kbd>↓</kbd></dt><dd>novější nebo starší klip, živě otáčení kamery</dd>
       <dt><kbd>,</kbd> <kbd>.</kbd></dt><dd>o snímek zpět nebo vpřed</dd>
       <dt><kbd>1</kbd> – <kbd>9</kbd> <kbd>0</kbd></dt><dd>výběr kamery, všechny kamery</dd>
+      <dt><kbd>G</kbd></dt><dd>přejít na čas v záznamech</dd>
       <dt><kbd>N</kbd></dt><dd>ze záznamu na živý obraz</dd>
       <dt><kbd>T</kbd></dt><dd>podržením mluvíte přes živou kameru</dd>
       <dt><kbd>S</kbd></dt><dd>uložit obrázek</dd>

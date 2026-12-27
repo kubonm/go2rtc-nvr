@@ -5,10 +5,14 @@ import { t } from './i18n.js';
 
 const TIMEOUT = 15e3;
 const LINGER = 20e3; // the connection waits for the next sentence
+const QUIET = -55, LOUD = -15; // dB of a voice, from nothing to a full ring
+const UNHEARD = 3e3; // so long without a sound while the button is held
 
 export class Talk extends EventTarget {
   state = 'idle'; // 'connecting', 'ready' or 'talking'
   camera = '';
+  onlevel = () => {}; // gets how loud the voice is, 0 to 1
+  #sound = null; #meter = 0;
   #held = false; #mic = null; #pc = null; #ws = null; #timer = 0; #session = 0;
 
   #set(state) {
@@ -42,7 +46,35 @@ export class Talk extends EventTarget {
     clearTimeout(this.#timer);
     for (const track of this.#mic.getAudioTracks()) track.enabled = on;
     this.#set(on ? 'talking' : 'ready');
+    this.#measure(on);
     if (!on) this.#timer = setTimeout(() => this.close(), LINGER);
+  }
+
+  /** Shows that the microphone hears the user, and says so when it does not. */
+  #measure(on) {
+    clearInterval(this.#meter);
+    this.onlevel(0);
+    if (!on || !this.#sound) return;
+    const { context, analyser, data } = this.#sound, since = performance.now();
+    let heard = false;
+    this.#meter = setInterval(() => {
+      if (context.state !== 'running') return void context.resume();
+      analyser.getFloatTimeDomainData(data);
+      const db = 10 * Math.log10(data.reduce((sum, x) => sum + x * x, 0) / data.length || 1e-12);
+      this.onlevel(Math.min(1, Math.max(0, (db - QUIET) / (LOUD - QUIET))));
+      heard ||= db > QUIET;
+      if (heard || performance.now() - since < UNHEARD) return;
+      heard = true; // said once
+      this.dispatchEvent(new Event('silent'));
+    }, 60);
+  }
+
+  #listen(mic) {
+    try {
+      const context = new AudioContext(), analyser = context.createAnalyser();
+      context.createMediaStreamSource(mic).connect(analyser);
+      this.#sound = { context, analyser, data: new Float32Array(analyser.fftSize) };
+    } catch { /* talking works without it */ }
   }
 
   async #connect() {
@@ -53,6 +85,7 @@ export class Talk extends EventTarget {
       .catch(err => { throw new Error(t(err.name === 'NotFoundError' ? 'talk_no_mic' : 'talk_denied')); });
     if (!alive()) return mic.getTracks().forEach(track => track.stop());
     this.#mic = mic;
+    this.#listen(mic);
     for (const track of mic.getAudioTracks()) track.enabled = false;
 
     await new Promise((done, fail) => {
@@ -92,6 +125,9 @@ export class Talk extends EventTarget {
     this.#session++;
     clearTimeout(this.#timer);
     this.#held = false;
+    this.#measure(false);
+    this.#sound?.context.close();
+    this.#sound = null;
     this.#mic?.getTracks().forEach(track => track.stop());
     this.#pc?.close();
     this.#ws?.close();

@@ -54,7 +54,7 @@ func NewManager(cfg *config.Config, store *Store, client *go2rtc.Client) *Manage
 		history: history,
 		notify:  newNotifier(ctx, cfg, history),
 		tapo:    tapoArchive{store: store},
-		fast:    fastRuns{stop: make(map[string]context.CancelFunc)},
+		fast:    fastRuns{stop: make(map[string]context.CancelFunc), now: make(map[string]*FastProgress)},
 		workers: make(map[string]*CameraWorker),
 		ctx:     ctx,
 		cancel:  cancel,
@@ -254,7 +254,9 @@ func (m *Manager) list() []*CameraWorker {
 func (m *Manager) Statuses() []CameraStatus {
 	out := []CameraStatus{}
 	for _, w := range m.list() {
-		out = append(out, w.Status())
+		st := w.Status()
+		st.Fast = m.FastProgress(st.ID)
+		out = append(out, st)
 	}
 	sort.Slice(out, func(i, j int) bool {
 		a, b := out[i], out[j]

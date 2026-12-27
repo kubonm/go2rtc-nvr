@@ -2,6 +2,7 @@ package nvr
 
 import (
 	"bytes"
+	"cmp"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -85,6 +86,39 @@ func (s *Store) TimelapsePath(cameraID, name string) (string, bool) {
 		return "", false
 	}
 	return filepath.Join(dir, m[1], m[2]+extThumb), true
+}
+
+// LastPicture returns the file of the latest picture of a camera and its time:
+// of the timelapse, or of the last recording.
+func (s *Store) LastPicture(cameraID string) (name string, at time.Time, found bool) {
+	if dir := s.timelapseDir(cameraID); dir != "" {
+		days, _ := os.ReadDir(dir) // sorted by name
+		for _, day := range slices.Backward(days) {
+			if !day.IsDir() || !timelapseDay.MatchString(day.Name()) {
+				continue
+			}
+			files, _ := os.ReadDir(filepath.Join(dir, day.Name()))
+			for _, file := range files {
+				m := timelapseFile.FindStringSubmatch(file.Name())
+				if m == nil {
+					continue
+				}
+				minute := cmp.Or(m[2], "-00")
+				if t, err := time.ParseInLocation("2006-01-02T15-04", day.Name()+"T"+m[1]+minute, time.Local); err == nil && t.After(at) {
+					name, at, found = filepath.Join(dir, day.Name(), file.Name()), t, true
+				}
+			}
+			if found {
+				break
+			}
+		}
+	}
+	for _, rec := range s.List(RecordingFilter{CameraIDs: []string{cameraID}, Limit: 1}) {
+		if thumb, ok := s.ThumbPath(rec.ID); ok && rec.StartTime.After(at) {
+			return thumb, rec.StartTime, true
+		}
+	}
+	return name, at, found
 }
 
 func (s *Store) addTimelapse(cameraID, picture string, jpeg []byte) error {
