@@ -87,7 +87,9 @@ type Camera struct {
 	DetectStream       string  `json:"detect_stream,omitempty"`
 	Enabled            bool    `json:"enabled"`
 	Order              int     `json:"order,omitempty"` // position in the UI, 0 = not chosen
+	Color              string  `json:"color,omitempty"` // #rrggbb in the lists and on the timeline, "" = by its position
 	MotionMode         string  `json:"motion_mode,omitempty"`
+	ModeBefore         string  `json:"mode_before,omitempty"` // own mode that ModeLive replaced, comes back with it turned off
 	Sound              string  `json:"sound,omitempty"`
 	PreBufferSeconds   int     `json:"pre_buffer_seconds,omitempty"`
 	PostRecordSeconds  int     `json:"post_record_seconds,omitempty"`

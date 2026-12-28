@@ -23,13 +23,14 @@ type Server struct {
 	client  *go2rtc.Client
 	version string
 	login   *login // nil without a login
+	seen    *seenTimes
 
 	homeAssistant bool // ingress tells who the user is
 	direct        bool // the port is open also without ingress
 }
 
 func NewServer(cfg *config.Config, store *nvr.Store, mgr *nvr.Manager, client *go2rtc.Client, version string) *Server {
-	return &Server{cfg: cfg, store: store, mgr: mgr, client: client, version: version}
+	return &Server{cfg: cfg, store: store, mgr: mgr, client: client, version: version, seen: openSeen(cfg.Sibling("seen.json"))}
 }
 
 // WithLogin asks visitors for a password. Inside Home Assistant this is not
@@ -57,6 +58,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/ping", func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("ok")) })
 	mux.Handle("GET /api/me", s.check(apiFunc(s.me), func(access, *http.Request) error { return nil }))
 	user("GET /api/health", s.health)
+	user("POST /api/seen", s.markSeen)
 	mux.Handle("GET /api/events", s.anyCamera(http.HandlerFunc(s.events)))
 	admin("GET /api/users", s.listUsers)
 	admin("PUT /api/users/{id}", s.updateUser)
@@ -108,6 +110,7 @@ func (s *Server) Handler() http.Handler {
 	user("GET /api/recordings", s.listRecordings)
 	user("POST /api/recordings/bulk-delete", s.bulkDelete)
 	clip(config.LevelControl, "PUT /api/recordings/{id}", s.updateRecording)
+	clip(config.LevelControl, "POST /api/recordings/{id}/section", s.keepSection)
 	clip(config.LevelDelete, "DELETE /api/recordings/{id}", s.deleteRecording)
 	mux.Handle("GET /api/recordings/{id}/video.mp4", s.clip(config.LevelView, http.HandlerFunc(s.recordingVideo)))
 	mux.Handle("GET /api/recordings/{id}/thumb.jpg", s.clip(config.LevelView, http.HandlerFunc(s.recordingThumb)))

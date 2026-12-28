@@ -6,6 +6,22 @@ import { openDialog } from './dialogs.js';
 
 // The newest first. A third item says who can use it.
 const NEWS = {
+  '2.14.0': [
+    ['<b>Hold the picture</b> of a recording and it plays twice as fast. <b>Move it aside</b> and you go through time, also from clip to clip.', '<b>Podržte obraz</b> záznamu a pôjde dvojnásobne rýchlo. <b>Potiahnite po ňom</b> do strany a posuniete sa v čase, aj cez viac klipov.', 'view'],
+    ['<b>Fast playback waits less</b> when you are away from home, and there is a new speed 1.5×.', '<b>Rýchle prehrávanie menej čaká</b>, keď ste mimo domu, a pribudla rýchlosť 1,5×.', 'view'],
+    ['<b>Every camera has its colour</b> on the timeline and in the lists. Change it in the settings of the camera.', '<b>Každá kamera má svoju farbu</b> na časovej osi aj v zoznamoch. Zmeníte ju v nastaveniach kamery.', 'view'],
+    ['<b>Keep only a section</b> of a long clip: ⋮ → Export from – to → Keep in the NVR for good.', '<b>Nechajte si iba výsek</b> dlhého klipu: ⋮ → Exportovať od – do → Natrvalo nechať v NVR.', 'control'],
+    ['<b>Month in one picture</b>: a calendar with a picture of every day. At the bottom of the timelapse window.', '<b>Mesiac na obrázku</b>: kalendár s obrázkom z každého dňa. Dole v okne časozberu.', 'view'],
+  ],
+  '2.13.0': [
+    ['<b>Swiping works in Live, too</b>: a clip in the list next to the live picture goes to the left to be deleted, to the right to be locked. On a phone.', '<b>Potiahnutie funguje aj v Naživo</b>: klip v zozname pri živom obraze doľava zmažete, doprava zamknete. V telefóne.', 'control'],
+  ],
+  '2.12.0': [
+    ['<b>Swipe a picture in Events</b> to the left to delete it, to the right to lock it, on a phone.', '<b>Potiahnite obrázok v Udalostiach</b> doľava a zmaže sa, doprava a zamkne sa. V telefóne.', 'control'],
+    ['<b>Then and now</b>: two pictures of a camera over each other and an edge that you move. At the bottom of the timelapse window.', '<b>Kedysi a teraz</b>: dva obrázky kamery na sebe a hranica, ktorú posúvate. Dole v okne časozberu.', 'view'],
+    ['<b>New</b> events are the same on all your devices: what you have seen on the phone is not new on the computer.', '<b>Nové</b> udalosti sú na všetkých vašich zariadeniach rovnaké: čo uvidíte v telefóne, nie je nové ani na počítači.', 'view'],
+    ['<b>An event of several clips</b> has the picture of the one with the largest motion.', '<b>Udalosť z viacerých klipov</b> má obrázok toho s najväčším pohybom.', 'view'],
+  ],
   '2.11.0': [
     ['<b>Swipe a clip in the list</b> to the left to delete it, to the right to lock it, on a phone.', '<b>Potiahnite klip v zozname</b> doľava a zmaže sa, doprava a zamkne sa. V telefóne.', 'control'],
     ['<b>Hold a clip</b> and move on to choose several at once.', '<b>Podržte klip</b> a ťahajte ďalej, vyberiete viac naraz.', 'control'],

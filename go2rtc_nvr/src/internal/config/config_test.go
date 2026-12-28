@@ -236,3 +236,41 @@ func TestTimelapseIsInherited(t *testing.T) {
 		}
 	}
 }
+
+// A camera that is only watched for a while records the same way again.
+func TestLiveOnlyRemembersTheMode(t *testing.T) {
+	yes, no, bitrate, live, own := true, false, ModeBitrate, ModeLive, ""
+	c := Camera{MotionMode: ModeJPEG}
+	for i, step := range []struct {
+		patch        CameraPatch
+		mode, before string
+	}{
+		{CameraPatch{LiveOnly: &yes}, ModeLive, ModeJPEG},
+		{CameraPatch{LiveOnly: &yes}, ModeLive, ModeJPEG},
+		{CameraPatch{Name: &own}, ModeLive, ModeJPEG},
+		{CameraPatch{MotionMode: &live}, ModeLive, ModeJPEG}, // the form sends it again
+		{CameraPatch{LiveOnly: &no}, ModeJPEG, ""},
+		{CameraPatch{LiveOnly: &no}, ModeJPEG, ""},
+		{CameraPatch{MotionMode: &live}, ModeLive, ModeJPEG},
+		{CameraPatch{MotionMode: &bitrate}, ModeBitrate, ""},
+		{CameraPatch{MotionMode: &own}, "", ""},
+		{CameraPatch{LiveOnly: &yes}, ModeLive, ""},
+		{CameraPatch{LiveOnly: &no}, "", ""},
+	} {
+		step.patch.Apply(&c)
+		c.normalize()
+		if c.MotionMode != step.mode || c.ModeBefore != step.before {
+			t.Fatalf("step %d: mode %q, before %q", i, c.MotionMode, c.ModeBefore)
+		}
+	}
+}
+
+func TestCameraColor(t *testing.T) {
+	for in, want := range map[string]string{"#1e88e5": "#1e88e5", "": "", "red": "", "#1e88e5;x": ""} {
+		c := Camera{}
+		CameraPatch{Color: &in}.Apply(&c)
+		if c.normalize(); c.Color != want {
+			t.Errorf("color %q is stored as %q", in, c.Color)
+		}
+	}
+}

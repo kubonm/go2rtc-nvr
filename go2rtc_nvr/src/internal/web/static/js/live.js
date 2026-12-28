@@ -8,12 +8,14 @@ import {
 } from './util.js';
 import { t } from './i18n.js';
 import { can, onlyUsed, state, loadCameras, updateCamera } from './state.js';
+import { dot } from './colors.js';
 import { LivePlayer } from './liveplayer.js';
 import { openMenu } from './menu.js';
-import { openRecording } from './playback.js';
+import { openRecording, sides } from './playback.js';
+import { touchRows } from './rowtouch.js';
 import { editCamera, showNotAdded } from './settings.js';
 import { openWizard } from './wizard.js';
-import { groupEvents } from './clips.js';
+import { cover, groupEvents } from './clips.js';
 import { openOrder } from './order.js';
 import { Stage, arrange, oneColumn, phone, scrollerOf } from './stage.js';
 import { Zoom } from './zoom.js';
@@ -64,7 +66,7 @@ const record = cam => can('control', cam.id) && attempt(async () => {
 
 /** Turns recording off, and with it the stream that is open all the time, or on again. */
 const liveOnly = (cam, on = true) => attempt(async () => {
-  await api.put(`api/cameras/${encodeURIComponent(cam.id)}`, { enabled: true, motion_mode: on ? 'live' : '' });
+  await api.put(`api/cameras/${encodeURIComponent(cam.id)}`, { enabled: true, live_only: on });
   await loadCameras();
 });
 
@@ -541,14 +543,16 @@ const discover = () => attempt(async () => {
   showNotAdded(); // where they can be turned on
 });
 
-export const clipCard = (clip, onclick) => h('button', { type: 'button', class: 'clip-card', onclick },
-  h('span', { class: 'shot' + (clip.count > 1 ? ' stack' : '') }, clip.has_thumb && h('img', { src: thumbURL(clip), loading: 'lazy', alt: '' }), h('span', { class: 'len' }, duration(clip.duration_sec))),
+/** picture is the clip that lends its thumbnail. */
+export const clipCard = (clip, onclick, picture = clip) => h('button', { type: 'button', class: 'clip-card', onclick },
+  h('span', { class: 'shot' + (clip.count > 1 ? ' stack' : '') }, picture.has_thumb && h('img', { src: thumbURL(picture), loading: 'lazy', alt: '' }), h('span', { class: 'len' }, duration(clip.duration_sec))),
   h('span', { class: 'text' },
-    h('span', { class: 'name' }, clip.camera_name),
+    h('span', { class: 'name' }, clip.cameras?.map(dot), clip.camera_name),
     h('span', { class: 'row' }, h('span', {}, clock(clip.start)),
       h('span', { class: `tag t-${clip.trigger}`, title: t(clip.trigger) }, clip.count > 1 ? t('clips_n', { n: clip.count }) : t(clip.trigger)))));
 
 let request = 0;
+const shownAs = new WeakMap(); // row of the list -> its clips
 const loadRecent = debounce(async () => {
   if (!active || !can('view', solo || undefined)) return;
   const id = ++request;
@@ -558,14 +562,17 @@ const loadRecent = debounce(async () => {
   const nodes = [];
   let day = null;
   for (const event of groupEvents(recordings.map(toClip))) {
-    const [first] = event, cams = [...new Set(event.map(c => c.camera_id))];
+    const [first] = event, picture = cover(event), cams = [...new Set(event.map(c => c.camera_id))];
     if (dayStart(first.start) !== day) { day = dayStart(first.start); nodes.push(h('div', { class: 'hour' }, dayName(day))); }
-    nodes.push(h('button', { type: 'button', class: 'clip' + (solo ? '' : ' named'), data: { clip: first.id }, onclick: () => openRecording(cams, first.start) },
-      h('span', { class: 'shot' + (event.length > 1 ? ' stack' : '') }, first.has_thumb && h('img', { src: thumbURL(first), loading: 'lazy', alt: '' }),
+    const row = h('button', { type: 'button', class: 'clip' + (solo ? '' : ' named'), data: { clip: first.id }, onclick: () => openRecording(cams, first.start) },
+      h('span', { class: 'shot' + (event.length > 1 ? ' stack' : '') }, picture.has_thumb && h('img', { src: thumbURL(picture), loading: 'lazy', alt: '' }),
         h('span', { class: 'len' }, duration((Math.max(...event.map(c => c.end)) - first.start) / 1000))),
       h('span', { class: 'clip-info' }, h('strong', {}, clock(first.start)),
         !solo && h('div', {}, cams.map(c => names.get(c) || first.camera_name).join(', ')),
-        h('span', { class: `tag t-${first.trigger}` }, event.length > 1 ? t('clips_n', { n: event.length }) : t(first.trigger)))));
+        h('span', { class: `tag t-${first.trigger}` }, event.length > 1 ? t('clips_n', { n: event.length }) : t(first.trigger))),
+      event.some(c => c.locked) && h('span', { class: 'lock-mark', title: t('locked') }, icon('lock')));
+    shownAs.set(row, event);
+    nodes.push(row);
   }
   if (!nodes.length) nodes.push(h('div', { class: 'empty' }, t('no_recordings')));
   redraw($('recent-list'), nodes, scrollerOf($('recent-list')));
@@ -610,6 +617,8 @@ export function initLive() {
   });
   $('live-ptz').onclick = () => { turning = !turning; pref.set('live.ptz', turning); renderPlayer(); };
   swipes($('live-grid'));
+  touchRows($('recent-list'), { rows: '.clip', side: row => shownAs.has(row) && sides(shownAs.get(row), loadRecent), canHold: () => false });
+  document.addEventListener('deleted', loadRecent);
   $('ptz').querySelectorAll('[data-way]').forEach(holdable);
   $('ptz-menu').onclick = positionsMenu;
 

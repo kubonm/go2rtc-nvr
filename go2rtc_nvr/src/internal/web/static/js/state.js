@@ -36,6 +36,9 @@ export function onlyUsed(query) {
 
 export async function loadMe() { state.me = await api.get('api/me'); }
 
+/** The user has looked at the events up to this time, maybe on another device. */
+const seen = time => document.dispatchEvent(new CustomEvent('seen', { detail: time }));
+
 const changed = name => document.dispatchEvent(new CustomEvent(name));
 
 export async function loadCameras() {
@@ -84,6 +87,7 @@ export function connectEvents({ onRecording, onLink }) {
       lost = false; // catch up on everything missed meanwhile
       loadCameras().catch(() => {});
       loadHealth().catch(() => {});
+      loadMe().then(() => seen(state.me.seen), () => {});
       onRecording(null);
     };
     source.onmessage = e => {
@@ -94,6 +98,7 @@ export function connectEvents({ onRecording, onLink }) {
         if (msg.recording) known(msg.recording);
         onRecording(msg.recording || null);
       }
+      else if (msg.type === 'seen') seen(msg.seen);
       else if (msg.type === 'retention_ran') onRecording(null);
       else if (msg.type === 'access_changed') location.reload();
     };

@@ -265,6 +265,7 @@ func (s *Server) me(w http.ResponseWriter, r *http.Request) error {
 		"level":          a.user.Level,
 		"cameras":        a.user.Cameras,
 		"sees":           a.user.Sees(),
+		"seen":           s.seen.of(a.user.ID),
 		"login":          s.login != nil,
 		"old_supervisor": a.unknown,
 		"server_name":    s.cfg.Snapshot().ServerName,

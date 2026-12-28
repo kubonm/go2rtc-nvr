@@ -3,6 +3,7 @@ package config
 import (
 	"fmt"
 	"net/url"
+	"regexp"
 	"strings"
 	"unicode"
 )
@@ -144,9 +145,17 @@ func (v *Defaults) normalize() {
 	v.MaxStorageGB = max(v.MaxStorageGB, 0)
 }
 
+var isColor = regexp.MustCompile(`^#[0-9a-f]{6}$`)
+
 func (c *Camera) normalize() {
 	if !ValidMode(c.MotionMode) {
 		c.MotionMode = ""
+	}
+	if c.MotionMode != ModeLive || !ValidMode(c.ModeBefore) || c.ModeBefore == ModeLive {
+		c.ModeBefore = ""
+	}
+	if !isColor.MatchString(c.Color) {
+		c.Color = ""
 	}
 	if c.Sound != SoundOn && c.Sound != SoundOff {
 		c.Sound = ""

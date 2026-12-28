@@ -14,7 +14,7 @@ function lastBefore(list, ms) {
   return lo - 1;
 }
 
-const EVENT_GAP = 60e3, LONG = 2 * 60e3;
+const EVENT_GAP = 60e3, LONG = 2 * 60e3, DAY = 864e5;
 
 /**
  * Joins clips that follow each other closely, also of several cameras, into
@@ -36,6 +36,12 @@ export function groupEvents(list) {
     }
   }
   return events.reverse();
+}
+
+/** The clip whose picture stands for the event: the one with the largest motion, otherwise the first. */
+export function cover(event) {
+  const shown = event.filter(c => c.has_thumb);
+  return shown.reduce((best, c) => ((c.motion_size || 0) > (best.motion_size || 0) ? c : best), shown[0] || event[0]);
 }
 
 export class ClipIndex extends EventTarget {
@@ -124,11 +130,14 @@ export class ClipIndex extends EventTarget {
 
   of(cameraId) { return this.#cams.get(cameraId) || []; }
 
+  /** A kept section would only interrupt the clip it was taken from. */
+  #copied(clip) { return !!clip.section_of && this.#ids.has(clip.section_of); }
+
   /** The clip covering ms. When a pre-buffer makes two overlap, the later wins. */
   at(cameraId, ms) {
     const list = this.of(cameraId);
     for (let i = lastBefore(list, ms), n = 0; i >= 0 && n < 4; i--, n++) {
-      if (ms < list[i].end) return list[i];
+      if (ms < list[i].end && !this.#copied(list[i])) return list[i];
     }
     return null;
   }
@@ -143,7 +152,28 @@ export class ClipIndex extends EventTarget {
     return best;
   }
 
-  next(cameraId, ms) { return this.of(cameraId)[lastBefore(this.of(cameraId), ms) + 1] || null; }
+  next(cameraId, ms) {
+    const list = this.of(cameraId);
+    let i = lastBefore(list, ms) + 1;
+    while (list[i] && this.#copied(list[i])) i++;
+    return list[i] || null;
+  }
+
+  /** The moment that is delta ms of recordings away from ms, without the time between them. */
+  along(cameraIds, ms, delta) {
+    const parts = [];
+    for (const { start, end } of this.range(cameraIds, ms - DAY, ms + DAY)) {
+      const last = parts.at(-1);
+      if (last && start <= last.end) last.end = Math.max(last.end, end); else parts.push({ start, end });
+    }
+    if (!parts.length) return ms + delta;
+    let i = parts.findIndex(part => part.end > ms);
+    if (i < 0) i = parts.length - 1;
+    let to = Math.min(parts[i].end, Math.max(parts[i].start, ms)) + delta;
+    for (; to >= parts[i].end && parts[i + 1]; i++) to += parts[i + 1].start - parts[i].end;
+    for (; to < parts[i].start && parts[i - 1]; i--) to -= parts[i].start - parts[i - 1].end;
+    return Math.min(parts[i].end - 100, Math.max(parts[i].start, to));
+  }
 
   /**
    * {start, end} of the recording around ms, or null. Overlapping clips of

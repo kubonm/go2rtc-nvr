@@ -8,12 +8,13 @@ import {
 import { linkTo } from './ha.js';
 import { openMenu } from './menu.js';
 import { openCalendar } from './calendar.js';
-import { t } from './i18n.js';
+import { lang, t } from './i18n.js';
 import { openDialog, toggle } from './dialogs.js';
 import { binItem, deleteClips as moveToBin } from './bin.js';
 import { can, inUse, state } from './state.js';
+import { allColors, dot } from './colors.js';
 import { drawKinds, kindsOf } from './kinds.js';
-import { clips, groupEvents } from './clips.js';
+import { clips, cover, groupEvents } from './clips.js';
 import { SyncPlayer } from './syncplayer.js';
 import { SeekBar } from './seekbar.js';
 import { Timeline } from './timeline.js';
@@ -25,7 +26,9 @@ import { markFalse } from './tuning.js';
 import { touchRows } from './rowtouch.js';
 
 const SPANS = [['24h', 24 * 3600e3], ['6h', 6 * 3600e3], ['1h', 3600e3], ['10m', 600e3]];
-const RATES = [.5, 1, 2, 4, 8, 16];
+const RATES = [.5, 1, 1.5, 2, 4, 8, 16];
+const rateName = rate => `${rate.toLocaleString(lang())}×`;
+const SWEEP = 60e3; // of recordings, from one side of the picture to the other
 
 const player = new SyncPlayer($('pb-stage'), clips);
 const timeline = new Timeline($('pb-timeline'), clips, {
@@ -134,6 +137,17 @@ function scrub(ms, done) {
   if (resumeAfterScrub) { resumeAfterScrub = false; setTimeout(() => player.play(), 120); }
 }
 
+let dragged = null; // where the picture was when moving it aside began
+/** Moving the picture aside goes through the recordings, the gaps between them only when they are played, too. */
+player.onDrag = (part, done, tile) => {
+  dragged ??= player.cursor;
+  const by = part * SWEEP, ids = player.visible.map(x => x.cam.id);
+  const ms = Math.min(player.skipGaps ? clips.along(ids, dragged, by) : dragged + by, Date.now());
+  scrub(ms, done);
+  tile.note(done ? '' : `${clock(ms)}  ${by < 0 ? '−' : '+'}${duration(Math.abs(by) / 1000)}`);
+  if (done) dragged = null;
+};
+
 const loadView = debounce(() => {
   if (active) attempt(() => clips.ensure(timeline.start, timeline.end));
 }, 120);
@@ -205,6 +219,7 @@ function applyCameras() {
   const cams = current();
   // What none of these cameras has would leave the timeline empty.
   if (kind && !kindsOf(cams.map(c => c.id)).includes(kind)) { kind = ''; timeline.setFilter(matches); }
+  outdated($('pb-stage'), allColors());
   player.focus = null;
   player.setCameras(cams);
   timeline.setLanes(cams);
@@ -218,14 +233,14 @@ function applyCameras() {
 
 function renderToolbar() {
   const shown = new Set(current().map(c => c.id));
-  const chip = (label, on, click) => h('button', { type: 'button', class: 'chip', 'aria-pressed': String(on), onclick: click },
-    on && icon('check'), label);
+  const chip = (label, on, click, id) => h('button', { type: 'button', class: 'chip', 'aria-pressed': String(on), onclick: click },
+    id ? dot(id) : on && icon('check'), label);
   const all = cameras(), every = mode === 'together' && !all.some(c => chosen.has(c.id));
   drawKinds($('pb-triggers'), kind, [...shown], [], showKind);
   $('pb-cams').hidden = all.length < 2;
-  if (!outdated($('pb-cams'), every, t('all'), [...shown], all.map(c => [c.id, c.name]))) return;
+  if (!outdated($('pb-cams'), every, t('all'), [...shown], all.map(c => [c.id, c.name]), allColors())) return;
   $('pb-cams').replaceChildren(chip(t('all'), every, () => choose(null)),
-    ...all.map(cam => chip(cam.name, !every && shown.has(cam.id), e => (e.ctrlKey || e.metaKey ? add(cam.id) : choose(cam.id)))));
+    ...all.map(cam => chip(cam.name, !every && shown.has(cam.id), e => (e.ctrlKey || e.metaKey ? add(cam.id) : choose(cam.id)), cam.id)));
 }
 
 /** Shows one camera, or all of them for null. */
@@ -330,7 +345,7 @@ function renderList() {
   const what = [day, kind, ...cams.map(c => c.id)].join();
   if (what !== shownFor) { shownFor = what; listAway = false; }
   $('clips-title').textContent = t('clips_n', { n: listed.length });
-  if (outdated($('clips-list'), what, t('motion'), [...opened], [...names.values()], listed.map(c => [c.id, c.locked, c.false_alarm]))) drawList(names);
+  if (outdated($('clips-list'), what, t('motion'), [...opened], [...names.values()], allColors(), listed.map(c => [c.id, c.locked, c.false_alarm]))) drawList(names);
   markCurrent();
   renderSelection();
 }
@@ -360,14 +375,14 @@ function drawList(names) {
 
 /** One clip, or an event made of several. */
 function clipRow(list, names, named) {
-  const first = list[0], end = Math.max(...list.map(c => c.end)), many = list.length > 1;
-  const cameras = [...new Set(list.map(c => names.get(c.camera_id)))];
+  const first = list[0], picture = cover(list), end = Math.max(...list.map(c => c.end)), many = list.length > 1;
+  const cameras = [...new Set(list.map(c => c.camera_id))], title = cameras.map(id => names.get(id)).join(', ');
   const el = h('button', { type: 'button', class: 'clip' + (named ? ' named' : ''), data: { clip: (many ? 'event ' : '') + first.id }, onclick: () => clickClip(list, el) },
-    h('span', { class: 'shot' + (many ? ' stack' : '') }, first.has_thumb && h('img', { src: thumbURL(first), loading: 'lazy', alt: '' }),
+    h('span', { class: 'shot' + (many ? ' stack' : '') }, picture.has_thumb && h('img', { src: thumbURL(picture), loading: 'lazy', alt: '' }),
       h('span', { class: 'shot-state' }, icon('play'), icon('pause')),
       h('span', { class: 'len' }, duration((end - first.start) / 1000))),
     h('span', { class: 'clip-info' }, h('strong', {}, many ? `${clock(first.start)} – ${clock(end)}` : clock(first.start)),
-      named && h('div', { title: cameras.join(', ') }, cameras.join(', ')),
+      named && h('div', { title }, cameras.map(dot), title),
       h('span', { class: `tag t-${first.trigger}` }, many ? t('clips_n', { n: list.length }) : t(first.trigger)), ' · ', bytes(list.reduce((sum, c) => sum + c.size_bytes, 0))),
     list.every(c => c.false_alarm) && h('span', { class: 'lock-mark', title: t('false_alarm') }, icon('false-alarm')),
     list.some(c => c.locked) && h('span', { class: 'lock-mark', title: t('locked') }, icon('lock')));
@@ -424,14 +439,12 @@ function startChoosing(row) {
   chooseTo(row);
 }
 
-/** What moving a row aside does: to the left into the bin, to the right locks. */
-function sides(row) {
-  const list = !selecting && rows.find(([, el]) => el === row)?.[0];
-  if (!list) return null;
+/** What moving clips aside does: to the left into the bin, to the right locks. */
+export function sides(list, done) {
   const all = need => list.every(c => can(need, c.camera_id)), locked = list.every(c => c.locked);
   return {
-    left: all('delete') && !list.some(c => c.external) && { icon: 'delete', run: () => deleteClips(list.map(c => c.id)) },
-    right: all('control') && { icon: locked ? 'lock-open' : 'lock', run: async () => { for (const clip of list.filter(c => !!c.locked === locked)) await toggleLock(clip); } },
+    left: all('delete') && !list.some(c => c.external) && { icon: 'delete', run: () => deleteList(list) },
+    right: all('control') && { icon: locked ? 'lock-open' : 'lock', run: async () => { for (const clip of list.filter(c => !!c.locked === locked)) await toggleLock(clip); done?.(); } },
   };
 }
 
@@ -505,12 +518,14 @@ function startRange() {
 /** Exact times, files and cameras of the section; without one it starts with the current clip. */
 function exportRange() {
   player.pause();
-  openExport({ range: timeline.range || startRange(), cameras: cameras(), chosen: player.visible.map(x => x.cam.id), onRange: setRange });
+  openExport({ range: timeline.range || startRange(), cameras: cameras(), chosen: player.visible.map(x => x.cam.id), onRange: setRange, lock: toggleLock, remove: deleteList });
 }
 
 // --- Deleting ---
 
 export const deleteClips = ids => moveToBin(ids, releaseFiles);
+/** The same for clips of any list. */
+export const deleteList = list => moveToBin(list.map(c => c.id), releaseFiles, list.filter(c => c.locked).map(c => c.id));
 
 /** Windows cannot move a file that is being streamed. */
 function releaseFiles(ids) {
@@ -539,7 +554,7 @@ function showMenu() {
 }
 
 function showRates() {
-  openMenu($('pb-rate'), RATES.map(rate => ({ label: `${rate}×`, checked: player.rate === rate, run: () => { player.setRate(rate); updateButtons(); } })));
+  openMenu($('pb-rate'), RATES.map(rate => ({ label: rateName(rate), checked: player.rate === rate, run: () => { player.setRate(rate); updateButtons(); } })));
 }
 
 /** Saves what is on the screen, all cameras in one picture, in full resolution. */
@@ -597,7 +612,7 @@ function updateButtons() {
   showFrames();
   for (const id of ['pb-play', 'cl-play']) setIcon($(id), player.playing ? 'pause' : 'play');
   $('clips-list').classList.toggle('playing', player.playing);
-  $('pb-rate').textContent = `${player.rate}×`;
+  $('pb-rate').textContent = rateName(player.rate);
   keepAwake(active && player.playing);
   setIcon($('pb-mute'), sound.audible && !player.silent ? 'volume-on' : 'volume-off');
   $('pb-mute').title = t(player.silent ? 'no_sound' : 'sound');
@@ -688,7 +703,7 @@ export function initPlayback() {
   }, { passive: true });
   addEventListener('scroll', () => { if (active) placeControls(); }, { passive: true });
   addEventListener('resize', () => { if (active) placeControls(); });
-  touchRows($('clips-list'), { side: sides, canHold: () => can('control'), start: startChoosing, over: chooseTo, scroller: () => (oneColumn() ? document.scrollingElement : $('clips-list')) });
+  touchRows($('clips-list'), { rows: '.clip', side: row => { const list = !selecting && rows.find(([, el]) => el === row)?.[0]; return list ? sides(list) : null; }, canHold: () => can('control'), start: startChoosing, over: chooseTo, scroller: () => (oneColumn() ? document.scrollingElement : $('clips-list')) });
   $('clips-select').onclick = () => { selecting = !selecting; selected.clear(); renderList(); };
   $('clips-all').onclick = () => {
     const all = selected.size < listed.length;
@@ -764,6 +779,7 @@ export const playbackView = {
   relabel() { showDay(); if (active) applyCameras(); },
   camerasChanged() {
     const ids = current().map(c => c.id + c.name).join();
+    if (active && outdated($('pb-stage'), allColors())) { applyCameras(); return; }
     if (active && ids !== player.tiles.map(x => x.cam.id + x.name.textContent).join()) applyCameras();
     else if (active) renderToolbar();
   },

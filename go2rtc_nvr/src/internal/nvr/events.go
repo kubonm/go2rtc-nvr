@@ -1,12 +1,16 @@
 package nvr
 
-import "sync"
+import (
+	"sync"
+	"time"
+)
 
 const (
 	EventCameraStatus   = "camera_status"
 	EventRecordingSaved = "recording_saved"
 	EventRetentionRan   = "retention_ran"
 	EventCamerasChanged = "cameras_changed" // turned on or off, renamed, added or removed
+	EventSeen           = "seen"            // a user has looked at the events, only for that user
 )
 
 // Event is pushed to web clients.
@@ -15,6 +19,8 @@ type Event struct {
 	CameraID  string        `json:"camera_id,omitempty"`
 	Camera    *CameraStatus `json:"camera,omitempty"`
 	Recording *Recording    `json:"recording,omitempty"`
+	Seen      *time.Time    `json:"seen,omitempty"`
+	User      string        `json:"-"` // the ID, with EventSeen
 }
 
 // broker fans events out to subscribers and drops them for slow ones.

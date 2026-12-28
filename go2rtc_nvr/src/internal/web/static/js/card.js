@@ -4,7 +4,7 @@ import './ha.js';
 import { $, api, clockShort, dayName, dayStart, duration, h, outdated, pref, saving, stamp, thumbURL, toClip } from './util.js';
 import { t } from './i18n.js';
 import { LivePlayer } from './liveplayer.js';
-import { groupEvents } from './clips.js';
+import { cover, groupEvents } from './clips.js';
 
 const REFRESH = 30e3;
 const query = new URLSearchParams(location.search);
@@ -48,9 +48,9 @@ async function loadEvents(id) {
   const events = groupEvents(recordings.map(toClip)).slice(0, count), today = dayStart(Date.now());
   $('events').hidden = !events.length;
   if (!outdated($('events'), events.map(e => [e[0].id, e.length]))) return;
-  $('events').replaceChildren(...events.map(([first, ...rest]) => h('button', {
+  $('events').replaceChildren(...events.map(event => [cover(event), ...event]).map(([picture, first, ...rest]) => h('button', {
     type: 'button', title: duration((Math.max(first.end, ...rest.map(c => c.end)) - first.start) / 1000), onclick: () => open(`/playback/${encodeURIComponent(id)}/${stamp(first.start, ':')}`),
-  }, h('span', { class: 'shot' }, first.has_thumb && h('img', { src: thumbURL(first), alt: '' })),
+  }, h('span', { class: 'shot' }, picture.has_thumb && h('img', { src: thumbURL(picture), alt: '' })),
   h('span', { class: 'when' }, clockShort(first.start), first.start < today && ` · ${dayName(first.start)}`))));
 }
 

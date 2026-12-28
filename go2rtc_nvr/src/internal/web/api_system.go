@@ -88,6 +88,9 @@ func (s *Server) events(w http.ResponseWriter, r *http.Request) {
 			if ev.Type == nvr.EventCameraStatus {
 				need = config.LevelLive
 			}
+			if ev.Type == nvr.EventSeen && ev.User != a.user.ID {
+				continue
+			}
 			if ev.CameraID != "" && !a.allows(ev.CameraID, need) {
 				continue
 			}

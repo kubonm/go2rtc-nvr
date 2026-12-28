@@ -196,8 +196,12 @@ main { padding: 0 var(--safe-right) var(--bottom) var(--safe-left); }
 .chip[aria-pressed="true"] { background: color-mix(in srgb, var(--primary-text-color) 15%, transparent); box-shadow: none; }
 .chip:has(.icon), .chip:has(.dot) { padding-left: 8px; }
 .chip .icon { width: 18px; height: 18px; }
-.chip .dot { width: 10px; height: 10px; margin: 0 4px; border-radius: 50%; background: var(--c); }
+.dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: var(--c); }
+.chip .dot { margin: 0 4px; }
+.clip-info .dot, .clip-card .name .dot, .tile-name .dot { width: 8px; height: 8px; margin-right: 6px; }
+.clip-info .dot + .dot, .clip-card .name .dot + .dot { margin-left: -3px; }
 .chip[aria-pressed="false"] .dot { opacity: .35; }
+#pb-cams .dot, .swatches .dot { opacity: 1; }
 @media (hover: hover) { .chip[aria-pressed="false"]:hover { background: var(--hover); } }
 
 /* ha-control-select */
@@ -298,6 +302,22 @@ select option { background: var(--card-background-color); color: var(--primary-t
 .idle .ptz { opacity: 0; pointer-events: none; }
 /* Timelapse */
 dialog.timelapse { width: min(1100px, 95vw); }
+/* Then and now: the older picture covers the left part of the newer one */
+.cmp { --at: 50%; position: relative; margin: 0 auto; aspect-ratio: 16 / 9; max-height: calc(100dvh - 320px); background: #000; border-radius: 8px; overflow: hidden; }
+.cmp img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+.cmp img.then { clip-path: inset(0 calc(100% - var(--at)) 0 0); }
+.cmp-edge { position: absolute; inset: 0 auto 0 var(--at); width: 2px; margin-left: -1px; background: #fff; }
+.cmp-edge .icon { position: absolute; top: 50%; left: 50%; translate: -50% -50%; width: 36px; height: 36px; padding: 6px; border-radius: 50%; background: #fff; color: #000; box-shadow: 0 1px 4px rgba(0, 0, 0, .5); }
+.cmp-label { position: absolute; bottom: 8px; left: 8px; max-width: calc(50% - 12px); padding: 2px 8px; border-radius: 4px; background: rgba(0, 0, 0, .55); color: #fff; font-size: 12px; line-height: 18px; }
+.cmp-label.now { left: auto; right: 8px; text-align: right; }
+.cmp input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: ew-resize; touch-action: pan-y; }
+.cmp:has(input:focus-visible) { outline: 2px solid var(--primary-color); outline-offset: 2px; }
+.month { position: relative; border-radius: 8px; }
+.month canvas { display: block; width: 100%; transform-origin: 0 0; }
+.month-nav { display: flex; align-items: center; justify-content: center; gap: 8px; padding-bottom: 8px; }
+.month-nav strong { min-width: 160px; text-align: center; font-weight: 500; }
+.cmp-dates { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding-top: 8px; }
+.cmp-dates input { width: 100%; min-width: 0; }
 .tl-picture { background: #000; border-radius: 8px; overflow: hidden; }
 .tl-picture canvas { display: block; width: 100%; max-height: max(240px, 100dvh - 400px); object-fit: contain; }
 .timelapse .seek { padding: 8px 0 0; --k: 1; }
@@ -357,6 +377,15 @@ dialog.timelapse { width: min(1100px, 95vw); }
 .export-end input { width: 100%; height: 40px; margin: 4px 0 8px; padding: 0 12px; border: 1px solid var(--ha-color-border-neutral-quiet); border-radius: 8px; background: var(--card-background-color); font-variant-numeric: tabular-nums; }
 .export-end .chips { gap: 6px; }
 .export-end .btn { padding: 4px 10px; font-size: 13px; }
+.export-keep { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding-top: 12px; }
+.swatches { display: flex; flex-wrap: wrap; gap: 8px; padding: 6px 0 16px; }
+.swatches-name { font-size: 12px; color: var(--secondary-text-color); }
+.swatches .chip { position: relative; height: 40px; cursor: pointer; }
+.swatches .chip:has(.dot) { width: 40px; padding: 0; justify-content: center; }
+.swatches .dot { width: 20px; height: 20px; margin: 0; }
+.swatches input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.swatches .chip:has(:checked) { background: color-mix(in srgb, var(--primary-text-color) 15%, transparent); box-shadow: inset 0 0 0 2px var(--primary-color); }
+.swatches .chip:has(:focus-visible) { outline: 2px solid var(--primary-color); outline-offset: 2px; }
 .export-shot { display: grid; place-items: center; aspect-ratio: 16 / 9; border-radius: 8px; overflow: hidden; background: #000; color: #aaa; }
 .export-shot video { width: 100%; height: 100%; object-fit: contain; }
 .export-length { margin: 16px 0 4px; font-weight: 500; font-variant-numeric: tabular-nums; }
@@ -401,6 +430,7 @@ dialog.timelapse { width: min(1100px, 95vw); }
 .searching .bar { height: 4px; border-radius: 2px; overflow: hidden; background: var(--divider-color); }
 .searching .bar::before { content: ''; display: block; width: 40%; height: 100%; border-radius: 2px; background: var(--primary-color); animation: slide 1.4s ease-in-out infinite; }
 @keyframes slide { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
+@keyframes appear { from { opacity: 0; } }
 @keyframes spin { to { transform: rotate(360deg); } }
 .meter { position: relative; height: 6px; margin: 8px 0 4px; border-radius: 3px; background: color-mix(in srgb, var(--disabled-color) 30%, transparent); overflow: hidden; }
 .meter i { position: absolute; inset: 0; width: 0; background: var(--primary-color); }
@@ -464,11 +494,12 @@ dialog.timelapse { width: min(1100px, 95vw); }
 .tile-gap b { color: var(--primary-color); font-weight: 500; }
 .frames { position: absolute; inset: 0; z-index: 4; display: flex; align-items: center; justify-content: space-between; padding: 0 8px; pointer-events: none; }
 .frames .icon-btn { width: 44px; height: 44px; padding: 10px; background: rgba(0, 0, 0, .35); color: #fff; pointer-events: auto; touch-action: manipulation; -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; }
-.tile .spinner { position: absolute; left: calc(50% - 14px); top: calc(50% - 14px); }
+.tile .spinner { position: absolute; left: calc(50% - 14px); top: calc(50% - 14px); animation: spin 1s linear infinite, appear .2s .35s backwards; } /* not for a short hesitation */
 .tile .skip { position: absolute; inset: 0 auto 0 0; width: 40%; display: grid; place-content: center; font-size: 16px; font-weight: 500; background: rgba(255, 255, 255, .18); border-radius: 0 50% 50% 0; animation: fade .5s forwards; pointer-events: none; }
 .tile .skip.next { inset: 0 0 0 auto; border-radius: 50% 0 0 50%; }
 .tile .flash { position: absolute; left: calc(50% - 28px); top: calc(50% - 28px); width: 56px; height: 56px; padding: 12px; border-radius: 50%; background: rgba(0, 0, 0, .55); animation: fade .6s forwards; pointer-events: none; }
 .tile .flash .icon { width: 100%; height: 100%; }
+.tile-note { position: absolute; z-index: 5; top: 12px; left: 50%; translate: -50% 0; padding: 4px 14px; border-radius: 16px; background: rgba(0, 0, 0, .65); color: #fff; font-size: 16px; font-weight: 500; line-height: 24px; white-space: pre; font-variant-numeric: tabular-nums; pointer-events: none; }
 @keyframes fade { 60% { opacity: 1; } to { opacity: 0; } }
 
 /* The player lies over the bottom of the picture and fades out while it plays */
@@ -556,15 +587,17 @@ dialog.timelapse { width: min(1100px, 95vw); }
 @media (hover: hover) { .clip:hover { background: var(--hover); } }
 .clip.now { background: color-mix(in srgb, var(--primary-color) 12%, transparent); }
 /* A finger moves it aside */
-.clip { position: relative; touch-action: pan-y; -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; }
-.clip.aside { --side: var(--primary-color); background: linear-gradient(var(--side), var(--side)) left / max(0px, var(--x)) 100% no-repeat; }
-.clip.aside.to-left { --side: var(--error-color); background-position: right; background-size: max(0px, -1 * var(--x)) 100%; }
-.clip.aside > :not(.aside-mark) { translate: var(--x); }
+.clip { position: relative; }
+.clip, .event { touch-action: pan-y; -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; }
+.aside { --side: var(--primary-color); background: linear-gradient(var(--side), var(--side)) left / max(0px, var(--x)) 100% no-repeat; }
+.aside.to-left { --side: var(--error-color); background-position: right; background-size: max(0px, -1 * var(--x)) 100%; }
+.aside > :not(.aside-mark) { translate: var(--x); }
+.event.aside { overflow: clip; border-radius: var(--ha-card-border-radius, 12px); }
 .aside-mark { position: absolute; inset: 0 auto 0 0; width: 64px; display: grid; place-items: center; color: #fff; opacity: .6; }
 .to-left .aside-mark { inset: 0 0 0 auto; }
 .far .aside-mark { opacity: 1; scale: 1.25; transition: scale .1s; }
-.clip.back { transition: background-size .2s; }
-.clip.back > :not(.aside-mark) { transition: translate .2s; }
+.back { transition: background-size .2s; }
+.back > :not(.aside-mark) { transition: translate .2s; }
 .clip.now .clip-info strong { color: var(--primary-color); }
 /* Mapping of Tapo folders to cameras */
 .tapo-row { display: grid; gap: 8px; padding: 12px 0; border-top: 1px solid var(--divider-color); }

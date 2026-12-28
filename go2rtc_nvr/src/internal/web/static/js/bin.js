@@ -10,9 +10,9 @@ import { confirmDialog, openDialog } from './dialogs.js';
 const KEEPS = 24 * 3600e3, UNDO_MS = 8000;
 const tell = (name, ids) => document.dispatchEvent(new CustomEvent(name, { detail: ids }));
 
-/** Moves clips to the bin; locked ones stay. "before" is called with those that go. */
-export const deleteClips = (all, before = () => {}) => attempt(async () => {
-  const ids = all.filter(id => !clips.get(id)?.locked), locked = all.length - ids.length;
+/** Moves clips to the bin; locked ones stay, also those a list knows by itself. "before" is called with those that go. */
+export const deleteClips = (all, before = () => {}, kept = []) => attempt(async () => {
+  const ids = all.filter(id => !clips.get(id)?.locked && !kept.includes(id)), locked = all.length - ids.length;
   if (!ids.length) return toast(t('is_locked'), true);
   buzz();
   before(ids);

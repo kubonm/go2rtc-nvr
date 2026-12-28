@@ -33,6 +33,7 @@ type CameraStatus struct {
 	DetectStream       string    `json:"detect_stream"`
 	Enabled            bool      `json:"enabled"`
 	Order              int       `json:"order"`
+	Color              string    `json:"color,omitempty"`
 	MotionMode         string    `json:"motion_mode"`
 	PreBufferSeconds   int       `json:"pre_buffer_seconds"`
 	PostRecordSeconds  int       `json:"post_record_seconds"`
@@ -250,6 +251,7 @@ func (w *CameraWorker) statusLocked() CameraStatus {
 		Timelapse:          w.cfg.TakesPictures,
 		Talk:               w.talkStreamLocked() != "",
 		PTZ:                w.cfg.PTZ,
+		Color:              w.cfg.Color,
 	}
 	for _, msg := range []string{w.streamErr, w.recordErr, w.detectErr} {
 		if msg != "" {

@@ -47,6 +47,7 @@ type Recording struct {
 	FalseAlarm  bool      `json:"false_alarm,omitempty"` // marked by the user, see Tuning
 	External    bool      `json:"external,omitempty"`    // from a Tapo folder, see tapo.go
 	Source      string    `json:"source,omitempty"`      // the external clip this is a copy of, see Keep
+	SectionOf   string    `json:"section_of,omitempty"`  // the clip this is a part of, see KeepSection
 	DeletedAt   time.Time `json:"deleted_at,omitzero"`   // only in the bin
 
 	// The strongest motion of the clip, as far as it was measured.

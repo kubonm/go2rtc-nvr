@@ -32,6 +32,9 @@ The same guide in short, with a search, is in the panel under **⋮ → Guide**.
 
 - **Cameras**: the chips show one camera, or **All** at the same moment. For some of them use **⋮ → Choose cameras**, or hold `Ctrl` and click.
 - **Move within a recording** with the slider in the picture (below it on a phone), which shows a preview of the place under the cursor or finger, through the day with the timeline below it. A click on the picture or on the clip that plays in the list pauses it. On a phone the picture stays at the top while you scroll and gets the controls once the player is out of sight.
+- **The picture itself**: hold it and it plays twice as fast until you let go. Move it aside to go through time; from edge to edge it is one minute of recordings, across the clips. An enlarged picture is moved instead.
+- **Colours**: every camera has its own on the timeline, in the lists and on its button. **Settings → Cameras → a camera** changes it for everybody.
+- **Fast playback** loads up to 45 seconds of watching ahead, as far as the memory of the device allows. At 16× a camera needs 16 times its usual data, for example 24 Mbit/s for a camera with 1.5 Mbit/s.
 - **Timeline**: a click plays that moment, or the closest clip when there is none. While something plays, the timeline goes along with it, but once you move it away it stays there until you choose a clip, skip or bring the playhead back into view.
 - **Go to a time**: tap the time in the player, press `G` or use **⋮ → Go to a time**, and type the day and the time. When nothing was recorded in that minute, the closest recording plays and you are told so.
 - **Live** in the player leaves the recording and shows the same camera live.
@@ -45,7 +48,8 @@ The same guide in short, with a search, is in the panel under **⋮ → Guide**.
 - **Events**: clips less than a minute apart are listed as one event, also from different cameras. The arrow next to it shows all of them. The files stay separate.
 - **Preview**: hold a picture, or leave the mouse on it, and the clip plays right there at double speed.
 - **A deleted recording** waits in the bin for 24 hours, see [Disk space](#disk-space).
-- The number on **Events** counts recordings of motion since your last visit on this device.
+- **On a phone, swipe a picture** to the left to delete it or to the right to lock it. The lists in **Live** and **Playback** work the same way.
+- The number on **Events** counts recordings of motion since your last visit. It is the same on all devices where you are signed in as the same user.
 - **Length of clips**: 6 seconds before the motion and 25 seconds after it. Both can be changed under **Settings → Recording and motion**, or for a single camera.
 
 ## Locking and exporting
@@ -55,6 +59,7 @@ The same guide in short, with a search, is in the panel under **⋮ → Guide**.
   - You get one MP4 per camera, in one piece: the clips are joined without the gaps between them and without loss of quality. More files are offered only if the picture format of the camera changed in between, such as its resolution.
   - The file plays exactly from – to. The media in front of the start, up to the nearest keyframe, stays in the file but is hidden; a few simple players show it.
   - Up to 3 hours of recordings at once. Nothing is stored on the disk of the NVR.
+- **Keep in the NVR for good**, in the same window, saves the section as a locked clip instead of downloading it. It begins at the keyframe before the start, as nothing is encoded. A clip that lies in the section as a whole is just locked. Turn on **Move the original longer clips to the bin** to free their space. It needs the right to control the camera.
 
 ## Talking through a camera
 
@@ -92,6 +97,8 @@ The time of day, the days, the interval and the dark pictures are under **More o
 Always the same hour is calmer over a longer time. Pictures older than 30 days are three hours apart, so the closest one is taken.
 
 - **Fast timelapse**, at the bottom of the window, is for a storm, a sunset or building work: a picture every 5 seconds to 5 minutes, for 1 to 72 hours. It begins at once, or up to 30 days ahead when you choose **Begins → Later**. It ends by itself and goes on after a restart of the NVR. A camera has one at a time, and one that has not begun yet can be called off in the same window. While it runs, a badge on the live picture shows the number of pictures. Tap it to see the latest picture, the time left and the reason when pictures do not come. When it has been finished, the open page says so. **⋮ at the top → Finished timelapses** lists those of all cameras; tap one to play or save it, or delete it there. It is also in the menu **Period** of its camera. go2rtc starts `ffmpeg` for every picture, so a short interval is work for the computer that runs go2rtc. The pictures stay in the folder `timelapse` until you delete them. Starting one needs the right **Watch and control**, deleting it **Control and delete**.
+- **Then and now**, also at the bottom, lays two pictures of a camera over each other. Choose two days and the time of day, and move the edge between them. When there is no picture of that moment, the closest one is taken.
+- **Month in one picture**, next to it, makes a calendar with one picture of every day from the chosen time of day, or up to 2 hours from it. A tap on a day opens its recordings, the arrow at the top saves the calendar as a JPG.
 - **The arrow at the top** saves the chosen pictures as a **video**, a **GIF** or just the picture on the screen, in three sizes, with or without the date. Your browser makes the file, so it is no load for the NVR. On a page without `https` a video takes as long as playing it.
 - **Smooth transitions** under **More options**, or when saving, make the pictures melt into each other. From 25 pictures a second on there is nothing to smooth. A GIF gets several times larger with them.
 - A GIF is much larger than a video, so its size is estimated first. It works everywhere, also in messages and e-mails.

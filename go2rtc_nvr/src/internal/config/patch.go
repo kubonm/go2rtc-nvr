@@ -36,7 +36,9 @@ type CameraPatch struct {
 	Stream             *string  `json:"stream"`
 	DetectStream       *string  `json:"detect_stream"`
 	Enabled            *bool    `json:"enabled"`
+	Color              *string  `json:"color"`
 	MotionMode         *string  `json:"motion_mode"`
+	LiveOnly           *bool    `json:"live_only"` // turns ModeLive on, or brings back the mode before it
 	Sound              *string  `json:"sound"`
 	PreBufferSeconds   *int     `json:"pre_buffer_seconds"`
 	PostRecordSeconds  *int     `json:"post_record_seconds"`
@@ -58,7 +60,8 @@ func (p CameraPatch) Apply(c *Camera) {
 	setText(&c.Stream, p.Stream)
 	set(&c.DetectStream, p.DetectStream)
 	set(&c.Enabled, p.Enabled)
-	set(&c.MotionMode, p.MotionMode)
+	set(&c.Color, p.Color)
+	c.setMode(p)
 	set(&c.Sound, p.Sound)
 	set(&c.PreBufferSeconds, p.PreBufferSeconds)
 	set(&c.PostRecordSeconds, p.PostRecordSeconds)
@@ -76,6 +79,24 @@ func (p CameraPatch) Apply(c *Camera) {
 	if p.TimelapseMinutes != nil {
 		c.Timelapse, c.TimelapseMinutes = nil, *p.TimelapseMinutes
 	}
+}
+
+// setMode remembers the mode of the camera while it is only watched.
+func (c *Camera) setMode(p CameraPatch) {
+	mode := c.MotionMode
+	set(&mode, p.MotionMode)
+	if p.LiveOnly != nil && *p.LiveOnly {
+		mode = ModeLive
+	} else if p.LiveOnly != nil && mode == ModeLive {
+		mode = c.ModeBefore
+	}
+	switch {
+	case mode != ModeLive:
+		c.ModeBefore = ""
+	case c.MotionMode != ModeLive:
+		c.ModeBefore = c.MotionMode
+	}
+	c.MotionMode = mode
 }
 
 func set[T any](dst *T, v *T) {

@@ -133,6 +133,24 @@ func (s *Server) updateRecording(w http.ResponseWriter, r *http.Request) error {
 	return ok(w, rec)
 }
 
+// keepSection copies a part of a clip into a locked clip of its own. It answers
+// with the copy.
+func (s *Server) keepSection(w http.ResponseWriter, r *http.Request) error {
+	var in struct {
+		From time.Time `json:"from"`
+		To   time.Time `json:"to"`
+	}
+	if err := readJSON(r, &in); err != nil {
+		return err
+	}
+	rec, err := s.store.KeepSection(r.PathValue("id"), in.From, in.To)
+	if err != nil {
+		return err
+	}
+	s.mgr.Publish(nvr.Event{Type: nvr.EventRecordingSaved, Recording: &rec})
+	return ok(w, rec)
+}
+
 func (s *Server) deleteRecording(w http.ResponseWriter, r *http.Request) error {
 	id := r.PathValue("id")
 	n, err := s.mgr.DeleteRecordings(from(r).user.Name, id)

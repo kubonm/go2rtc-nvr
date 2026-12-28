@@ -130,6 +130,15 @@ export const texts = {
   auto: 'Automaticky',
   extras: 'Časosběr, mluvení a otáčení',
   timelapse: 'Časosběr',
+  cmp: 'Tehdy a teď',
+  cmp_then: 'Tehdy',
+  cmp_now: 'Teď',
+  cmp_edge: 'Hranice mezi obrázky',
+  cmp_same: 'Zatím je to tentýž obrázek. Vyberte jiný den, nebo se vraťte, až jich přibude víc.',
+  month: 'Měsíc na obrázku',
+  month_save: 'Uložit měsíc',
+  month_n: 'Dny s obrázkem: {n} z {all}. Klepnutím na den uvidíte jeho záznamy.',
+  month_none: 'Z tohoto měsíce nejsou v tuto hodinu žádné obrázky.',
   tl_take: 'Obrázky do časosběru',
   tl_every_hour: 'Každou hodinu',
   tl_every_30: 'Každých 30 minut',
@@ -285,6 +294,9 @@ export const texts = {
   range_to: 'Konec zde',
   export_none: 'V tomto úseku není žádný záznam',
   export_hint: 'Jeden soubor na kameru, přesně od – do, bez mezer mezi klipy a bez ztráty kvality.',
+  section_keep: 'Natrvalo nechat v NVR',
+  section_rest: 'Původní delší klipy dát do koše',
+  section_kept: 'Uloženo natrvalo. Klipy: {n}',
   export_range: 'Exportovat od – do',
   export_from: 'Začátek',
   export_to: 'Konec',
@@ -584,6 +596,7 @@ export const texts = {
   main_stream: 'Nahrávaný stream',
   detect_stream: 'Stream pro detekci a mřížku (SD)',
   cam_enabled: 'Kamera zapnutá',
+  cam_color: 'Barva na časové ose a v seznamech',
   zones: 'Zóny a velikost pohybu',
   min_size: 'Ignorovat malý pohyb',
   min_size_off: 'vypnuto',
@@ -621,6 +634,22 @@ export const texts = {
 };
 
 export const news = {
+  '2.14.0': [
+    '<b>Podržte obraz</b> záznamu a půjde dvojnásobně rychle. <b>Potáhněte po něm</b> do strany a posunete se v čase, i přes více klipů.',
+    '<b>Rychlé přehrávání méně čeká</b>, když jste mimo domov, a přibyla rychlost 1,5×.',
+    '<b>Každá kamera má svou barvu</b> na časové ose i v seznamech. Změníte ji v nastavení kamery.',
+    '<b>Nechte si jen výřez</b> dlouhého klipu: ⋮ → Exportovat od – do → Natrvalo nechat v NVR.',
+    '<b>Měsíc na obrázku</b>: kalendář s obrázkem z každého dne. Dole v okně časosběru.',
+  ],
+  '2.13.0': [
+    '<b>Potažení funguje i v Živě</b>: klip v seznamu u živého obrazu doleva smažete, doprava zamknete. Na telefonu.',
+  ],
+  '2.12.0': [
+    '<b>Potáhněte obrázek v Událostech</b> doleva, smaže se. Doprava ho zamknete. Na telefonu.',
+    '<b>Tehdy a teď</b>: dva obrázky kamery na sobě a hranice, kterou posouváte. Dole v okně časosběru.',
+    '<b>Nové</b> události jsou na všech vašich zařízeních stejné: co uvidíte v telefonu, není nové ani na počítači.',
+    '<b>Událost z více klipů</b> má obrázek toho s největším pohybem.',
+  ],
   '2.11.0': [
     '<b>Potáhněte klip v seznamu</b> doleva, smaže se. Doprava ho zamknete. Na telefonu.',
     '<b>Podržte klip</b> a táhněte dál, vyberete jich více najednou.',
@@ -678,23 +707,24 @@ export const help = {
   playback: ['Přehrávání záznamů', `
     <ul>
       <li><b>Ťukněte na kameru</b> nad obrazem a uvidíte jen ji. <b>Všechny</b> je přehraje ve stejném okamžiku, <kbd>⤢</kbd> jednu zvětší a čas zůstane. Jen některé ukáže <b>⋮ nahoře → Vybrat kamery</b>.</li>
-      <li><b>Posuvník</b> posouvá v právě přehrávaném klipu, <b>časová osa</b> v celém dni.</li>
+      <li><b>Posuvník</b> posouvá v právě přehrávaném klipu, <b>časová osa</b> v celém dni. V čase se posunete i <b>potažením po obrazu</b> do strany, od kraje ke kraji je to minuta.</li>
       <li><b>Kliknutím na časovou osu</b> spustíte daný okamžik nebo nejbližší klip. Tažením si ji prohlížíte, kolečkem nebo dvěma prsty přibližujete.</li>
       <li><b>Ťukněte na čas</b> pod obrazem a napište, kdy se chcete podívat, například včera 14:35.</li>
       <li>Kliknutí na obraz pozastaví. V telefonu dvojité ťuknutí na okraj obrazu přeskočí 10 sekund.</li>
       <li>Pozastavený záznam posouvají <b>šipky v obrazu</b> po jednom snímku, podržením dál. Přibližte si obraz a najděte nejostřejší záběr.</li>
       <li>Na telefonu <b>potáhněte klip v seznamu</b> doleva a smažete ho, doprava a zamknete ho. <b>Podržením</b> začnete vybírat, tažením dál vyberete i ostatní.</li>
-      <li><b>Rychlost</b> až 16×. Čas bez záznamu se přeskakuje.</li>
+      <li><b>Rychlost</b> až 16×. Čas bez záznamu se přeskakuje. <b>Podržte obraz</b> a dokud držíte, jde dvojnásobně rychle.</li>
       <li><b>Živě</b> ukáže stejnou kameru, jak vypadá teď.</li>
     </ul>`],
   events: ['Události a uložení klipů', `
     <ul>
       <li>Klipy s odstupem do minuty jsou jedna <b>událost</b>. Šipka u ní ukáže všechny.</li>
-      <li>Číslo na kartě počítá záznamy od vaší poslední návštěvy na tomto zařízení.</li>
+      <li>Číslo na kartě počítá záznamy od vaší poslední návštěvy, na kterémkoli vašem zařízení.</li>
       <li><b>Zámek</b> uchová klip, dokud ho neodemknete. Klip z Tapo kamery se zkopíruje do NVR, takže zůstane, i když originál zmizí.</li>
-      <li><b>Stáhnout</b> jeden klip lze v jeho nabídce ⋮. Pro přesný úsek zvolte <b>⋮ → Exportovat od – do</b> nebo <b>nůžky</b> nad časovou osou. Dostanete jeden soubor vcelku.</li>
+      <li><b>Stáhnout</b> jeden klip lze v jeho nabídce ⋮. Pro přesný úsek zvolte <b>⋮ → Exportovat od – do</b> nebo <b>nůžky</b> nad časovou osou. Dostanete jeden soubor vcelku. <b>Natrvalo nechat v NVR</b> ve stejném okně uloží a zamkne jen tento úsek.</li>
       <li><b>Smazaný</b> klip čeká 24 hodin v koši: <b>⋮ nahoře → Koš</b>.</li>
       <li><b>Podržte obrázek</b>, nebo na něm nechte myš, a klip se přehraje přímo tam.</li>
+      <li>Na telefonu <b>potáhněte obrázek</b> doleva a smažete ho, doprava a zamknete ho, stejně jako v seznamu v Živě a v Záznamech.</li>
       <li><b>⋮ → Kopírovat odkaz na tento okamžik</b> v Záznamech: pošlete ho někomu z domácnosti.</li>
     </ul>`],
   app: ['NVR jako appka', `
@@ -711,6 +741,7 @@ export const help = {
       <li><b>Další možnosti → Plynulé přechody</b>: obrázky se jemně prolínají místo toho, aby přeskakovaly. Platí to i pro uložené video a GIF.</li>
       <li><b>Rychlý časosběr</b> dole v tomtéž okně ukládá obrázek každých pár sekund na několik hodin, například za bouřky, a skončí sám. Začít může i později, například před východem slunce. Dokud běží, na živém obrazu vidíte štítek s počtem obrázků; ťuknutím na něj uvidíte nejnovější a kolik ještě zbývá. Záběry, na kterých není nic vidět, se vynechají.</li>
       <li><b>⋮ nahoře → Dokončené časosběry</b> ukáže rychlé časosběry všech kamer. Ťuknutím je přehrajete, uložíte nebo smažete. Když se některý právě dokončí, stránka vám to řekne.</li>
+      <li><b>Tehdy a teď</b> dole v časosběru položí dva obrázky kamery na sebe, například zahradu v létě a v zimě. Zvolte dny a posouvejte hranici mezi nimi. <b>Měsíc na obrázku</b> hned vedle sestaví kalendář s obrázkem z každého dne.</li>
       <li>První obrázky přibudou po pár hodinách. Rok jedné kamery zabere asi 400 MB.</li>
       <li><b>Živě → ⋮ nahoře → Karta na dashboard</b> dá živou kameru s posledními událostmi na dashboard Home Assistanta. Přidat ji může jen jeho správce.</li>
     </ul>`],

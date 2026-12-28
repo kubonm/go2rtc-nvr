@@ -2,6 +2,7 @@
 // with thousands of clips stays smooth even on a wall tablet.
 import { clock, clockShort, dateShort, h, thumbURL } from './util.js';
 import { t } from './i18n.js';
+import { colorOf } from './colors.js';
 
 const MINUTE = 60e3, HOUR = 3600e3, DAY = 24 * HOUR;
 const MIN_SPAN = 2 * MINUTE, MAX_SPAN = 7 * DAY;
@@ -118,7 +119,7 @@ export class Timeline {
     g.clearRect(0, 0, width, height);
     g.font = `${Math.round(12 * Math.max(.92, this.#k))}px ${color('--ha-font-family-body') || 'sans-serif'}`;
     g.textBaseline = 'middle';
-    this.#names = Math.min(220, Math.max(100, ...this.#lanes.map(lane => Math.ceil(g.measureText(lane.name).width) + 28)));
+    this.#names = Math.min(220, Math.max(100, ...this.#lanes.map(lane => Math.ceil(g.measureText(lane.name).width) + 42)));
     const gutter = this.#gutter;
     // The playhead carries its time, over the hours of the ruler.
     const at = this.shows(this.cursor) ? this.#x(this.cursor) : null, time = clock(this.cursor);
@@ -202,21 +203,24 @@ export class Timeline {
 
     // Camera names
     g.textAlign = 'left';
+    const spot = (lane, x, y) => { g.fillStyle = colorOf(lane.id); g.beginPath(); g.arc(x, y - 1, 5, 0, 2 * Math.PI); g.fill(); };
     this.#lanes.forEach((lane, i) => {
       const y = RULER + i * laneH + laneH / 2 + 1;
       if (gutter) {
         let name = lane.name;
-        while (name.length > 2 && g.measureText(name).width > gutter - 28) name = name.slice(0, -2) + '…';
+        while (name.length > 2 && g.measureText(name).width > gutter - 42) name = name.slice(0, -2) + '…';
         g.fillStyle = text;
-        g.fillText(name, 14, y);
+        g.fillText(name, 28, y);
+        spot(lane, 15, y);
       } else if (this.#lanes.length > 1) { // no room for a column: label inside the lane
         const w = g.measureText(lane.name).width;
         g.fillStyle = color('--card-background-color');
         g.globalAlpha = .8;
-        g.fillRect(4, y - 8, w + 10, 16);
+        g.fillRect(4, y - 8, w + 24, 16);
         g.globalAlpha = 1;
         g.fillStyle = text;
-        g.fillText(lane.name, 9, y);
+        g.fillText(lane.name, 23, y);
+        spot(lane, 13, y);
       }
     });
   }

@@ -6,6 +6,8 @@ import { can, inUse, state } from './state.js';
 import { problem } from './problems.js';
 import { confirmDialog, openDialog, select, toggle } from './dialogs.js';
 import { openFast, openRuns, when } from './fast.js';
+import { openCompare } from './compare.js';
+import { openMonth } from './month.js';
 import { openRecording } from './playback.js';
 import { between, clockOf, openExport, SPEEDS, time } from './tlexport.js';
 
@@ -401,6 +403,8 @@ export const openTimelapse = (first, wanted) => attempt(async () => {
       h('div', { class: 'tl-options' }, all.length > 1 && camera, range, speed, ownDates),
       more,
       h('div', { class: 'tl-foot' }, h('button', { type: 'button', class: 'btn plain', onclick: listRuns }, icon('timelapse'), t('fast_all')),
+        all.some(c => c.timelapse) && h('button', { type: 'button', class: 'btn plain', onclick: () => { run(false); const some = all.filter(c => c.timelapse); openCompare(some, (some.find(c => c.id === camera.value) || some[0]).id); } }, icon('compare'), t('cmp')),
+        all.some(c => c.timelapse) && h('button', { type: 'button', class: 'btn plain', onclick: () => { run(false); const some = all.filter(c => c.timelapse); openMonth(some, (some.find(c => c.id === camera.value) || some[0]).id, (cam, ms) => { dialog.close(); openRecording([cam.id], ms); }); } }, icon('calendar'), t('month')),
         all.some(c => can('control', c.id)) && h('button', { type: 'button', class: 'btn plain', onclick: begin }, icon('plus'), t('fast') + '…')),
     ],
     onClose: () => { closed = true; clearTimeout(timer); clearInterval(grow); loaded.clear(); },

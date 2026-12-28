@@ -2,6 +2,26 @@
 
 All notable changes to **NVR (go2rtc)** are documented in this file.
 
+## [2.14.0] - 2026-12-28
+- **Hold the picture of a recording** and it plays twice as fast until you let go. At 2× and more it doubles the speed, up to 16×.
+- **Move the picture aside** to go through time. From edge to edge it is one minute of recordings, and it goes on from clip to clip. The time is shown while you move. An enlarged picture is still moved instead.
+- **Fast playback waits less** on a slow or unsteady connection, for example over a VPN. From 4× on whole clips are loaded one after another. Until now one that was not ready in time was fetched again in small pieces, each with its own journey to the server, and loading ahead stopped meanwhile, so playback hardly ever caught up. It also loads further ahead, 45 seconds of watching instead of 20. The turning wheel appears only when a wait is longer than a moment.
+- **Speed 1.5×.**
+- **Every camera has a colour** on the timeline, in the lists and on its button. It is chosen by itself, or in **Settings → Cameras → a camera**.
+- **Keep only a section of a clip**: **⋮ → Export from – to → Keep in the NVR for good** saves the section as a locked clip of its own. Nothing is encoded, so it begins at the keyframe before the chosen time, usually a few seconds earlier. Clips that lie in the section as a whole are just locked. The original longer clips can go to the bin right away.
+- **Month in one picture**, at the bottom of the timelapse window: a calendar with a picture of every day from the same time of day. It can be saved, and a tap on a day opens its recordings.
+
+## [2.13.0] - 2026-12-27
+- **Swipe a clip in the list of *Live*** on a phone, as in *Playback* and *Events*: to the left it goes into the bin, to the right it is locked or unlocked. The list now also shows which clips are locked.
+
+## [2.12.0] - 2026-12-27
+- **Then and now**, at the bottom of the timelapse window: two pictures of a camera lie over each other and you move the edge between them. Choose the two days and the time of day. The pictures are those of the timelapse, so it is no load for the camera or go2rtc.
+- **Swipe a picture in Events** on a phone, as in the list of *Playback*: to the left it goes into the bin, to the right it is locked or unlocked. An event of several clips is moved as a whole.
+- **What is new in Events is the same on all devices of a user.** Until now every browser remembered it by itself. The number on the tab disappears on the computer as soon as you look at the events on the phone.
+- **An event of several clips** shows the picture of the clip with the largest motion, not always the first one.
+- **Fixed:** turning **Only watch** off gave a camera the common mode of recording and forgot its own one. Now its own mode comes back. For a camera that was already switched before this version, the old mode is not known.
+- **Fixed:** holding a clip at the top of the list in *Playback* scrolled the page away, and a swipe was lost when the list changed under the finger.
+
 ## [2.11.0] - 2026-12-27
 - **Swipe a clip in the list** of *Playback* on a phone: to the left it goes into the bin, with a button that brings it back, to the right it is locked or unlocked. A clip of a Tapo camera can only be kept, not deleted. Swiping needs the same rights as the buttons.
 - **Hold a clip to start choosing**, and move the finger on to choose those on the way; at the edge of the screen the list goes on by itself. The buttons for the chosen clips now stay in sight on a phone.

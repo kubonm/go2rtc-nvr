@@ -8,6 +8,8 @@ import { clockShort, h, icon, iconButton, videoURL } from './util.js';
 import { t } from './i18n.js';
 import { arrange } from './stage.js';
 import { Zoom } from './zoom.js';
+import { gestures } from './gestures.js';
+import { dot } from './colors.js';
 import { sound, unlock } from './sound.js';
 import { ClipCache, fast, upcoming } from './ahead.js';
 
@@ -72,10 +74,18 @@ class Tile {
       this.video, this.spare, this.gap, this.spinner,
       this.name, this.focusBtn);
     this.zoom = new Zoom(this.el, [this.video, this.spare]);
+    gestures(this.el, { zoomed: () => this.zoom.scale > 1, hold: on => player.hold(on, this), drag: (part, done) => player.onDrag(part, done, this) });
     for (const v of [this.video, this.spare]) {
       v.addEventListener('error', () => { if (v === this.video && this.clip && v.getAttribute('src')) { this.failed = true; this.#overlay(); } });
       for (const name of ['canplay', 'seeked', 'seeking', 'waiting']) v.addEventListener(name, () => { if (v === this.video) this.#overlay(); });
     }
+  }
+
+  /** Tells what a gesture does while it lasts, '' ends it. */
+  note(text) {
+    this.sign ??= h('div', { class: 'tile-note', role: 'status' });
+    this.sign.textContent = text;
+    if (text) this.el.append(this.sign); else this.sign.remove();
   }
 
   #flash(name) {
@@ -126,9 +136,25 @@ class Tile {
       this.video.muted = this.spare.muted; this.spare.muted = true;
       release(this.spare);
     } else if (this.video.dataset.clip !== clip.id) {
-      load(this.video, clip, this.player.cache.get(clip.id));
+      const { cache, rate } = this.player;
+      if (fast(rate) && cache.loading(clip.id)) this.#await(clip);
+      else load(this.video, clip, cache.get(clip.id));
     }
     if (this.video.currentTime) this.video.currentTime = 0;
+  }
+
+  /** Whether the clip that should play is still being loaded into memory. */
+  get awaited() { return !!this.clip && !this.video.getAttribute('src') && this.player.cache.loading(this.clip.id); }
+
+  /** A clip that is nearly there comes sooner than one that is opened again. */
+  async #await(clip) {
+    const { video } = this;
+    release(video);
+    video.dataset.clip = clip.id;
+    const blob = await this.player.cache.whole(clip.id);
+    if (video.dataset.clip !== clip.id || video.getAttribute('src')) return; // no longer wanted
+    load(video, clip, blob);
+    if (this.video === video) video.currentTime = Math.max(0, (this.#ms - clip.start) / 1000);
   }
 
   /** Shows the next or previous frame of the clip. Returns false when there is none. */
@@ -169,7 +195,7 @@ class Tile {
   prepare(clip, rate) {
     if (this.spare.dataset.clip === clip.id || clip.id === this.clip?.id) return;
     // Soon there as a whole, unless it is needed right now.
-    if (this.player.cache.loading(clip.id) && this.clip && this.clip.end - this.#ms > 700 * rate) return;
+    if (this.player.cache.loading(clip.id) && (fast(rate) || (this.clip && this.clip.end - this.#ms > 700 * rate))) return;
     load(this.spare, clip, this.player.cache.get(clip.id));
   }
 
@@ -185,9 +211,10 @@ class Tile {
 
   /** Whether what plays now and next is loaded far enough to leave the network to others. */
   supplied(rate) {
-    if (this.spare.dataset.clip && this.spare.readyState < 4 && !this.spare.error) return false;
+    // What plays from memory needs no network, even while the decoder cannot keep up.
+    if (this.spare.dataset.clip && !this.spare.blobURL && this.spare.readyState < 4 && !this.spare.error) return false;
     const v = this.video;
-    if (!this.clip || this.failed || v.ended) return true;
+    if (!this.clip || this.failed || v.ended || v.blobURL) return true;
     if (v.seeking || v.readyState < 3) return false;
     const { buffered } = v, end = buffered.length ? buffered.end(buffered.length - 1) : 0;
     return end >= Math.min(v.duration - .5, v.currentTime + 1.5 * rate);
@@ -221,6 +248,7 @@ export class SyncPlayer extends EventTarget {
   cache = new ClipCache();
   controlsHidden = () => false;
   onFullscreen = () => {};
+  onDrag = () => {}; // (part of the width, done, tile) while a picture is moved aside
   #frame = 0; #last = 0; #waited = 0; #looked = 0;
 
   constructor(stage, clips) {
@@ -247,7 +275,7 @@ export class SyncPlayer extends EventTarget {
     this.tiles = cams.map(cam => {
       const tile = old.get(cam.id) || new Tile(this, cam);
       old.delete(cam.id);
-      tile.name.textContent = cam.name;
+      tile.name.replaceChildren(dot(cam.id), cam.name);
       return tile;
     });
     for (const tile of old.values()) tile.destroy();
@@ -294,6 +322,24 @@ export class SyncPlayer extends EventTarget {
 
   setRate(rate) { this.rate = rate; this.refresh(); }
 
+  #held = null;
+  /** Plays faster as long as a picture is held. */
+  hold(on, tile) {
+    if (on) {
+      this.#held = { rate: this.rate, playing: this.playing };
+      this.setRate(this.rate < 2 ? 2 : Math.min(16, this.rate * 2));
+      this.play();
+      tile.note(`${this.rate}×`);
+    } else if (this.#held) {
+      const { rate, playing } = this.#held;
+      this.#held = null;
+      this.setRate(rate);
+      if (!playing) this.pause();
+      tile.note('');
+    }
+    this.#emit('state');
+  }
+
   /** Best arrangement of the shown cameras in W x H. */
   arrange(W, H) { return arrange(this.visible.length, W, H); }
 
@@ -330,13 +376,14 @@ export class SyncPlayer extends EventTarget {
       const later = first.has(clip.camera_id);
       first.add(clip.camera_id);
       // The first one plays from its address, unless it has been loaded before.
-      return !opened.has(clip.id) && (later || this.cache.get(clip.id) || this.cache.loading(clip.id));
+      return !opened.has(clip.id) && (later || fast(this.rate) || this.cache.get(clip.id) || this.cache.loading(clip.id));
     });
+    const awaited = this.visible.filter(x => x.awaited).map(x => x.clip);
+    this.cache.want([...awaited, ...more], this.visible.every(x => x.supplied(this.rate)), this.rate);
     for (const tile of this.visible) {
       const clip = next.find(c => c.camera_id === tile.cam.id);
       if (clip) tile.prepare(clip, this.rate);
     }
-    this.cache.want(more, this.visible.every(x => x.supplied(this.rate)), this.rate);
   }
 
   play() {

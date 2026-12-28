@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"go2rtc-nvr/internal/config"
+	"go2rtc-nvr/internal/fmp4"
 )
 
 // extCopy marks a copy that is not finished. One left by a crash is worthless,
@@ -69,6 +70,73 @@ func (s *Store) Keep(id string) (Recording, error) {
 			_ = os.Remove(name)
 		}
 		return Recording{}, err
+	}
+	rec.ID = encodeID(rec.Stem)
+	s.addFrom(base, rec)
+	return rec, nil
+}
+
+// KeepSection copies the part of a clip between two times into a locked clip of
+// its own. It begins at the keyframe before from, so nothing has to be encoded.
+// The clip itself stays as it is.
+func (s *Store) KeepSection(id string, from, to time.Time) (Recording, error) {
+	s.keeping.Lock()
+	defer s.keeping.Unlock()
+
+	name, src, found := s.Seekable(id)
+	if !found {
+		return Recording{}, fmt.Errorf("recording %q: %w", id, config.ErrNotFound)
+	}
+	index, err := readClip(name)
+	if err != nil {
+		return Recording{}, err
+	}
+	var cut fmp4.Cut
+	added, err := cut.Add(index, from.Sub(src.StartTime).Seconds(), to.Sub(src.StartTime).Seconds())
+	if err != nil {
+		return Recording{}, err
+	}
+	if !added {
+		return Recording{}, fmt.Errorf("the clip has nothing between these times: %w", config.ErrInvalid)
+	}
+	begin := cut.ShowAll()
+
+	rec := src
+	rec.ID, rec.folder, rec.External, rec.Source, rec.FalseAlarm = "", "", false, "", false
+	rec.Locked, rec.SectionOf = true, id
+	rec.StartTime = src.StartTime.Add(time.Duration(begin * float64(time.Second)))
+	rec.DurationSec, rec.SizeBytes = cut.Seconds(), cut.Size()
+	rec.EndTime = rec.end()
+	for _, old := range s.List(RecordingFilter{CameraIDs: []string{rec.CameraID}, Locked: true, From: rec.StartTime, To: rec.EndTime}) {
+		if old.SectionOf == id && old.StartTime.Equal(rec.StartTime) && old.SizeBytes == rec.SizeBytes {
+			return old, nil // asked for twice
+		}
+	}
+
+	base := s.BaseDir()
+	if free, total, ok := volumeSpace(base); ok && total > 0 && free < Reserve(total)/2+uint64(rec.SizeBytes) {
+		return Recording{}, ErrDiskFull
+	}
+	var thumb []byte
+	if file, ok := s.ThumbPath(id); ok {
+		thumb, _ = os.ReadFile(file) // a clip without a picture is fine, too
+	}
+	rec.HasThumb = false
+	stem, f, err := createTemp(base, config.SanitizeID(rec.CameraID), rec.Trigger, rec.StartTime)
+	if err != nil {
+		return Recording{}, err
+	}
+	rec.Stem = stem
+	_, err = (&Export{cut: &cut, paths: []string{name}}).WriteTo(f)
+	if cerr := f.Close(); err == nil {
+		err = cerr
+	}
+	if err == nil {
+		err = publishClip(base, f.Name(), &rec, thumb)
+	}
+	if err != nil {
+		_ = os.Remove(f.Name())
+		return Recording{}, fmt.Errorf("copy the recording: %w", err)
 	}
 	rec.ID = encodeID(rec.Stem)
 	s.addFrom(base, rec)

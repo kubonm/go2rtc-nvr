@@ -278,6 +278,9 @@ func (m *Manager) Statuses() []CameraStatus {
 	return out
 }
 
+// Publish sends an event to all subscribers.
+func (m *Manager) Publish(ev Event) { m.events.publish(ev) }
+
 // SubscribeEvents returns a channel of events and a function to stop them.
 func (m *Manager) SubscribeEvents() (<-chan Event, func()) {
 	return m.events.subscribe()

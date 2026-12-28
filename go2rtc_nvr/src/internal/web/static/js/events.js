@@ -6,8 +6,9 @@ import { drawKinds } from './kinds.js';
 import { openMenu } from './menu.js';
 import { openCalendar } from './calendar.js';
 import { clipCard } from './live.js';
-import { clips, groupEvents } from './clips.js';
-import { deleteClips, openRecording, toggleLock } from './playback.js';
+import { clips, cover, groupEvents } from './clips.js';
+import { deleteList, openRecording, sides, toggleLock } from './playback.js';
+import { touchRows } from './rowtouch.js';
 import { binItem } from './bin.js';
 import { peek } from './peek.js';
 import { markFalse } from './tuning.js';
@@ -18,7 +19,7 @@ let stale = false; // there is something new, but the list is being read
 
 // --- What happened since the last visit ---
 
-let seen = pref.get('ev.seen', 0); // time of the last visit on this device
+let seen = 0; // time of the last visit of the user, on any device
 let marked = seen; // clips after this moment are marked as new
 let fresh = 0;
 
@@ -27,14 +28,22 @@ function setFresh(n) {
   document.dispatchEvent(new CustomEvent('fresh', { detail: n }));
 }
 
-function markSeen() {
-  seen = Date.now();
-  pref.set('ev.seen', seen);
+/** Tells the NVR, which passes it on to the other devices of the user. */
+function markSeen(at) {
   setFresh(0);
+  api.post('api/seen', at ? { at: new Date(at).toISOString() } : {}).then(({ seen: last }) => takeSeen(last), () => {});
+}
+
+/** The time from the NVR. One that was never set is in the year 1. */
+function takeSeen(last) {
+  const ms = Date.parse(last);
+  if (!(ms > seen)) return;
+  seen = ms;
+  if (!active) countFresh().catch(() => {}); // looked at on another device
 }
 
 async function countFresh() {
-  if (!seen) return markSeen(); // first visit: nothing to catch up on
+  if (!seen) return;
   const query = onlyUsed(new URLSearchParams({ from: new Date(seen).toISOString(), trigger: 'motion', limit: 100 }));
   const { recordings } = await api.get('api/recordings?' + query);
   if (!active) setFresh(recordings.filter(r => Date.parse(r.start_time) > seen).length);
@@ -80,6 +89,7 @@ function pickDate() {
 }
 
 const gone = new Map(); // clips deleted here, by id
+const shownAs = new WeakMap(); // element -> its clips
 const opened = new Set(); // events shown with all their clips, by the id of the first one
 
 function clipMenu(anchor, event) {
@@ -94,7 +104,7 @@ function clipMenu(anchor, event) {
     } },
     motion.length > 0 && all('control') && { icon: 'false-alarm', label: t('false_alarm'), checked: marked, run: async () => { await markFalse(motion, !marked); render(); } },
     '-',
-    all('delete') && !foreign && { icon: 'delete', label: t('delete'), danger: true, disabled: locked, run: () => deleteClips(event.map(c => c.id)) },
+    all('delete') && !foreign && { icon: 'delete', label: t('delete'), danger: true, disabled: locked, run: () => deleteList(event) },
   ]);
 }
 
@@ -108,9 +118,9 @@ function render() {
     const [first] = event, many = event.length > 1, cams = [...new Set(event.map(c => c.camera_id))];
     const shown = !many ? first : { ...first, count: event.length, duration_sec: (Math.max(...event.map(c => c.end)) - first.start) / 1000 };
     const more = iconButton('dots', t('more'), () => clipMenu(more, event));
-    const picture = clipCard({ ...shown, camera_name: [...new Set(event.map(name))].join(', ') }, () => openRecording(cams, first.start));
+    const picture = clipCard({ ...shown, cameras: cams, camera_name: [...new Set(event.map(name))].join(', ') }, () => openRecording(cams, first.start), cover(event));
     peek(picture, picture.querySelector('.shot'), event);
-    return h('div', { class: 'event', data: { clip: (many ? 'event ' : '') + first.id } },
+    const el = h('div', { class: 'event', data: { clip: (many ? 'event ' : '') + first.id } },
       picture,
       h('div', { class: 'marks' },
         marked && event.some(c => c.start > marked) && h('span', { class: 'new' }, t('new')),
@@ -118,6 +128,8 @@ function render() {
         event.every(c => c.false_alarm) && icon('false-alarm')),
       many && iconButton('down', t('expand_event'), () => { opened.add(first.id); render(); }, 'expand'),
       (!many || can('control')) && more);
+    shownAs.set(el, event);
+    return el;
   };
 
   for (const event of groupEvents(list)) {
@@ -158,7 +170,11 @@ export function initEvents() {
     if (active) render();
   });
   addEventListener('scroll', catchUp, { passive: true });
-  countFresh().catch(() => {});
+  touchRows($('ev-list'), { rows: '.event', side: el => shownAs.has(el) && sides(shownAs.get(el), render) });
+  document.addEventListener('seen', ({ detail }) => takeSeen(detail));
+  takeSeen(state.me.seen);
+  // Until 2.12 every device remembered it by itself. On the first visit there is nothing to catch up on.
+  if (!seen) markSeen(pref.get('ev.seen', 0));
 }
 
 export const eventsView = {

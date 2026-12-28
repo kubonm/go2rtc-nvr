@@ -1,14 +1,16 @@
 // Export of recordings between two moments: exact times, a picture of both ends
 // and one file for each camera.
-import { api, attempt, bytes, clock, debounce, duration, h, icon, stamp, url, videoURL } from './util.js';
+import { api, attempt, bytes, clock, debounce, duration, h, icon, stamp, toast, toClip, url, videoURL } from './util.js';
 import { t } from './i18n.js';
 import { openDialog, toggle } from './dialogs.js';
 import { clips } from './clips.js';
+import { can } from './state.js';
 
 const FRAME = 40; // ms, the end is the last picture before that moment
+const WHOLE = 1000; // less than this around a section is not worth a copy
 
-/** range: {from, to} in ms, cameras: all that can be chosen, chosen: ids, onRange tells about changes. */
-export function openExport({ range, cameras, chosen, onRange }) {
+/** range: {from, to} in ms, cameras: all that can be chosen, chosen: ids, onRange tells about changes, lock and remove work with clips. */
+export function openExport({ range, cameras, chosen, onRange, lock, remove }) {
   const now = { ...range };
   let request = 0;
   const result = h('div', { class: 'export-files', role: 'status' });
@@ -62,7 +64,34 @@ export function openExport({ range, cameras, chosen, onRange }) {
         h('div', { class: 'list-main' }, h('strong', {}, cam.name),
           h('small', {}, `${clock(Date.parse(file.start_time))} · ${duration(file.duration_sec)} · ${bytes(file.size_bytes)}`)),
         h('a', { class: 'btn tonal small', href: link(cam, part), download: '' }, icon('download'), t('download'))))));
+    keep.hidden = !found.some(({ cam }) => can('control', cam.id));
+    rest.hidden = !parts().some(({ clip, whole }) => !whole && removable(clip));
   }, 250);
+
+  /** Clips of the section that can be kept, and whether they are in it as a whole. */
+  const parts = () => clips.range(picked().filter(cam => can('control', cam.id)).map(cam => cam.id), now.from, now.to)
+    .filter(clip => Math.min(clip.end, now.to) - Math.max(clip.start, now.from) > FRAME && !clips.get(clip.section_of))
+    .map(clip => ({ clip, whole: clip.start > now.from - WHOLE && clip.end < now.to + WHOLE }));
+  const removable = clip => can('delete', clip.camera_id) && !clip.external && !clip.locked;
+  const rest = toggle(t('section_rest'), { checked: false });
+  /** Whole clips are locked, of the others only the section is copied. */
+  const keep = h('button', { type: 'button', class: 'btn tonal', onclick: () => attempt(async () => {
+    const list = parts(), cut = [];
+    keep.disabled = true;
+    try {
+      for (const { clip, whole } of list) {
+        if (!whole) {
+          const rec = await api.post(`api/recordings/${encodeURIComponent(clip.id)}/section`, { from: new Date(now.from).toISOString(), to: new Date(now.to).toISOString() });
+          clips.add(toClip(rec));
+          if (removable(clip)) cut.push(clip);
+        } else if (!clip.locked && await lock(clip) === undefined) return; // it has said why
+      }
+    } finally {
+      keep.disabled = false;
+    }
+    toast(t('section_kept', { n: list.length }));
+    if (rest.firstChild.checked && !rest.hidden && cut.length) await remove(cut);
+  }) }, icon('lock'), t('section_keep'));
 
   function changed() {
     const total = (now.to - now.from) / 1000;
@@ -70,6 +99,7 @@ export function openExport({ range, cameras, chosen, onRange }) {
     for (const x of ends) x.show();
     // What was offered belongs to other times.
     result.replaceChildren(h('div', { class: 'spinner' }));
+    keep.hidden = rest.hidden = true;
     onRange({ ...now });
     attempt(() => clips.ensure(now.from, now.to));
     look();
@@ -79,7 +109,7 @@ export function openExport({ range, cameras, chosen, onRange }) {
   clips.addEventListener('change', redraw);
   const cams = rows.length > 1 && h('div', { class: 'export-cams', onchange: changed }, rows.map(([, row]) => row));
   openDialog({
-    title: t('export_range'), cls: 'export', body: [h('div', { class: 'export-ends' }, ends.map(x => x.el)), length, cams, result],
+    title: t('export_range'), cls: 'export', body: [h('div', { class: 'export-ends' }, ends.map(x => x.el)), length, cams, result, h('div', { class: 'export-keep' }, keep, rest)],
     onClose: () => { request++; clips.removeEventListener('change', redraw); for (const { video } of ends) { video.removeAttribute('src'); video.load(); } },
   });
   changed();

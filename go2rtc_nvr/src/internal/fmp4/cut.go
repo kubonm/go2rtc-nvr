@@ -205,6 +205,7 @@ type Cut struct {
 	sound   []byte
 	payload int64
 	seconds float64 // of the media, with what is hidden
+	begin   float64 // of the last part, in its clip
 	ranges  []Range
 	moov    []byte
 }
@@ -264,12 +265,15 @@ func (c *Cut) Add(clip *Index, from, to float64) (added bool, err error) {
 	if begin >= end || to <= from {
 		return false, nil
 	}
+	last := video[end-1]
+	start, stop := float64(video[begin].dt)/scale, float64(last.dt+uint64(last.duration))/scale
+	if from >= stop {
+		return false, nil
+	}
 	if err := c.accept(clip.init); err != nil {
 		return false, err
 	}
 
-	last := video[end-1]
-	start, stop := float64(video[begin].dt)/scale, float64(last.dt+uint64(last.duration))/scale
 	part := Range{From: math.MaxInt64}
 	selected := map[uint32][]indexedSample{vid: video[begin:end]}
 	if id := clip.init.AudioTrackID; id != 0 {
@@ -302,12 +306,20 @@ func (c *Cut) Add(clip *Index, from, to float64) (added bool, err error) {
 		}
 	}
 	c.payload += part.To - part.From
+	c.begin = start
 	shownFrom, shownTo := max(from, start), min(to, stop)
 	c.show(c.seconds+shownFrom-start, shownTo-shownFrom, c.seconds+stop-start)
 	c.seconds += stop - start
 	c.ranges = append(c.ranges, part)
 	c.moov, c.index.joined = nil, true
 	return true, nil
+}
+
+// ShowAll gives up the edit list of a single part, which then begins at its
+// keyframe. It returns where that is in the clip, in seconds.
+func (c *Cut) ShowAll() float64 {
+	c.index.shown, c.moov = nil, nil
+	return c.begin
 }
 
 // scaled converts the times to a timescale that is k times as fine.

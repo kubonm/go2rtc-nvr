@@ -130,6 +130,15 @@ export const texts = {
   auto: 'Automatisch',
   extras: 'Zeitraffer, Sprechen und Schwenken',
   timelapse: 'Zeitraffer',
+  cmp: 'Damals und heute',
+  cmp_then: 'Damals',
+  cmp_now: 'Heute',
+  cmp_edge: 'Grenze zwischen den Bildern',
+  cmp_same: 'Bisher ist es dasselbe Bild. Wählen Sie einen anderen Tag, oder kommen Sie wieder, wenn es mehr gibt.',
+  month: 'Monat in einem Bild',
+  month_save: 'Monat speichern',
+  month_n: 'Tage mit Bild: {n} von {all}. Tippen Sie auf einen Tag, um seine Aufnahmen zu sehen.',
+  month_none: 'Aus diesem Monat gibt es zu dieser Uhrzeit keine Bilder.',
   tl_take: 'Bilder für den Zeitraffer',
   tl_every_hour: 'Jede Stunde',
   tl_every_30: 'Alle 30 Minuten',
@@ -285,6 +294,9 @@ export const texts = {
   range_to: 'Ende hier',
   export_none: 'Keine Aufnahmen in diesem Abschnitt',
   export_hint: 'Eine Datei pro Kamera, genau von – bis, ohne die Lücken zwischen den Clips und ohne Qualitätsverlust.',
+  section_keep: 'Dauerhaft im NVR behalten',
+  section_rest: 'Die ursprünglichen längeren Clips in den Papierkorb legen',
+  section_kept: 'Dauerhaft gespeichert. Clips: {n}',
   export_range: 'Von – bis exportieren',
   export_from: 'Anfang',
   export_to: 'Ende',
@@ -584,6 +596,7 @@ export const texts = {
   main_stream: 'Aufgenommener Stream',
   detect_stream: 'Stream für Erkennung und Raster (SD)',
   cam_enabled: 'Kamera eingeschaltet',
+  cam_color: 'Farbe auf der Zeitleiste und in Listen',
   zones: 'Zonen und Größe der Bewegung',
   min_size: 'Kleine Bewegung ignorieren',
   min_size_off: 'aus',
@@ -621,6 +634,22 @@ export const texts = {
 };
 
 export const news = {
+  '2.14.0': [
+    '<b>Halten Sie das Bild</b> einer Aufnahme, läuft sie doppelt so schnell. <b>Ziehen Sie es zur Seite</b>, bewegen Sie sich durch die Zeit, auch über mehrere Clips.',
+    '<b>Schnelle Wiedergabe wartet weniger</b>, wenn Sie unterwegs sind, und es gibt neu 1,5×.',
+    '<b>Jede Kamera hat ihre Farbe</b> auf der Zeitleiste und in den Listen. Ändern können Sie sie in den Einstellungen der Kamera.',
+    '<b>Behalten Sie nur einen Abschnitt</b> eines langen Clips: ⋮ → Von – bis exportieren → Dauerhaft im NVR behalten.',
+    '<b>Monat in einem Bild</b>: ein Kalender mit einem Bild von jedem Tag. Unten im Fenster des Zeitraffers.',
+  ],
+  '2.13.0': [
+    '<b>Wischen geht auch unter Live</b>: Einen Clip in der Liste neben dem Livebild löschen Sie nach links und sperren ihn nach rechts. Auf dem Telefon.',
+  ],
+  '2.12.0': [
+    '<b>Ein Bild in den Ereignissen wischen</b>: nach links löscht es, nach rechts sperrt es. Auf dem Telefon.',
+    '<b>Damals und heute</b>: zwei Bilder einer Kamera übereinander und eine Grenze, die Sie verschieben. Unten im Fenster des Zeitraffers.',
+    '<b>Neue</b> Ereignisse sind auf allen Ihren Geräten gleich: Was Sie auf dem Telefon gesehen haben, ist auch am Computer nicht mehr neu.',
+    '<b>Ein Ereignis aus mehreren Clips</b> zeigt das Bild von dem mit der größten Bewegung.',
+  ],
   '2.11.0': [
     '<b>Einen Clip in der Liste wischen</b>: nach links löscht ihn, nach rechts sperrt ihn. Auf dem Telefon.',
     '<b>Einen Clip halten</b> und weiterziehen wählt mehrere auf einmal aus.',
@@ -678,23 +707,24 @@ export const help = {
   playback: ['Aufnahmen abspielen', `
     <ul>
       <li><b>Tippen Sie über dem Bild auf eine Kamera</b>, um nur diese zu sehen. <b>Alle</b> spielt sie im selben Moment ab; <kbd>⤢</kbd> vergrößert eine und behält die Zeit. <b>⋮ oben → Kameras auswählen</b> zeigt nur einige.</li>
-      <li>Der <b>Regler</b> bewegt sich im aktuellen Clip, die <b>Zeitleiste</b> im ganzen Tag.</li>
+      <li>Der <b>Regler</b> bewegt sich im aktuellen Clip, die <b>Zeitleiste</b> im ganzen Tag. Sie können auch <b>das Bild selbst zur Seite ziehen</b>: von Rand zu Rand ist es eine Minute.</li>
       <li><b>Klicken Sie auf die Zeitleiste</b>, um diesen Moment oder den nächstgelegenen Clip abzuspielen. Ziehen Sie sie zum Umsehen, zoomen Sie mit dem Mausrad oder zwei Fingern.</li>
       <li><b>Tippen Sie auf die Uhrzeit</b> unter dem Bild und geben Sie ein, wann Sie nachsehen möchten, zum Beispiel gestern 14:35.</li>
       <li>Ein Klick auf das Bild pausiert. Auf dem Telefon springt ein Doppeltippen am Rand 10 Sekunden.</li>
       <li>Ist die Aufnahme angehalten, gehen die <b>Pfeile im Bild</b> um ein einzelnes Bild weiter, beim Halten immer weiter. Zoomen Sie hinein und suchen Sie das schärfste Bild.</li>
       <li>Auf dem Telefon <b>wischen Sie einen Clip in der Liste</b> nach links, um ihn zu löschen, nach rechts, um ihn zu sperren. <b>Halten</b> Sie einen, um mit dem Auswählen zu beginnen, und ziehen Sie weiter, um die nächsten dazuzunehmen.</li>
-      <li><b>Geschwindigkeit</b> bis 16×. Zeit ohne Aufnahmen wird übersprungen.</li>
+      <li><b>Geschwindigkeit</b> bis 16×. Zeit ohne Aufnahmen wird übersprungen. <b>Halten Sie das Bild</b>, läuft es doppelt so schnell, bis Sie loslassen.</li>
       <li><b>Live</b> zeigt dieselbe Kamera, wie sie jetzt aussieht.</li>
     </ul>`],
   events: ['Ereignisse und Clips behalten', `
     <ul>
       <li>Clips mit weniger als einer Minute Abstand sind ein <b>Ereignis</b>. Der Pfeil daneben zeigt alle.</li>
-      <li>Die Zahl am Reiter zählt die Aufnahmen seit Ihrem letzten Besuch auf diesem Gerät.</li>
+      <li>Die Zahl auf dem Reiter zählt Aufnahmen seit Ihrem letzten Besuch, auf jedem Ihrer Geräte.</li>
       <li><b>Sperren</b> behält einen Clip, bis Sie ihn entsperren. Der Clip einer Tapo-Kamera wird in das NVR kopiert und bleibt, auch wenn das Original gelöscht wird.</li>
-      <li><b>Herunterladen</b> können Sie einen Clip in seinem Menü ⋮. Für einen genauen Abschnitt wählen Sie <b>⋮ → Von – bis exportieren</b> oder die <b>Schere</b> über der Zeitleiste. Sie bekommen eine Datei am Stück.</li>
+      <li><b>Herunterladen</b> können Sie einen Clip in seinem Menü ⋮. Für einen genauen Abschnitt wählen Sie <b>⋮ → Von – bis exportieren</b> oder die <b>Schere</b> über der Zeitleiste. Sie bekommen eine Datei am Stück. <b>Dauerhaft im NVR behalten</b> im selben Fenster speichert und sperrt nur diesen Abschnitt.</li>
       <li>Ein <b>gelöschter</b> Clip wartet 24 Stunden im Papierkorb: <b>⋮ oben → Papierkorb</b>.</li>
       <li><b>Halten Sie ein Bild gedrückt</b> oder lassen Sie die Maus darauf, und der Clip spielt direkt dort.</li>
+      <li>Auf dem Telefon <b>wischen Sie ein Bild</b> nach links, um es zu löschen, nach rechts, um es zu sperren, wie in den Listen unter Live und Aufnahmen.</li>
       <li><b>⋮ → Link zu diesem Moment kopieren</b> bei den Aufnahmen: Senden Sie ihn jemandem im Haushalt.</li>
     </ul>`],
   app: ['Das NVR als App', `
@@ -711,6 +741,7 @@ export const help = {
       <li><b>Weitere Optionen → Weiche Übergänge</b>: Die Bilder gehen sanft ineinander über, statt zu springen. Das gilt auch für ein gespeichertes Video oder GIF.</li>
       <li><b>Schneller Zeitraffer</b> unten im selben Fenster macht einige Stunden lang alle paar Sekunden ein Bild, zum Beispiel von einem Gewitter, und endet von selbst. Er kann auch später beginnen, etwa vor Sonnenaufgang. Solange er läuft, zeigt ein Schild auf dem Livebild die Zahl der Bilder; tippen Sie darauf, um das neueste und die verbleibende Zeit zu sehen. Bilder, auf denen nichts zu sehen ist, werden ausgelassen.</li>
       <li><b>⋮ oben → Fertige Zeitraffer</b> zeigt die schnellen Zeitraffer aller Kameras. Tippen Sie auf einen, um ihn abzuspielen, zu speichern oder zu löschen. Ist einer gerade fertig geworden, sagt es Ihnen die Seite.</li>
+      <li><b>Damals und heute</b> unten im Zeitraffer legt zwei Bilder einer Kamera übereinander, zum Beispiel den Garten im Sommer und im Winter. Wählen Sie die Tage und verschieben Sie die Grenze dazwischen. <b>Monat in einem Bild</b> daneben macht einen Kalender mit einem Bild von jedem Tag.</li>
       <li>Die ersten Bilder erscheinen nach einigen Stunden. Ein Jahr einer Kamera belegt etwa 400 MB.</li>
       <li><b>Live → ⋮ oben → Karte für ein Dashboard</b> bringt eine Live-Kamera mit ihren letzten Ereignissen auf ein Dashboard von Home Assistant. Nur dessen Administrator kann sie hinzufügen.</li>
     </ul>`],

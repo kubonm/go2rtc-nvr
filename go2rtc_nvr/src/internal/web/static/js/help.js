@@ -73,46 +73,48 @@ const TOPICS = [
   { id: 'playback', view: 'playback', icon: 'playback', show: records, en: ['Playing recordings', `
     <ul>
       <li><b>Tap a camera</b> above the picture to see only that one, <b>All</b> plays them at the same moment; <kbd>⤢</kbd> enlarges one and keeps the time. <b>⋮ at the top → Choose cameras</b> shows some of them.</li>
-      <li>The <b>slider</b> moves within the current clip, the <b>timeline</b> through the whole day.</li>
+      <li>The <b>slider</b> moves within the current clip, the <b>timeline</b> through the whole day. You can also <b>move the picture itself aside</b>: from edge to edge it is a minute.</li>
       <li><b>Click the timeline</b> to play that moment, or the closest clip. Drag it to look around, zoom with the wheel or two fingers.</li>
       <li><b>Tap the time</b> under the picture to type when you want to look, for example yesterday 14:35.</li>
       <li>A click on the picture pauses. On a phone, a double tap on its side skips 10 seconds.</li>
       <li>When it is paused, the <b>arrows in the picture</b> move by a single frame, holding one goes on. Zoom in and find the clearest face.</li>
       <li>On a phone, <b>swipe a clip in the list</b> to the left to delete it, to the right to lock it. <b>Hold</b> one to start choosing, and move on to choose those on the way.</li>
-      <li><b>Speed</b> up to 16×. Time without recordings is skipped.</li>
+      <li><b>Speed</b> up to 16×. Time without recordings is skipped. <b>Hold the picture</b> and it plays twice as fast until you let go.</li>
       <li><b>Live</b> shows the same camera as it is now.</li>
     </ul>`],
   sk: ['Prehrávanie záznamov', `
     <ul>
       <li><b>Ťuknite na kameru</b> nad obrazom a uvidíte len ju. <b>Všetky</b> ich prehrá v tom istom okamihu, <kbd>⤢</kbd> jednu zväčší a čas zostane. Len niektoré ukáže <b>⋮ hore → Vybrať kamery</b>.</li>
-      <li><b>Posuvník</b> posúva v práve prehrávanom klipe, <b>časová os</b> v celom dni.</li>
+      <li><b>Posuvník</b> posúva v práve prehrávanom klipe, <b>časová os</b> v celom dni. V čase sa posuniete aj <b>potiahnutím po obraze</b> do strany, od kraja po kraj je to minúta.</li>
       <li><b>Kliknutím na časovú os</b> spustíte daný okamih alebo najbližší klip. Ťahaním sa po nej pozeráte, kolieskom alebo dvoma prstami približujete.</li>
       <li><b>Ťuknite na čas</b> pod obrazom a napíšte, kedy sa chcete pozrieť, napríklad včera 14:35.</li>
       <li>Kliknutie na obraz pozastaví. V telefóne dvojité ťuknutie na okraj obrazu preskočí 10 sekúnd.</li>
       <li>Pri pozastavenom zázname posúvajú <b>šípky v obraze</b> po jednom obrázku, podržaním ďalej. Priblížte si obraz a nájdite najostrejší záber.</li>
       <li>Na telefóne <b>potiahnite klip v zozname</b> doľava a zmažete ho, doprava a zamknete ho. <b>Podržaním</b> začnete vyberať, ťahaním ďalej vyberiete aj ostatné.</li>
-      <li><b>Rýchlosť</b> až 16×. Čas bez záznamu sa preskakuje.</li>
+      <li><b>Rýchlosť</b> až 16×. Čas bez záznamu sa preskakuje. <b>Podržte obraz</b> a kým držíte, ide dvojnásobne rýchlo.</li>
       <li><b>Naživo</b> ukáže tú istú kameru, ako vyzerá teraz.</li>
     </ul>`] },
 
   { id: 'events', view: 'events', icon: 'history', show: records, en: ['Events and keeping clips', `
     <ul>
       <li>Clips less than a minute apart are one <b>event</b>. The arrow next to it shows all of them.</li>
-      <li>The number on the tab counts recordings since your last visit on this device.</li>
+      <li>The number on the tab counts recordings since your last visit, on any of your devices.</li>
       <li><b>Lock</b> keeps a clip until you unlock it. A clip of a Tapo camera is copied into the NVR, so it stays even when the original is deleted.</li>
-      <li><b>Download</b> one clip in its ⋮ menu. For an exact section choose <b>⋮ → Export from – to</b>, or the <b>scissors</b> above the timeline. You get one file in one piece.</li>
+      <li><b>Download</b> one clip in its ⋮ menu. For an exact section choose <b>⋮ → Export from – to</b>, or the <b>scissors</b> above the timeline. You get one file in one piece. <b>Keep in the NVR for good</b> in the same window saves only that section and locks it.</li>
       <li>A <b>deleted</b> clip waits in the bin for 24 hours: <b>⋮ at the top → Bin</b>.</li>
       <li><b>Hold a picture</b>, or leave the mouse on it, and the clip plays right there.</li>
+      <li>On a phone, <b>swipe a picture</b> to the left to delete it, to the right to lock it, as in the lists of Live and Playback.</li>
       <li><b>⋮ → Copy link to this moment</b> in Playback: send it to somebody else in your home.</li>
     </ul>`],
   sk: ['Udalosti a uloženie klipov', `
     <ul>
       <li>Klipy s odstupom do minúty sú jedna <b>udalosť</b>. Šípka pri nej ukáže všetky.</li>
-      <li>Číslo na karte počíta záznamy od vašej poslednej návštevy na tomto zariadení.</li>
+      <li>Číslo na karte počíta záznamy od vašej poslednej návštevy, na ktoromkoľvek vašom zariadení.</li>
       <li><b>Zámok</b> uchová klip, kým ho neodomknete. Klip z Tapo kamery sa skopíruje do NVR, takže zostane, aj keď originál zmizne.</li>
-      <li><b>Stiahnuť</b> jeden klip sa dá v jeho menu ⋮. Pre presný úsek zvoľte <b>⋮ → Exportovať od – do</b> alebo <b>nožnice</b> nad časovou osou. Dostanete jeden súbor v kuse.</li>
+      <li><b>Stiahnuť</b> jeden klip sa dá v jeho menu ⋮. Pre presný úsek zvoľte <b>⋮ → Exportovať od – do</b> alebo <b>nožnice</b> nad časovou osou. Dostanete jeden súbor v kuse. <b>Natrvalo nechať v NVR</b> v tom istom okne uloží a zamkne iba tento úsek.</li>
       <li><b>Zmazaný</b> klip čaká 24 hodín v koši: <b>⋮ hore → Kôš</b>.</li>
       <li><b>Podržte obrázok</b>, alebo na ňom nechajte myš, a klip sa prehrá priamo tam.</li>
+      <li>Na telefóne <b>potiahnite obrázok</b> doľava a zmažete ho, doprava a zamknete ho, rovnako ako v zozname v Naživo a v Záznamoch.</li>
       <li><b>⋮ → Kopírovať odkaz na tento okamih</b> v Záznamoch: pošlite ho niekomu z domácnosti.</li>
     </ul>`] },
 
@@ -138,6 +140,7 @@ const TOPICS = [
       <li><b>More options → Smooth transitions</b> makes the pictures melt into each other instead of jumping, also in a saved video or GIF.</li>
       <li><b>Fast timelapse</b> at the bottom of the same window takes a picture every few seconds for some hours, for example of a storm, and ends by itself. It can also begin later, such as before sunrise. While it runs, a badge on the live picture says how many pictures there are; tap it to see the latest one and the time left. Pictures on which nothing can be seen are left out.</li>
       <li><b>⋮ at the top → Finished timelapses</b> lists the fast ones of all cameras. Tap one to play, save or delete it. The page also tells you when one has just been finished.</li>
+      <li><b>Then and now</b> at the bottom of the timelapse lays two pictures of a camera over each other, for example the garden in summer and in winter. Choose the days and move the edge between them. <b>Month in one picture</b> next to it makes a calendar with a picture of every day.</li>
       <li>The first pictures appear after a few hours. A year of one camera takes about 400 MB.</li>
       <li><b>Live → ⋮ at the top → Card for a dashboard</b> puts a live camera with its latest events on a dashboard of Home Assistant. Only its administrator can add it.</li>
     </ul>`],
@@ -148,6 +151,7 @@ const TOPICS = [
       <li><b>Ďalšie možnosti → Plynulé prechody</b>: obrázky sa jemne prelínajú, namiesto toho, aby preskakovali. Platí to aj pre uložené video a GIF.</li>
       <li><b>Rýchly časozber</b> dole v tom istom okne odkladá obrázok každých pár sekúnd na niekoľko hodín, napríklad počas búrky, a skončí sa sám. Začať sa môže aj neskôr, napríklad pred východom slnka. Kým beží, na živom obraze vidíte štítok s počtom obrázkov; ťuknutím naň uvidíte najnovší a koľko ešte zostáva. Zábery, na ktorých nič nevidno, sa vynechajú.</li>
       <li><b>⋮ hore → Dokončené časozbery</b> ukáže rýchle časozbery všetkých kamier. Ťuknutím ich prehráte, uložíte alebo zmažete. Keď sa niektorý práve dokončí, stránka vám to povie.</li>
+      <li><b>Kedysi a teraz</b> dole v časozbere položí dva obrázky kamery na seba, napríklad záhradu v lete a v zime. Zvoľte dni a posúvajte hranicu medzi nimi. <b>Mesiac na obrázku</b> hneď vedľa zostaví kalendár s obrázkom z každého dňa.</li>
       <li>Prvé obrázky pribudnú po pár hodinách. Rok jednej kamery zaberie asi 400 MB.</li>
       <li><b>Naživo → ⋮ hore → Karta na dashboard</b> dá živú kameru s poslednými udalosťami na dashboard Home Assistanta. Pridať ju môže iba jeho správca.</li>
     </ul>`] },
