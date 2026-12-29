@@ -387,6 +387,7 @@ export const texts = {
   st_no_sound: 'Die Kamera sendet keinen',
   st_viewers: 'Zuschauer',
   st_browser: 'Browser',
+  st_snapshot: 'NVR (Einzelbild)',
   st_version: 'Version {version}',
   st_error: 'Fehler',
   st_direct: 'direkt von go2rtc',
@@ -700,6 +701,19 @@ export const texts = {
 };
 
 export const news = {
+  '2.33.0': [
+    '<b>Die Anleitung erklärt mehr:</b> falsche Markierungen, fehlende Bilder und eine Festplatte, die etwas anderes füllt. In der Dokumentation stehen jetzt alle Einstellungen der Aufnahme.',
+  ],
+  '2.32.0': [
+    '<b>Ältere Clips werden viel schneller erkannt</b> auf einem schnellen Computer, ein schwacher wird weiter geschont.',
+  ],
+  '2.31.0': [
+    '<b>Zustand der Kamera</b> zeigt den Codec des Tons auch mit go2rtc 1.11.',
+  ],
+  '2.30.0': [
+    '<b>Ein geparktes Fahrzeug markiert nicht mehr einen Clip nach dem anderen</b>, und die Zeit, seit wann es dort steht, stimmt.',
+    '<b>Zustand der Kamera</b> sagt richtig, ob es Ton gibt und wer den Stream abnimmt.',
+  ],
   '2.29.0': [
     '<b>Auch Personen direkt vor der Kamera werden erkannt</b>, und viel mehr Katzen im Dunkeln.',
     '<b>Eine Katze von hinten gilt seltener als Person.</b> Jede Kamera lernt, ob sie vor allem Tiere sieht.',
@@ -906,7 +920,7 @@ export const help = {
       <li><b>Einstellungen → Erkennung</b> markiert Clips danach, was sie zeigen. Sie ist standardmäßig aus, da sie das Aufwendigste hier ist, und jede Auswahl sagt, was sie kostet.</li>
       <li><b>Aufnahmen</b> und <b>Ereignisse</b> haben dann einen Filter für Personen, Tiere und Fahrzeuge, diese auch nach Farbe.</li>
       <li>Ein <b>geparktes Fahrzeug</b> markiert keine Clips. Sie sehen es beim Livebild, mit seiner Farbe und der Zeit, seit wann es dort steht.</li>
-      <li>In einem schwarz-weißen Nachtbild ist die Farbe nicht bekannt. Kleines, Entferntes oder halb Verdecktes kann übersehen werden.</li>
+      <li>In einem schwarz-weißen Nachtbild ist die Farbe nicht bekannt. Kleines, Entferntes oder halb Verdecktes kann übersehen werden, auch ein Auto hinter einem Zaun oder Busch.</li>
       <li>Eine <b>falsche Markierung</b> korrigieren Sie im Menü des Clips: <b>Das ist keine Person</b>. Sie verschwindet auch aus ähnlichen Clips, und was stundenlang gleich aussieht, lernt die Erkennung selbst.</li>
       <li>Eine Katze von hinten sieht aus wie jemand in der Ferne. Wo eine Kamera fast nur Tiere sieht, gilt deshalb auch eine kleine unsichere Person als Tier.</li>
       <li>Sie irrt sich weiter? Der <b>Zugriff zur Fehlersuche</b> in den Einstellungen lässt einen Computer in Ihrem Netzwerk 7 Tage lang Clips, Vorschaubilder und das Erkannte lesen, damit jemand, der Ihnen hilft, den Grund findet.</li>
@@ -948,9 +962,15 @@ export const help = {
     <h4>Die Mikrofontaste fehlt</h4>
     <p>go2rtc kennt keinen Lautsprecher dieser Kamera, oder Ihnen fehlt das Recht <b>Ansehen und steuern</b>. Das NVR sucht alle 5 Minuten nach Lautsprechern, und nur solange die Kamera verbunden ist.</p>
     <h4>Die Pfeile zum Schwenken fehlen</h4>
-    <p>Wählen Sie die Kamera in ihren Einstellungen unter <b>Zeitraffer, Sprechen und Schwenken</b>. Die Integration muss in Home Assistant funktionieren.</p>
+    <p>Wählen Sie die Kamera in ihren Einstellungen unter <b>Zeitraffer, Erkennung, Sprechen, Schwenken</b>. Die Integration muss in Home Assistant funktionieren.</p>
     <h4>Ein Tapo-Clip fehlt</h4>
     <p>Die Integration lädt die Clips nacheinander, das dauert. Sehen Sie in Home Assistant nach, ob die Synchronisierung der Kamera läuft.</p>
     <h4>Ein anderer Benutzer sieht nichts</h4>
-    <p>Geben Sie ihm unter <b>Einstellungen → Benutzer</b> Kameras frei.</p>`],
+    <p>Geben Sie ihm unter <b>Einstellungen → Benutzer</b> Kameras frei.</p>
+    <h4>Ein Clip ist falsch oder gar nicht markiert</h4>
+    <p>Eine falsche Markierung korrigieren Sie im Menü des Clips. Kleines, Entferntes oder halb Verdecktes kann übersehen werden, der Clip selbst ist aber auf jeden Fall da. Wenn es sich wiederholt, hilft <b>Einstellungen → Zugriff zur Fehlersuche</b>.</p>
+    <h4>Der Verlauf zeigt fehlende Bilder</h4>
+    <p>go2rtc hat nicht rechtzeitig ein Bild gemacht. Ab und zu ein paar Sekunden schaden nicht, das NVR nimmt dann ohne die Prüfung auf. Wenn es andauert, wählen Sie für die Kamera einen kleineren <b>Stream für Erkennung und Raster</b>.</p>
+    <h4>Die Festplatte wird voll, obwohl es wenige Aufnahmen gibt</h4>
+    <p>Etwas anderes braucht den Platz. Sehen Sie in Home Assistant unter <b>Einstellungen → System → Speicher</b> nach, oft sind es Backups oder die Datenbank.</p>`],
 };

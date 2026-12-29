@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"os"
 	"path/filepath"
 	"slices"
@@ -115,17 +116,42 @@ func TestParkedVehicle(t *testing.T) {
 	if got := look(9, "both"); got != "" {
 		t.Errorf("a late clip shows %q, but both were there", got)
 	}
-	if got := look(15, "car"); got != "vehicle red" {
-		t.Errorf("a late clip shows %q, but the car was away", got)
+	// It is known only now that the car came sooner, and the clips after that do not
+	// show it as a new one.
+	for minute, want := range []string{13: "", 15: "vehicle red", 16: "", 18: ""} {
+		if picture := map[int]string{13: "second", 15: "both", 16: "both", 18: "both"}[minute]; picture != "" {
+			if got := look(minute, picture); got != want {
+				t.Errorf("minute %d, late: %q, want %q", minute, got, want)
+			}
+		}
 	}
-	if got := r.parked("yard"); len(got) != 2 || got[1].Since != at(20) || got[1].Color != "red" {
+	if got := r.parked("yard"); len(got) != 2 || got[1].Since != at(15) || got[1].Color != "red" {
 		t.Errorf("parked %+v", got)
 	}
 
 	r.save()
 	again := newRecognizer(r.cfg, &Store{})
-	if got := again.parked("yard"); len(got) != 2 || !got[1].Since.Equal(at(20)) {
+	if got := again.parked("yard"); len(got) != 2 || !got[1].Since.Equal(at(15)) {
 		t.Errorf("after a restart: %+v", got)
+	}
+}
+
+// A car that came and left between two pictures of the timelapse is in several clips,
+// which are all late. It came only once.
+func TestVehicleOnlyInLateClips(t *testing.T) {
+	r := newTestEyes(t, everything, eyes{"empty": nil, "car": {thing(vision.Vehicle, 0.8, 0.1, "red")}})
+	start := time.Now()
+	for i, s := range []struct {
+		minute  int
+		picture string
+		want    int
+	}{{0, "empty", 0}, {30, "empty", 0}, {5, "car", 1}, {10, "car", 0}, {20, "car", 0}, {60, "car", 1}, {61, "car", 0}} {
+		if got := r.look("yard", start.Add(time.Duration(s.minute)*time.Minute), []byte(s.picture), nil, true); len(got.Things) != s.want {
+			t.Errorf("%d: %q at %d shows %v", i, s.picture, s.minute, got.Things)
+		}
+		if got := r.parked("yard"); (len(got) > 0) != (s.minute == 61) {
+			t.Errorf("%d: parked %+v", i, got)
+		}
 	}
 }
 
@@ -318,6 +344,14 @@ func TestVehicleHasToMove(t *testing.T) {
 		r.look("yard", time.Now(), []byte("empty"), nil, true)
 		if got := r.look("yard", time.Now(), []byte("car"), where, true); len(got.Things) != want {
 			t.Errorf("%v instead of %d", got, want)
+		}
+	}
+}
+
+func TestRestBetweenOlderClips(t *testing.T) {
+	for took, want := range map[time.Duration]float64{100 * time.Millisecond: 0.7, 300 * time.Millisecond: 0.7, 2 * time.Second: 0.1} {
+		if share := took.Seconds() / (took + restAfter(took)).Seconds(); math.Abs(share-want) > 0.001 {
+			t.Errorf("a look of %v takes %.2f of a core, want %.2f", took, share, want)
 		}
 	}
 }

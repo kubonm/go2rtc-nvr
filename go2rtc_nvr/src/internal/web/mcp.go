@@ -1,6 +1,7 @@
 package web
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -82,6 +83,11 @@ var mcpTools = []mcpTool{
 		InputSchema: object(nil, map[string]any{}), run: func(s *Server, _ json.RawMessage) ([]mcpContent, error) { return textOf(s.debugFacts()) },
 	},
 	{
+		Name: "camera_stream", Title: "Stream of a camera",
+		Description: "What go2rtc tells about the streams of one camera: the sources with picture and sound, whether they are connected and how much they sent, and who takes them. Ask twice to see whether data flows. Names and addresses are left out.",
+		InputSchema: object([]string{"camera_id"}, map[string]any{"camera_id": map[string]any{"type": "string", "description": "see nvr_state"}}), run: mcpStream,
+	},
+	{
 		Name: "list_clips", Title: "List clips",
 		Description: "Clips, the latest first, with time, camera, size and place of the motion and what was recognized. motion_map has 9 rows from the top, each a number whose bit 0 is the leftmost of 16 columns.",
 		InputSchema: object(nil, map[string]any{
@@ -106,6 +112,24 @@ var mcpTools = []mcpTool{
 		Description: "Looks at the thumbnails of clips once more and returns everything the model sees, with scores and also what is too unsure to be marked. It changes nothing. It takes about 0.2 s of a processor core for each clip, on a weak computer some seconds.",
 		InputSchema: object([]string{"ids"}, map[string]any{"ids": idList(mcpLooks)}), run: mcpLook,
 	},
+}
+
+func mcpStream(s *Server, raw json.RawMessage) ([]mcpContent, error) {
+	var in struct {
+		Camera string `json:"camera_id"`
+	}
+	if err := arguments(raw, &in); err != nil {
+		return nil, err
+	}
+	st, err := s.mgr.StreamState(context.Background(), in.Camera)
+	if err != nil {
+		return nil, err
+	}
+	st.Server, st.Error = "", s.cleaner()(st.Error)
+	for i := range st.Streams {
+		st.Streams[i].Name = "" // it may be an address
+	}
+	return textOf(st)
 }
 
 func init() {

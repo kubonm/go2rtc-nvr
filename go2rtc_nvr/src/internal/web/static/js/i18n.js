@@ -390,6 +390,7 @@ const T = {
   st_no_sound: ['The camera sends none', 'Kamera žiadny neposiela'],
   st_viewers: ['Watched by', 'Odoberá'],
   st_browser: ['browser', 'prehliadač'],
+  st_snapshot: ['NVR (snapshot)', 'NVR (snímka)'],
   st_version: ['version {version}', 'verzia {version}'],
   st_error: ['Error', 'Chyba'],
   st_direct: ['straight from go2rtc', 'priamo z go2rtc'],

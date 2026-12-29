@@ -63,6 +63,10 @@ type Info struct {
 }
 
 func (c *Client) get(ctx context.Context, srv config.Server, path string, query url.Values) (*http.Response, error) {
+	return c.getAs(ctx, userAgent, srv, path, query)
+}
+
+func (c *Client) getAs(ctx context.Context, agent string, srv config.Server, path string, query url.Values) (*http.Response, error) {
 	u := srv.URL + path
 	if len(query) > 0 {
 		u += "?" + query.Encode()
@@ -71,7 +75,7 @@ func (c *Client) get(ctx context.Context, srv config.Server, path string, query 
 	if err != nil {
 		return nil, errors.New("invalid server URL")
 	}
-	req.Header.Set("User-Agent", userAgent)
+	req.Header.Set("User-Agent", agent)
 	if srv.Username != "" || srv.Password != "" {
 		req.SetBasicAuth(srv.Username, srv.Password)
 	}
@@ -182,11 +186,20 @@ type MediaStream struct {
 // must Close the result. By default go2rtc passes on AAC only; with mp4=flac it
 // also packs the G.711 and PCM sound of many cameras, which needs no encoder.
 func (c *Client) OpenStream(parent context.Context, srv config.Server, stream string) (*MediaStream, error) {
+	return c.openStream(parent, userAgent, srv, stream)
+}
+
+// OpenLive does the same for a browser that watches through the NVR.
+func (c *Client) OpenLive(parent context.Context, srv config.Server, stream string) (*MediaStream, error) {
+	return c.openStream(parent, liveAgent, srv, stream)
+}
+
+func (c *Client) openStream(parent context.Context, agent string, srv config.Server, stream string) (*MediaStream, error) {
 	ctx, cancel := context.WithCancel(parent)
 	ms := &MediaStream{parent: parent, cancel: cancel}
 	ms.watchdog = time.AfterFunc(ConnectTimeout, cancel)
 
-	resp, err := c.get(ctx, srv, "/api/stream.mp4", url.Values{"src": {stream}, "mp4": {"flac"}})
+	resp, err := c.getAs(ctx, agent, srv, "/api/stream.mp4", url.Values{"src": {stream}, "mp4": {"flac"}})
 	if err != nil {
 		err = ms.explain(err)
 		ms.Close()

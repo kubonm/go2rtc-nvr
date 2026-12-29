@@ -387,6 +387,7 @@ export const texts = {
   st_no_sound: 'Kamera žádný neposílá',
   st_viewers: 'Odebírá',
   st_browser: 'prohlížeč',
+  st_snapshot: 'NVR (snímek)',
   st_version: 'verze {version}',
   st_error: 'Chyba',
   st_direct: 'přímo z go2rtc',
@@ -700,6 +701,19 @@ export const texts = {
 };
 
 export const news = {
+  '2.33.0': [
+    '<b>Návod vysvětluje víc:</b> špatné značky, chybějící snímky a disk, který zaplňuje něco jiného. V dokumentaci přibyla všechna nastavení nahrávání.',
+  ],
+  '2.32.0': [
+    '<b>Starší klipy rozpozná mnohem rychleji</b> na rychlém počítači, slabý dál šetří.',
+  ],
+  '2.31.0': [
+    '<b>Stav kamery</b> ukazuje kodek zvuku i s go2rtc 1.11.',
+  ],
+  '2.30.0': [
+    '<b>Zaparkované vozidlo už neoznačuje jeden klip za druhým</b> a čas, odkdy tam stojí, sedí.',
+    '<b>Stav kamery</b> správně řekne, jestli je tam zvuk a kdo stream odebírá.',
+  ],
   '2.29.0': [
     '<b>Pozná i lidi těsně u kamery</b> a mnohem víc koček ve tmě.',
     '<b>Kočka zezadu je méně často osobou.</b> Každá kamera se učí, jestli vidí hlavně zvířata.',
@@ -906,7 +920,7 @@ export const help = {
       <li><b>Nastavení → Rozpoznávání</b> označí klipy podle toho, co na nich je. Ve výchozím stavu je vypnuté, protože je to tu nejnáročnější věc, a každá volba říká, kolik stojí.</li>
       <li><b>Záznamy</b> a <b>Události</b> pak mají filtr na osoby, zvířata a vozidla, ta i podle barvy.</li>
       <li><b>Zaparkované vozidlo</b> klipy neoznačuje. Vidíte ho u živého obrazu i s barvou a časem, odkdy tam stojí.</li>
-      <li>V černobílém nočním obrazu barvu nezná. Malé, vzdálené nebo napůl skryté věci může přehlédnout.</li>
+      <li>V černobílém nočním obrazu barvu nezná. Malé, vzdálené nebo napůl skryté věci může přehlédnout, i auto za plotem nebo keřem.</li>
       <li><b>Špatnou značku</b> opravíte v nabídce klipu: <b>Toto není osoba</b>. Zmizí i z podobných klipů a co celé hodiny vypadá stejně, to se naučí samo.</li>
       <li>Kočka zezadu vypadá jako člověk v dálce. Kde kamera vidí skoro jen zvířata, označí proto jako zvíře i malou nejistou osobu.</li>
       <li>Mýlí se pořád? <b>Přístup pro ladění</b> v Nastavení dovolí jednomu počítači z vaší sítě 7 dní číst klipy, náhledy a co se rozpoznalo, aby ten, kdo vám pomáhá, našel příčinu.</li>
@@ -948,9 +962,15 @@ export const help = {
     <h4>Chybí tlačítko mikrofonu</h4>
     <p>go2rtc neví o reproduktoru této kamery, nebo nemáte právo <b>Sledovat a ovládat</b>. NVR hledá reproduktory každých 5 minut a jen tehdy, když je kamera připojená.</p>
     <h4>Chybí šipky na otáčení</h4>
-    <p>V nastavení kamery ji vyberte v části <b>Časosběr, mluvení a otáčení</b>. Rozšíření musí v Home Assistantu fungovat.</p>
+    <p>V nastavení kamery ji vyberte v části <b>Časosběr, rozpoznávání, mluvení, otáčení</b>. Rozšíření musí v Home Assistantu fungovat.</p>
     <h4>Chybí klip z Tapo kamery</h4>
     <p>Rozšíření stahuje klipy postupně a chvíli to trvá. Podívejte se v Home Assistantu, jestli synchronizace kamery běží.</p>
     <h4>Jiný uživatel nic nevidí</h4>
-    <p>Povolte mu kamery v části <b>Nastavení → Uživatelé</b>.</p>`],
+    <p>Povolte mu kamery v části <b>Nastavení → Uživatelé</b>.</p>
+    <h4>Klip má špatnou značku nebo žádnou</h4>
+    <p>Špatnou značku opravíte v nabídce klipu. Něco malého, vzdáleného nebo napůl skrytého může přehlédnout, samotný klip ale máte v každém případě. Když se to opakuje, pomůže <b>Nastavení → Přístup pro ladění</b>.</p>
+    <h4>Historie ukazuje chybějící snímky</h4>
+    <p>go2rtc nestihlo udělat obrázek. Pár sekund občas nevadí, NVR tehdy nahrává i bez ověření. Pokud to trvá, zvolte kameře menší <b>stream pro detekci a mřížku</b>.</p>
+    <h4>Disk se plní, i když nahrávek je málo</h4>
+    <p>Místo bere něco jiného. V Home Assistantu se podívejte na <b>Nastavení → Systém → Úložiště</b>, často jsou to zálohy nebo databáze.</p>`],
 };

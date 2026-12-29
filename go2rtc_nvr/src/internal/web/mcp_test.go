@@ -95,12 +95,15 @@ func TestMCP(t *testing.T) {
 		t.Errorf("state: %s", s)
 	}
 	text(call("tools/call", `{"name":"list_problems","arguments":{}}`))
+	if s := text(call("tools/call", `{"name":"camera_stream","arguments":{"camera_id":"yard"}}`)); !strings.Contains(s, `"use":"main"`) || !strings.Contains(s, `"name":""`) {
+		t.Errorf("stream: %s", s)
+	}
 	if s := text(call("tools/call", `{"name":"list_clips","arguments":{"camera_id":"yard","hours":3}}`)); strings.Count(s, `"id"`) != 1 || !strings.Contains(s, "clip_yard") {
 		t.Errorf("clips: %s", s)
 	}
 	for _, wrong := range []string{
 		`{"name":"list_clips","arguments":{"hours":9999}}`, `{"name":"list_clips","arguments":{"path":"x"}}`,
-		`{"name":"clip_pictures","arguments":{"ids":[]}}`, `{"name":"clip_pictures","arguments":{"ids":["../config"]}}`,
+		`{"name":"camera_stream","arguments":{"camera_id":"unknown"}}`, `{"name":"clip_pictures","arguments":{"ids":[]}}`, `{"name":"clip_pictures","arguments":{"ids":["../config"]}}`,
 		`{"name":"clip_pictures","arguments":{"ids":["1","2","3","4","5","6"]}}`,
 	} {
 		if !call("tools/call", wrong).Result.IsError {

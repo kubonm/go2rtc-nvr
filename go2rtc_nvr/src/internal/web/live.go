@@ -263,7 +263,7 @@ func (c *liveConn) keepOpen(ctx context.Context) {
 
 // proxyLive reports only errors that happen before the first packet.
 func (s *Server) proxyLive(ctx context.Context, conn *liveConn, srv config.Server, stream string) error {
-	ms, err := s.client.OpenStream(ctx, srv, stream)
+	ms, err := s.client.OpenLive(ctx, srv, stream)
 	if err != nil {
 		return err
 	}

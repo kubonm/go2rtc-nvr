@@ -226,7 +226,7 @@ const TOPICS = [
       <li><b>Settings → Recognition</b> marks clips by what they show. It is off by default, as it is the most demanding thing here, and every choice says what it costs.</li>
       <li>Then <b>Playback</b> and <b>Events</b> have a filter for people, animals and vehicles, these also by colour.</li>
       <li>A <b>parked vehicle</b> marks no clips. You see it with the live picture, with its colour and the time since when it stands there.</li>
-      <li>It cannot tell the colour in a black and white night picture. Small, distant or half hidden things can be missed.</li>
+      <li>It cannot tell the colour in a black and white night picture. Small, distant or half hidden things can be missed, also a car behind a fence or a bush.</li>
       <li>A <b>wrong mark</b> is corrected in the menu of a clip: <b>This is not a person</b>. It disappears from similar clips, too, and what looks the same for hours it learns by itself.</li>
       <li>A cat from behind looks like somebody far away. So where a camera sees hardly anything but animals, a small doubtful person is marked as an animal as well.</li>
       <li>It goes on being wrong? <b>Access for debugging</b> in Settings lets one computer of your network read the clips, thumbnails and what was recognized for 7 days, so that whoever helps you can find the reason.</li>
@@ -238,7 +238,7 @@ const TOPICS = [
       <li><b>Nastavenia → Rozpoznávanie</b> označí klipy podľa toho, čo na nich je. Je predvolene vypnuté, lebo je to tu najnáročnejšia vec, a každá voľba hovorí, koľko stojí.</li>
       <li><b>Záznamy</b> a <b>Udalosti</b> potom majú filter na osoby, zvieratá a vozidlá, tie aj podľa farby.</li>
       <li><b>Zaparkované vozidlo</b> klipy neoznačuje. Vidíte ho pri živom obraze aj s farbou a časom, odkedy tam stojí.</li>
-      <li>V čiernobielom nočnom obraze farbu nepozná. Malé, vzdialené alebo napoly skryté veci môže prehliadnuť.</li>
+      <li>V čiernobielom nočnom obraze farbu nepozná. Malé, vzdialené alebo napoly skryté veci môže prehliadnuť, aj auto za plotom alebo kríkom.</li>
       <li><b>Zlú značku</b> opravíte v ponuke klipu: <b>Toto nie je osoba</b>. Zmizne aj z podobných klipov a čo celé hodiny vyzerá rovnako, to sa naučí samo.</li>
       <li>Mačka odzadu vyzerá ako človek v diaľke. Kde kamera vidí takmer len zvieratá, označí preto ako zviera aj malú neistú osobu.</li>
       <li>Mýli sa stále? <b>Prístup pre ladenie</b> v Nastaveniach dovolí jednému počítaču z vašej siete 7 dní čítať klipy, náhľady a čo sa rozpoznalo, aby ten, kto vám pomáha, našiel príčinu.</li>
@@ -306,11 +306,17 @@ const TOPICS = [
     <h4>The microphone button is missing</h4>
     <p>go2rtc does not know a speaker of this camera, or you do not have the right <b>Watch and control</b>. The NVR looks for speakers every 5 minutes, and only while the camera is connected.</p>
     <h4>The arrows for turning are missing</h4>
-    <p>Choose the camera under <b>Timelapse, talking and turning</b> in its settings. The integration has to work in Home Assistant.</p>
+    <p>Choose the camera under <b>Timelapse, recognition, talking, turning</b> in its settings. The integration has to work in Home Assistant.</p>
     <h4>A Tapo clip is missing</h4>
     <p>The integration downloads clips one after another, which takes time. Look whether the synchronization of the camera runs in Home Assistant.</p>
     <h4>Another user sees nothing</h4>
-    <p>Allow them cameras in <b>Settings → Users</b>.</p>`],
+    <p>Allow them cameras in <b>Settings → Users</b>.</p>
+    <h4>A clip is marked wrongly or not at all</h4>
+    <p>Correct a wrong mark in the menu of the clip. Something small, far away or half hidden can be missed, but the clip itself is there in any case. When it goes on, see <b>Settings → Access for debugging</b>.</p>
+    <h4>The history shows missing snapshots</h4>
+    <p>go2rtc did not make a picture in time. A few seconds now and then do no harm, the NVR records then without the check. When it lasts, choose a smaller <b>stream for detection and grid</b> for the camera.</p>
+    <h4>The disk is getting full although recordings are small</h4>
+    <p>Something else takes the space. In Home Assistant look at <b>Settings → System → Storage</b>; it is often backups or the database.</p>`],
   sk: ['Keď niečo nefunguje', `
     <h4>Nejde obraz či zvuk, alebo to seká</h4>
     <p>Zvoľte <b>⋮ pri kamere → Stav kamery</b>. Prejde cestu obrazu od kamery cez go2rtc a NVR až do vášho zariadenia a povie, kde je problém a čo pomôže.</p>
@@ -323,11 +329,17 @@ const TOPICS = [
     <h4>Chýba tlačidlo mikrofónu</h4>
     <p>go2rtc nevie o reproduktore tejto kamery, alebo nemáte právo <b>Pozerať a ovládať</b>. NVR hľadá reproduktory každých 5 minút a iba vtedy, keď je kamera pripojená.</p>
     <h4>Chýbajú šípky na otáčanie</h4>
-    <p>V nastavení kamery ju vyberte v časti <b>Časozber, rozprávanie a otáčanie</b>. Rozšírenie musí v Home Assistante fungovať.</p>
+    <p>V nastavení kamery ju vyberte v časti <b>Časozber, rozpoznávanie, rozprávanie, otáčanie</b>. Rozšírenie musí v Home Assistante fungovať.</p>
     <h4>Chýba klip z Tapo kamery</h4>
     <p>Rozšírenie sťahuje klipy postupne a chvíľu to trvá. Pozrite v Home Assistante, či synchronizácia kamery beží.</p>
     <h4>Iný používateľ nič nevidí</h4>
-    <p>Povoľte mu kamery v časti <b>Nastavenia → Používatelia</b>.</p>`] },
+    <p>Povoľte mu kamery v časti <b>Nastavenia → Používatelia</b>.</p>
+    <h4>Klip má zlú značku alebo žiadnu</h4>
+    <p>Zlú značku opravíte v ponuke klipu. Niečo malé, vzdialené alebo napoly skryté môže prehliadnuť, samotný klip však máte v každom prípade. Ak sa to opakuje, pomôže <b>Nastavenia → Prístup pre ladenie</b>.</p>
+    <h4>História ukazuje chýbajúce snímky</h4>
+    <p>go2rtc nestihlo spraviť obrázok. Pár sekúnd sem-tam nevadí, NVR vtedy nahráva aj bez overenia. Ak to trvá, zvoľte kamere menší <b>stream pre detekciu a mriežku</b>.</p>
+    <h4>Disk sa plní, hoci nahrávok je málo</h4>
+    <p>Miesto berie niečo iné. V Home Assistante pozrite <b>Nastavenia → Systém → Úložisko</b>, často sú to zálohy alebo databáza.</p>`] },
 ];
 
 // "zaznam" finds "záznam", too.

@@ -205,7 +205,7 @@ func (m *Manager) takePictures(t *timelapse, now time.Time) {
 		if err == nil {
 			err = m.store.addTimelapse(cam.ID, picture, jpeg)
 		}
-		if watch := m.cfg.Recognition(cam.ID); err == nil && watch.Enabled && watch.Vehicles { // whether it still stands there
+		if watch := m.cfg.Recognition(cam.ID); err == nil && watch.Enabled && watch.Vehicles && m.look.caughtUp.Load() { // whether it still stands there
 			m.look.look(cam.ID, now, jpeg, nil, true)
 			looked = true
 		}

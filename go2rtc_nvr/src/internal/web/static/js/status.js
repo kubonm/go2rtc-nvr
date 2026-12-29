@@ -43,6 +43,8 @@ export function verdict(cam, info, flow, own) {
 
 const LOOK = { ok: ['check', 'var(--success-color)'], warn: ['alert', 'var(--warning-color)'], bad: ['alert', 'var(--error-color)'], info: ['info', 'var(--secondary-text-color)'] };
 
+const WHO = { nvr: () => 'NVR', snapshot: () => t('st_snapshot'), browser: () => t('st_browser') };
+
 const track = x => [x.codec, x.profile, x.rate && `${x.rate / 1000} kHz`, x.channels > 1 && 'stereo'].filter(Boolean).join(' · ');
 
 /** player() returns the LivePlayer of the camera on this page, if there is one. */
@@ -54,13 +56,21 @@ export const openStatus = (cam, player = () => null) => attempt(async () => {
   const row = (name, value, note) => value && h('div', { class: 'status-row' }, h('span', {}, name), h('div', {}, value, note && h('small', {}, note)));
   const step = (name, level, ...rows) => h('section', {}, h('h3', { style: `--c:${LOOK[level][1]}` }, h('i'), name), rows);
 
+  // What the NVR gets has sound for certain, whatever go2rtc tells about its sources.
+  const recordedSound = () => {
+    const { connected, codecs = '' } = info.camera || state.cameras.find(x => x.id === cam.id) || cam;
+    return connected && (/mp4a/.test(codecs) ? 'AAC' : /flac/i.test(codecs) ? 'FLAC' : /opus/i.test(codecs) && 'Opus');
+  };
+
   const streamRows = s => {
-    const src = s.sources?.find(x => x.connected), tracks = src?.tracks || [], { kbps } = flow[s.name];
-    const video = tracks.filter(x => x.kind === 'video').map(track).join(', '), audio = tracks.filter(x => x.kind === 'audio').map(track).join(', ');
-    const viewers = [...Map.groupBy(s.viewers || [], v => (v.who === 'nvr' ? 'NVR' : v.who === 'browser' ? t('st_browser') : v.who || v.format))].map(([who, all]) => (all.length > 1 ? `${who} ${all.length}×` : who)).join(', ');
+    // A stream may have its picture and its sound from two sources.
+    const live = (s.sources || []).filter(x => x.connected), [src] = live, { kbps } = flow[s.name];
+    const tracks = kind => [...new Set(live.flatMap(x => x.tracks || []).filter(x => x.kind === kind).map(track))].join(', ');
+    const audio = tracks('audio') || (s.use === 'main' && recordedSound());
+    const viewers = [...Map.groupBy(s.viewers || [], v => (WHO[v.who]?.() || v.who || v.format))].map(([who, all]) => (all.length > 1 ? `${who} ${all.length}×` : who)).join(', ');
     return [
       row(t('st_use_' + s.use), s.name, !s.found ? t('st_missing') : src ? [src.kind.toUpperCase(), src.protocol?.split('+')[1]?.toUpperCase(), kbps !== null && rate(kbps)].filter(Boolean).join(' · ') : t('st_asleep_short')),
-      row(t('st_video'), video),
+      row(t('st_video'), tracks('video')),
       src && s.use !== 'talk' && row(t('sound'), audio || t('st_no_sound')),
       row(t('st_viewers'), viewers),
     ];
@@ -82,7 +92,7 @@ export const openStatus = (cam, player = () => null) => attempt(async () => {
     const [level, key, values] = verdict(c, info, flow, own), [main] = info.streams;
     const connected = main.sources?.some(x => x.connected), stuck = flow[main.name].still >= FROZEN;
     const reached = !info.error && main.found;
-    box.replaceChildren(
+    box.replaceChildren(...[
       h('div', { class: 'status-verdict', role: 'status', style: `--c:${LOOK[level][1]}` }, icon(LOOK[level][0]), h('p', {}, t(key, values))),
       step(t('st_camera'), !reached ? 'info' : connected ? (stuck ? 'bad' : 'ok') : records && c.enabled || main.viewers.length ? 'bad' : 'info', reached ? info.streams.map(streamRows) : row(t('st_state'), t('st_unknown'))),
       step('go2rtc', info.error || info.streams.some(s => !s.found) ? 'bad' : 'ok', row(t('server'), info.server, info.error || [info.version && t('st_version', { version: info.version }), `${info.ms} ms`].filter(Boolean).join(' · '))),
@@ -92,7 +102,8 @@ export const openStatus = (cam, player = () => null) => attempt(async () => {
       own && step(t('st_device'), own.lost > .03 || own.dropped > .15 ? 'warn' : own.mode ? 'ok' : 'info',
         row(t('nav_live'), own.mode || t('connecting'), own.mode && t(own.mode === 'WebRTC' ? 'st_direct' : 'st_through')),
         own.width > 0 && row(t('st_picture'), `${own.width} × ${own.height}`, own.fps !== null && `${own.fps} fps`),
-        own.lost > .005 && row(t('st_lost'), `${(own.lost * 100).toFixed(1)} %`)));
+        own.lost > .005 && row(t('st_lost'), `${(own.lost * 100).toFixed(1)} %`)),
+    ].filter(Boolean));
   };
 
   const look = async () => {

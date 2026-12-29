@@ -2,6 +2,31 @@
 
 All notable changes to **NVR (go2rtc)** are documented in this file.
 
+## [2.33.0] - 2026-12-29
+The documentation was compared with what the app does.
+
+- **New in the documentation**: when the NVR records, with all modes, settings and their defaults; what loads the computer and what to do about it; where everything is stored and what a backup holds; notes for the update from 2.14.
+- **More answers when something does not work**, also in the guide of the app: wrong marks, missing snapshots in the history, and a disk that gets full although the recordings are small.
+- Names of menus and settings that had changed are correct again, and the contents list all sections.
+- New screenshots.
+
+## [2.32.0] - 2026-12-29
+- **Older clips are recognized about seven times faster on a fast computer**, with up to 70 % of one core instead of 10 %: some 300 clips in 2 minutes. It happens only when recognition is turned on or when an update changes the recognition itself. A weak computer, which needs over half a second for a picture, still uses only a tenth of a core.
+
+## [2.31.0] - 2026-12-29
+- **State of the camera reads the sound of go2rtc 1.11 properly.** That version writes the sample rate in another way, so the NVR threw away what it told about every track with sound. The window now shows its codec, profile and sample rate again. Recordings always had their sound.
+- G.722 and PCM have readable names there, too.
+
+## [2.30.0] - 2026-12-29
+Three things that were wrong on a real installation.
+
+- **A parked vehicle no longer marks clip after clip.** A picture for the timelapse could come in between while older clips were being recognized, for example after an update. From then on every clip showed the parked vehicle as a new one, and the time since when it stands there was wrong. On a real day with 116 clips it marked 38 of them, now the 2 in which a vehicle came.
+- **Since when a vehicle stands there** is more exact with Tapo cameras. Their clips come late, and now they still correct the time.
+- **State of the camera tells the truth about sound.** It said that a camera sends none when the sound came from a second source of the stream, or when nobody was taking it.
+- **It tells who takes the stream**: a snapshot for the NVR and a browser that watches through the NVR are no longer both called NVR.
+- The word *null* at the end of that window is gone.
+- The access for debugging has one more tool, `camera_stream`, with what go2rtc tells about the streams of a camera.
+
 ## [2.29.0] - 2026-12-29
 Recognition was compared with 2.28.0 on 559 clips of three days from two cameras. Two of those days were not used for tuning.
 

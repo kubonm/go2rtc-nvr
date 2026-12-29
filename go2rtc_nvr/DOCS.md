@@ -2,7 +2,7 @@
 
 Lightweight NVR that records go2rtc streams without transcoding, detects motion and plays all cameras in sync in the Home Assistant sidebar.
 
-**Contents:** [First steps](#first-steps) · [Live view](#live-view) · [Playback](#playback) · [Events](#events) · [Locking and exporting](#locking-and-exporting) · [Talking through a camera](#talking-through-a-camera) · [Turning and controlling Tapo cameras](#turning-and-controlling-tapo-cameras) · [Timelapse](#timelapse) · [Card for a dashboard](#card-for-a-dashboard) · [Recordings of Tapo cameras](#recordings-of-tapo-cameras) · [Tuning motion detection](#tuning-motion-detection) · [Disk space](#disk-space) · [Users](#users) · [Notifications](#notifications) · [Backup of settings](#backup-of-settings) · [History](#history) · [When something does not work](#when-something-does-not-work) · [Options of the add-on](#options-of-the-add-on) · [Notes for updates](#notes-for-updates)
+**Contents:** [First steps](#first-steps) · [Live view](#live-view) · [Playback](#playback) · [Events](#events) · [Locking and exporting](#locking-and-exporting) · [Talking through a camera](#talking-through-a-camera) · [Turning and controlling Tapo cameras](#turning-and-controlling-tapo-cameras) · [Timelapse](#timelapse) · [Card for a dashboard](#card-for-a-dashboard) · [Recordings of Tapo cameras](#recordings-of-tapo-cameras) · [When it records](#when-it-records) · [Tuning motion detection](#tuning-motion-detection) · [Recognition](#recognition) · [Load of the computer](#load-of-the-computer) · [Disk space](#disk-space) · [Users](#users) · [Notifications](#notifications) · [Backup of settings](#backup-of-settings) · [History](#history) · [State of the camera](#state-of-the-camera) · [When something does not work](#when-something-does-not-work) · [Access for debugging](#access-for-debugging) · [Options of the add-on](#options-of-the-add-on) · [Where things are stored](#where-things-are-stored) · [Notes for updates](#notes-for-updates)
 
 ## First steps
 
@@ -19,11 +19,12 @@ The same guide in short, with a search, is in the panel under **⋮ → Guide**.
 - **Click a camera** in the live view to see it in HD, with recording, sound and its latest clips. The **⋮** menu on a camera shows its state and opens its settings.
 - **Order of cameras** (**⋮** in Live): drag the cameras into the order in which everybody sees them, live and in playback. With a keyboard use the arrow keys.
 - **Only watch** (**⋮** of an open camera, or of one under **Settings → Cameras → Not added**): nothing is recorded and the stream is open only while somebody watches it.
+- **Record by hand** with the red button of an open camera, also without motion. A second press ends it. A camera set to **Live view only** records nothing, not even by hand.
 - **Next camera**: swipe over a large picture on a phone or tablet.
 - **Follow motion** (**⋮** in Live), for a tablet on the wall: the page fills the screen and the camera with motion gets large by itself, until 10 seconds after the motion ends. It works for cameras that the NVR records by motion. The choice is kept on the device, also after a restart.
 - **The Back button** of the phone or browser closes what was opened last: a window, a menu, the full screen or a large camera. Only then does it leave the page. On a phone, a window also closes when you pull it down.
 - **Zoom** into any picture with the wheel or two fingers and drag it to move. The number in the corner shows the whole picture again. Scrolling the page over a picture does not zoom it: point at the picture first.
-- **Delay of the live view**: the picture starts through the NVR and changes to WebRTC when the browser can reach go2rtc directly, usually at home (port 8555 of go2rtc, UDP or TCP). Away from home it stays with the NVR and needs no open port. WebRTC cannot carry AAC sound, so a camera with it goes through the NVR while its sound is on. **⋮ → Motion diagnostics** tells which way is used. The NVR checks the rights before it lets a browser connect; a browser that is connected learns the address of go2rtc.
+- **Delay of the live view**: the picture starts through the NVR and changes to WebRTC when the browser can reach go2rtc directly, usually at home (port 8555 of go2rtc, UDP or TCP). Away from home it stays with the NVR and needs no open port. WebRTC cannot carry AAC sound, so a camera with it goes through the NVR while its sound is on. **⋮ → State of the camera** tells which way is used. The NVR checks the rights before it lets a browser connect; a browser that is connected learns the address of go2rtc.
 - **Save data** (**Settings → Appearance**): on mobile data the live view uses the detection stream, also for a single camera. HD can be turned on in the **⋮** menu of the camera. An iPhone does not tell the kind of connection, so choose **Always** there if you need it. Recordings exist in full quality only.
 - **Theme and language** follow Home Assistant. The app speaks English, Slovak, Czech and German. You can choose others for one device under **Settings → Appearance**.
 - **Vibration** on a phone: a tiny one for turning, talking, recording, a photo and deleting. **Settings → Appearance** turns it off on that device.
@@ -66,7 +67,7 @@ The same guide in short, with a search, is in the panel under **⋮ → Guide**.
 
 Open one camera in **Live**, hold the microphone button (or the key `T`) and speak. The ring around the button grows with your voice, and when the microphone hears nothing for 3 seconds, the page says so. The camera is muted while you talk, so that it does not hear itself. Nothing is sent after you let go.
 
-- go2rtc has to support two-way audio of the camera. The NVR finds such cameras by itself: those that offer it in their stream, and those with a second stream called `…_mic`, which is usual for Tapo cameras (`tapo://…`). Another stream can be chosen in the settings of the camera, under **Timelapse, talking and turning**.
+- go2rtc has to support two-way audio of the camera. The NVR finds such cameras by itself: those that offer it in their stream, and those with a second stream called `…_mic`, which is usual for Tapo cameras (`tapo://…`). Another stream can be chosen in the settings of the camera, under **Timelapse, recognition, talking, turning**.
 - The browser allows the microphone only on pages with `https`.
 - The sound goes by WebRTC straight from the browser to go2rtc. That works at home or over a VPN; from elsewhere port 8555 of go2rtc would have to be reachable.
 - Users need at least the right **Watch and control**.
@@ -77,11 +78,11 @@ When Home Assistant has the integration [Tapo: Cameras Control](https://github.c
 
 The **⋮** menu of the camera has its privacy mode, night vision, light and siren, as far as the camera has them. The siren asks first and stops after 30 seconds.
 
-The page asks Home Assistant itself, with the rights of the user who is signed in, so the add-on needs no additional permission. None of this is available in Docker without Home Assistant. If the camera was not recognized by its name, choose it in its settings under **Timelapse, talking and turning**.
+The page asks Home Assistant itself, with the rights of the user who is signed in, so the add-on needs no additional permission. None of this is available in Docker without Home Assistant. If the camera was not recognized by its name, choose it in its settings under **Timelapse, recognition, talking, turning**.
 
 ## Timelapse
 
-The NVR takes a picture of every camera each hour and stores it in the folder `timelapse` next to the recordings. **Settings → Timelapse** changes this for all cameras to every 30 or 15 minutes, or never. A camera follows it unless it has its own choice in its settings, under **Timelapse, talking and turning**. One without recordings, which is only watched, takes pictures only with its own choice. **⋮ → Timelapse** at the top of Live and Playback, or of a camera, plays them. Everything can be combined:
+The NVR takes a picture of every camera each hour and stores it in the folder `timelapse` next to the recordings. **Settings → Timelapse** changes this for all cameras to every 30 or 15 minutes, or never. A camera follows it unless it has its own choice in its settings, under **Timelapse, recognition, talking, turning**. One without recordings, which is only watched, takes pictures only with its own choice. **⋮ → Timelapse** at the top of Live and Playback, or of a camera, plays them. Everything can be combined:
 
 The time of day, the days, the interval and the dark pictures are under **More options**.
 
@@ -126,13 +127,43 @@ Tapo cameras that record to their own SD card do not have to be recorded a secon
 - Rights of users apply to them like to any other recordings of the camera.
 - Outside of Home Assistant, give the container read access to the folder and add its path by hand.
 
+## When it records
+
+**Settings → Recording and motion** is for all cameras. **Settings → Cameras → a camera** can have its own choice; 0 or an empty field there means the same as for all.
+
+| Mode | When to choose it | What it costs |
+| :--- | :--- | :--- |
+| Motion by bitrate, verified by snapshot (`hybrid`, default) | For most cameras. Motion makes the compressed frames larger, and two pictures are compared before a clip begins. Zones and the size of motion work. | a snapshot by go2rtc when something seems to move |
+| Motion by bitrate (`bitrate`) | For the least load, or many cameras on a weak computer. | one snapshot per clip, for its thumbnail |
+| Motion by snapshots (`jpeg`) | For a camera with a constant bitrate, where the first two see nothing. | a snapshot every 2 seconds, all the time |
+| Always (`continuous`) | When nothing may be missed. Needs the most space. | one snapshot per clip |
+| Only manually (`off`) | Recording with the red button only. | one snapshot per clip |
+| Live view only (only for one camera) | For a camera that you just look at, or one that records to its own card. | nothing while nobody watches |
+
+When the snapshot does not come, `hybrid` rather records: a clip too many is better than a missing one.
+
+| Setting | Default | What it does |
+| :--- | :--- | :--- |
+| Before motion | 6 s | How much from before the motion belongs to the clip. It is kept in memory |
+| After motion | 25 s | The clip ends when nothing moves for this long |
+| Longest clip | 300 s | A longer recording goes on in the next clip without a gap |
+| Sound in recordings | on | Off leaves it out; the live view still has it |
+| Bitrate threshold | 1.85× | How many times larger than usual the frames have to be. Lower is more sensitive |
+| Smallest P-frame | 900 B | Smaller frames never count as motion |
+| Frames above the threshold | 5 | How many in a row are motion |
+| Snapshot interval | 2000 ms | How often pictures are compared in the mode `jpeg` |
+| Brightness change | 20 | By how much of 255 a spot has to change to count |
+| Changed area | 1 % | How much of the picture has to change |
+
+The last seven are under **Fine tuning** and rarely need a change. Rather mark needless clips as false alarms, as described below. If the camera has a second, smaller stream in go2rtc, choose it as the **detection stream**: it saves work with snapshots and is used in the grid of the live view.
+
 ## Tuning motion detection
 
 The easiest way: open the menu of a needless clip and mark it as a **false alarm** (`X` in Playback). When you have marked a few, choose **Settings → Cameras → ⋮ → Suggestions from false alarms**. The NVR compares them with the other clips of that camera and shows which size of motion, threshold or zone would have avoided them, and how many other clips it would have cost. Nothing changes until you apply it. Clips from versions before 2.0 contain no measurements.
 
 To set it by hand, open **⋮ → State of the camera** and walk past the camera. The bar at **Motion** shows the current frame size, the mark the threshold.
 
-- **Alarms without motion**: use `hybrid`, or raise the threshold (for example from 1.85 to 2.2) for that camera in the settings of the camera under **Advanced**.
+- **Alarms without motion**: use `hybrid`, or raise the threshold (for example from 1.85 to 2.2) for that camera in the settings of the camera under **Fine tuning**.
 - **Missed motion**: lower the threshold (for example to 1.5). If the bar does not move even when somebody walks by, the camera has a constant bitrate: switch it to VBR, or use `jpeg` for it.
 - **Cats and other small animals**: set the smallest size of motion under **Settings → Cameras → Zones and size of motion**. A dashed box shows it in the picture. Close to the camera even a cat is large.
 - **Only part of the picture matters**: draw detection zones in the same place.
@@ -146,14 +177,16 @@ Zones and the size work in the `hybrid` and `jpeg` modes, which compare pictures
 - **What it looks at**: only pictures that the NVR has anyway, which are the thumbnails of clips and the timelapse. It never decodes video and asks go2rtc for nothing. Everything stays on your device.
 - **What it costs**: about 0.2 s of one core of a Ryzen 5 7600 and 20 MB of memory for a picture in Full HD, less for a smaller one, and nothing in between. A weak computer may need a few seconds.
 - **People, Animals, Vehicles**: choose what to look for. It tells that there is a person, not who. Things that are small, far away or half hidden are missed now and then, animals at night more often. A cat seen from behind may still be taken for a person; correct it as described below.
-- **Vehicles** mark a clip only when they came, left or move. A parked one is shown with the live picture, with its colour and the time since when it stands there. It counts as gone after three pictures without it.
+- **Vehicles** mark a clip only when they came, left or move. A parked one is shown with the live picture, with its colour and the time since when it stands there. It counts as gone after three pictures without it. Clips of Tapo cameras come late, so the time is corrected as soon as they arrive.
+- **A vehicle behind a fence, a bush or a gate** may not be found at all, not even when you see its colour, as the model needs its shape. A camera that sees it freely helps, a lower limit does not.
 - **Close and far**: the picture is looked at twice, large for what is far away and small for somebody right at the camera, which costs only a little more.
 - **Every camera learns what it sees.** Where nearly everything small that moves is an animal, a doubtful small person is an animal as well, for example a cat from behind in a cellar. One that is seen clearly stays a person, and so does everybody at a camera that sees people of that size.
 - **Doubtful things** get a second look from close up. What moved helps, too: a cat in the dark counts even when it is hard to recognize, if it is the thing that moved. When the whole picture changes, as after turning on a light, only what is clear counts. A vehicle counts at once only when it is seen clearly, a doubtful one only at a camera that has clearly seen one before. So a shelf in a cellar is no car.
 - **The colour** needs a colour picture, by day or under a street lamp. In a black and white night picture the NVR keeps the last known one.
+- **What is recognized is not a proof.** Use it to find a clip, not to rely on it: nobody recognized does not mean that nobody was there. The clip itself is recorded in any case.
 - **Look more closely** (off) goes through up to five pictures of a clip instead of one.
 - Each camera can turn it on or off for itself in **Settings → Cameras → a camera → Timelapse, recognition, talking, turning**.
-- When you turn it on, it looks at the clips of the last day, too. It does so slowly, with about a tenth of a core, which takes about 2 seconds for each clip. Clips of **Tapo cameras** are recognized from the pictures that the integration stores with them.
+- When you turn it on, it looks at the clips of the last day, too. A fast computer uses up to 70 % of one core for it and is done with 300 clips in about 2 minutes. A weak one, which needs over half a second for a picture, uses about a tenth of a core and takes its time. The same happens after an update that changes the recognition itself, which the changelog says; other updates and restarts do not repeat it. Clips of **Tapo cameras** are recognized from the pictures that the integration stores with them.
 - **Vehicles by colour**: choose Vehicle in the filter of Playback or Events and the colours that were seen appear next to it.
 - **A wrong mark** is corrected in the menu of a clip with **This is not a person** (an animal, a vehicle). It disappears also from the clips that show the same thing in the same place, and it does not come back. **Undo** takes it back.
 - **It learns by itself**, too. What looks exactly the same in four pictures and for two hours, for example a statue or a coat on a hook, is nobody. For this the NVR keeps an imprint of 8 x 8 shades of grey with each find, so it costs next to nothing.
@@ -162,6 +195,17 @@ Zones and the size work in the `hybrid` and `jpeg` modes, which compare pictures
 **Settings → Notifications → Send a message only about** uses it for messages. While a clip is being recorded, up to four pictures are looked at until one shows what you chose.
 
 The model is [YOLOX-Nano](https://github.com/Megvii-BaseDetection/YOLOX) by Megvii, under the Apache License 2.0.
+
+## Load of the computer
+
+The NVR copies streams as they come and never decodes or encodes video. The bottom of **Settings** shows how much processor and memory it takes. That is the NVR alone, not go2rtc and not the whole computer. From the most demanding:
+
+1. **Snapshots.** go2rtc starts `ffmpeg` for each one of an H.264 or H.265 camera. This load belongs to go2rtc. The mode `bitrate` needs next to none, a detection stream with a low resolution makes each one cheaper, and `jpeg` is the most expensive mode.
+2. **A fast timelapse** with an interval of a few seconds, for the same reason.
+3. **[Recognition](#recognition)**, off by default: one look at each clip, up to five with **Look more closely** and up to four more for messages about people.
+4. **Watching from elsewhere** goes through the NVR and takes the data rate of the camera. At home the browser connects to go2rtc.
+
+Each camera keeps the seconds before a motion in memory: 6 seconds of 4 Mbit/s are 3 MB.
 
 ## Disk space
 
@@ -227,13 +271,13 @@ The NVR can send a message with a picture to your phone when something moves. It
 
 ## History
 
-**Settings → History** shows when a camera was unreachable and for how long, failed recordings, a full disk and deleted recordings. For everything that a user deleted or changed it shows who it was. The log of the add-on has the details.
+**Settings → History** shows when a camera was unreachable and for how long, missing snapshots, failed recordings, a full disk and deleted recordings. For everything that a user deleted or changed it shows who it was. The log of the add-on has the details.
 
 ## State of the camera
 
 **⋮ → State of the camera**, for administrators, follows the picture from the camera to your device and says in one sentence where the problem is. It updates every 2 seconds while it is open.
 
-- **Camera**: its streams in go2rtc with the codec, sound and data rate, and who is watching them. "The camera sends none" at Sound means that sound is off in the camera, or go2rtc does not take it.
+- **Camera**: its streams in go2rtc with the codec, sound and data rate, and who is watching them. *NVR* is the recording, *NVR (snapshot)* a single picture that checks the motion, and a browser may come straight or through the NVR. "The camera sends none" at Sound means that the camera offers none to go2rtc; it may be turned off in the camera.
 - **go2rtc**: whether it answers, how fast, and its version.
 - **NVR**: when it records, what it receives, the last error and the size of motion.
 - **This device**: whether the picture comes straight from go2rtc (WebRTC) or through the NVR, its size and how much was lost on the way. Only when opened from the live view.
@@ -250,11 +294,16 @@ go2rtc connects to a camera only when somebody needs it, so a camera that is not
 | No sound | The camera has to send sound to go2rtc as AAC, G.711 or PCM. Clips made without it stay silent. |
 | The live picture is delayed or stutters | At home the browser needs port 8555 of go2rtc for the direct connection. Away from home try **Settings → Appearance → Save data**. |
 | The microphone button is missing | go2rtc does not know a speaker of the camera, or the user has less than **Watch and control**. The NVR looks for speakers every 5 minutes, and a camera reports its speaker only while it is connected. |
-| The arrows for turning are missing | Choose the camera in its settings under **Timelapse, talking and turning**. |
+| The arrows for turning are missing | Choose the camera in its settings under **Timelapse, recognition, talking, turning**. |
 | A Tapo recording is missing | The integration downloads them one after another. Check in Home Assistant that the synchronization of the camera runs and that its entity for it is not disabled. |
 | The integration refuses the storage path | The folder has to exist: **Settings → Recordings of Tapo cameras → Create a folder**. |
 | The card is not in the list of cards | Reload Home Assistant on that device, in the app by closing it completely. |
 | Another user sees nothing | Allow them cameras in **Settings → Users**. |
+| A clip shows a person and is not marked, or is marked wrongly | Correct a wrong mark in the menu of the clip. What can be missed is under [Recognition](#recognition). When it goes on, [Access for debugging](#access-for-debugging) shows what the model saw. |
+| "No snapshots for motion detection" in the history | go2rtc did not make a picture in time. A few seconds now and then do no harm, as the NVR records then even without the check. When it lasts, open `http://<address of go2rtc>:1984/api/frame.jpeg?src=<stream>`; a detection stream with a lower resolution, or the mode `bitrate`, helps. |
+| The disk is getting full although recordings are below the quota | Something else takes the space. In Home Assistant look at **Settings → System → Storage**; it is often backups or the database. |
+| "Home Assistant does not let this page in" | The login of the page has ended. Open the panel again from the sidebar. |
+| After an update the browser shows the old page | Reload it, in the app of Home Assistant by closing it completely. |
 
 ### Access for debugging
 
@@ -299,6 +348,7 @@ The same access is a server of the [Model Context Protocol](https://modelcontext
 | Tool | What it does |
 | :--- | :--- |
 | `nvr_state` | how the NVR and its cameras are doing and how they are set |
+| `camera_stream` | what go2rtc tells about the picture and sound of one camera and who takes them, without names and addresses |
 | `list_problems` | outages, errors and starts |
 | `list_clips` | clips by time, camera and what they show |
 | `clip_pictures` | thumbnails of up to 5 clips with the marks made in them |
@@ -317,7 +367,7 @@ The name, storage folder, motion mode, retention and quota can also be changed i
 - **`storage_path`** (`str`, default: `"/media/go2rtc-nvr"`):
   Folder where recordings and metadata are stored. To use a NAS mounted via Home Assistant (**Settings → System → Storage → Add network storage**), set `/media/<share_name>/go2rtc-nvr` or select it in the web UI under **Settings → Storage**.
 - **`smb_url` / `smb_user` / `smb_password`** (optional):
-  Direct CIFS/SMB mount inside the add-on container (e.g. `//192.168.1.50/nvr`). Leave `smb_url` empty if you prefer using Home Assistant's built-in Network Storage.
+  Direct CIFS/SMB mount inside the add-on container (e.g. `//192.168.1.50/nvr`). Recordings then go to the folder `go2rtc-nvr` in that share instead of `storage_path`; if it cannot be mounted, the log says so and the NVR records to `storage_path`. Leave `smb_url` empty if you prefer using Home Assistant's built-in Network Storage.
 - **`go2rtc_url`** (`str`, default: `"http://127.0.0.1:1984"`):
   Base URL of your primary `go2rtc` server. Because the add-on uses `host_network: true`, `http://127.0.0.1:1984` connects directly to `go2rtc` running on the Home Assistant host (such as the `AlexxIT/go2rtc` add-on). You can also use a LAN IP (`http://192.168.1.10:1984`) or external HTTPS URL (`https://go2rtc.example.com`). Additional `go2rtc` servers can be added directly in the WebUI.
 - **`go2rtc_user` / `go2rtc_password`** (optional):
@@ -341,7 +391,25 @@ The name, storage folder, motion mode, retention and quota can also be changed i
 - **`enable_active`** (`bool`, default: `false`):
   Automatically enable cameras that already have active producers during initial discovery.
 
+## Where things are stored
+
+| Place | What is there |
+| :--- | :--- |
+| `<storage_path>/recordings/<camera_id>/<YYYY-MM-DD>/` | Clips as normal MP4 files, each with its thumbnail and a description |
+| `<storage_path>/recordings-bin/` | Deleted clips, for 24 hours |
+| `<storage_path>/timelapse/` | Pictures of the timelapse, also of the fast ones |
+| `<storage_path>/recordings-catalog.json.gz` | A copy of the descriptions of all clips for a quick start. It can be deleted at any time; the next start then takes longer and makes it again |
+| `config.json` | All settings, with passwords. In Home Assistant in the data of the add-on, so its backup includes it; in Docker in `/config` |
+| `history.json`, `recognized.json`, `seen.json` next to it | The history, what the recognition has learned, and what each user has already seen |
+
+A **backup** of the add-on in Home Assistant holds the settings. Recordings are in `/media` or on the NAS, so whether they are included depends on what you choose there. Uninstalling the add-on leaves the recordings where they are.
+
 ## Notes for updates
+
+### From 2.14
+
+- **Recognition** of people, animals and vehicles is new and off. Nothing changes until you turn it on in **Settings → Recognition**.
+- When it is on, an update that changes the recognition itself looks at the clips of the last day again. The marks of older clips stay as they were.
 
 ### From 2.0
 
@@ -363,8 +431,6 @@ The name, storage folder, motion mode, retention and quota can also be changed i
 
 - Powered by **[AlexxIT/go2rtc](https://github.com/AlexxIT/go2rtc)** — all camera ingestion, streaming, and snapshot frames come directly from `go2rtc`.
 - Port of the web UI: `8090`, see `ingress_only`.
-- Recordings are stored under `<storage_path>/recordings/<camera_id>/<YYYY-MM-DD>/`.
-- `<storage_path>/recordings-catalog.json.gz` holds a copy of the descriptions of all clips for a quick start. It can be deleted at any time; the next start then takes longer and makes it again.
 
 ---
 made by [kjubounmedia](https://kjubounmedia.com/) & AI

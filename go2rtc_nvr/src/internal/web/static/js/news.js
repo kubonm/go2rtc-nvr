@@ -6,6 +6,19 @@ import { openDialog } from './dialogs.js';
 
 // The newest first. A third item says who can use it.
 const NEWS = {
+  '2.33.0': [
+    ['<b>The guide explains more:</b> wrong marks, missing snapshots and a disk that something else fills. The documentation now has all settings of recording.', '<b>Návod vysvetľuje viac:</b> zlé značky, chýbajúce snímky a disk, ktorý plní niečo iné. V dokumentácii pribudli všetky nastavenia nahrávania.', 'admin'],
+  ],
+  '2.32.0': [
+    ['<b>Older clips are recognized much faster</b> on a fast computer, a weak one still takes its time.', '<b>Staršie klipy rozpozná oveľa rýchlejšie</b> na rýchlom počítači, slabý naďalej šetrí.', 'admin'],
+  ],
+  '2.31.0': [
+    ['<b>State of the camera</b> shows the codec of the sound with go2rtc 1.11, too.', '<b>Stav kamery</b> ukazuje kodek zvuku aj s go2rtc 1.11.', 'admin'],
+  ],
+  '2.30.0': [
+    ['<b>A parked vehicle no longer marks clip after clip</b>, and the time since when it stands there is right.', '<b>Zaparkované vozidlo už neoznačuje jeden klip za druhým</b> a čas, odkedy tam stojí, sedí.', 'admin'],
+    ['<b>State of the camera</b> tells correctly whether there is sound and who takes the stream.', '<b>Stav kamery</b> správne povie, či je tam zvuk a kto stream odoberá.', 'admin'],
+  ],
   '2.29.0': [
     ['<b>People right at the camera are recognized</b>, and many more cats in the dark.', '<b>Spozná aj ľudí tesne pri kamere</b> a oveľa viac mačiek v tme.', 'admin'],
     ['<b>A cat from behind is a person less often.</b> Every camera learns whether it mostly sees animals.', '<b>Mačka odzadu je menej často osobou.</b> Každá kamera sa učí, či vidí hlavne zvieratá.', 'admin'],

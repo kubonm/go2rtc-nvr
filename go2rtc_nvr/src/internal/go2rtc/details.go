@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -11,7 +12,10 @@ import (
 )
 
 // userAgent makes the NVR recognizable among the viewers of a stream.
-const userAgent = "go2rtc-nvr"
+const (
+	userAgent = "go2rtc-nvr"
+	liveAgent = userAgent + " (live)" // for a browser
+)
 
 // Track is the picture or the sound of a stream.
 type Track struct {
@@ -33,7 +37,7 @@ type Source struct {
 
 // Viewer is somebody who gets the stream from go2rtc.
 type Viewer struct {
-	Who    string `json:"who"`    // "nvr", "browser", "Home Assistant", ... or ""
+	Who    string `json:"who"`    // "nvr", "snapshot" for the NVR, "browser", "Home Assistant", ... or ""
 	Format string `json:"format"` // "webrtc", "mp4", ...
 	Drops  int64  `json:"drops"`  // packets it was too slow for
 }
@@ -77,16 +81,17 @@ func (c *codec) UnmarshalJSON(raw []byte) error {
 		}
 	} else {
 		var v struct {
-			Name     string `json:"codec_name"`
-			Kind     string `json:"codec_type"`
-			Profile  string `json:"profile"`
-			Rate     int    `json:"sample_rate"`
-			Channels int    `json:"channels"`
+			Name     string      `json:"codec_name"`
+			Kind     string      `json:"codec_type"`
+			Profile  string      `json:"profile"`
+			Rate     json.Number `json:"sample_rate"` // a text since go2rtc 1.11
+			Channels int         `json:"channels"`
 		}
 		if err := json.Unmarshal(raw, &v); err != nil {
 			return nil // a newer version may write it in another way
 		}
-		c.Track = Track{Kind: v.Kind, Codec: v.Name, Profile: v.Profile, Rate: v.Rate, Channels: v.Channels}
+		rate, _ := strconv.Atoi(v.Rate.String())
+		c.Track = Track{Kind: v.Kind, Codec: v.Name, Profile: v.Profile, Rate: rate, Channels: v.Channels}
 	}
 	c.Codec = codecName(c.Codec)
 	if c.Kind == "" {
@@ -96,6 +101,25 @@ func (c *codec) UnmarshalJSON(raw []byte) error {
 		}
 	}
 	return nil
+}
+
+// addSound adds the sound that the camera offers and nobody takes, because go2rtc
+// lists only what it passes on. A sendonly one is for talking to the camera.
+func (s *Source) addSound(medias []string) {
+	if slices.ContainsFunc(s.Tracks, func(t Track) bool { return t.Kind == "audio" }) {
+		return
+	}
+	for _, media := range medias { // like "audio, recvonly, PCMA/8000, PCMU/8000"
+		parts := strings.Split(media, ", ")
+		if len(parts) > 2 && parts[0] == "audio" && parts[1] == "recvonly" {
+			var c codec
+			if raw, err := json.Marshal(parts[2]); err == nil && c.UnmarshalJSON(raw) == nil {
+				c.Kind = "audio"
+				s.Tracks = append(s.Tracks, c.Track)
+			}
+			return
+		}
+	}
 }
 
 // codecName brings the names of FFmpeg and RTP together.
@@ -111,6 +135,10 @@ func codecName(name string) string {
 		return "G.711 µ-law"
 	case "aac", "mpeg4-generic":
 		return "AAC"
+	case "adpcm_g722", "g722":
+		return "G.722"
+	case "pcm_s16be", "pcm_s16le", "l16", "pcm", "pcml":
+		return "PCM"
 	case "opus":
 		return "Opus"
 	case "mjpeg", "jpeg":
@@ -122,8 +150,11 @@ func codecName(name string) string {
 // viewer tells who is behind the name of a program. The NVR itself takes no
 // WebRTC, it only arranges it for the browser.
 func viewer(agent, format string) string {
-	if agent == userAgent && format == "webrtc" {
+	switch {
+	case agent == liveAgent, agent == userAgent && format == "webrtc":
 		return "browser"
+	case agent == userAgent && (format == "keyframe" || format == "mjpeg"):
+		return "snapshot"
 	}
 	for _, known := range [][2]string{
 		{userAgent, "nvr"}, {"HomeAssistant", "Home Assistant"}, {"Mozilla", "browser"}, {"Lavf", "FFmpeg"}, {"go2rtc", "go2rtc"},
@@ -160,6 +191,7 @@ func (c *Client) Details(ctx context.Context, srv config.Server, names ...string
 				sum += r.Bytes
 			}
 			s.Bytes = max(s.Bytes, sum)
+			s.addSound(p.Medias)
 			d.Sources = append(d.Sources, s)
 		}
 		for _, v := range raw.Consumers {

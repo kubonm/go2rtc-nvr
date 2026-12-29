@@ -25,7 +25,7 @@
 - **All cameras at the same moment.** Play them together against one clock, or one by one, on a timeline with a lane for each camera.
 - **At home in Home Assistant.** Its header, menus, font, language and your theme, on a computer and on a phone.
 
-**Contents:** [Screenshots](#screenshots) · [Features](#features) · [Install in Home Assistant](#install-in-home-assistant) · [Run with Docker](#run-with-docker) · [Motion detection](#motion-detection) · [Shortcuts](#shortcuts) · [Security](#security) · [Development](#development)
+**Contents:** [Screenshots](#screenshots) · [How it works](#how-it-works) · [Features](#features) · [Install in Home Assistant](#install-in-home-assistant) · [Run with Docker](#run-with-docker) · [Run without Docker](#run-without-docker) · [Motion detection](#motion-detection) · [Shortcuts](#shortcuts) · [Security](#security) · [Development](#development)
 
 ## Screenshots
 
@@ -84,8 +84,8 @@ The NVR keeps one connection per camera and shares it between recording, motion 
 - Talk through cameras with two-way audio in go2rtc, and turn Tapo cameras, with saved positions.
 - Follow motion on a tablet on the wall: the camera with motion gets large.
 - A card for the dashboards of Home Assistant with a live camera and its latest events.
-- Recognizes people, animals and vehicles with their colour, and shows since when a car is parked. A small model inside the NVR looks at one picture per clip: no graphics card, no cloud, off by default. When it is wrong, one tap corrects it, and it learns by itself.
-- An access for debugging, off by default and only for reading, also as an MCP server for an AI assistant.
+- Recognizes people, animals and vehicles with their colour, and shows since when a car is parked. A small model inside the NVR looks at one picture per clip, about 0.2 s of one core of a Ryzen 5 7600: no graphics card, no cloud, [off by default](go2rtc_nvr/DOCS.md#recognition). When it is wrong, one tap corrects it, and it learns by itself.
+- An [access for debugging](go2rtc_nvr/DOCS.md#access-for-debugging), off by default and only for reading, also as an MCP server for an AI assistant.
 - Messages with a picture to your phone through [ntfy](https://ntfy.sh), also without Home Assistant.
 - Less data on a mobile connection: the live view switches to the smaller stream.
 - Manual recording, sound, snapshots, picture in picture, a camera wall and your own order of cameras.
@@ -112,7 +112,7 @@ You need a running go2rtc, for example its [add-on](https://github.com/AlexxIT/g
    ```text
    https://github.com/kubonm/go2rtc-nvr
    ```
-2. Install **NVR (go2rtc)**. Home Assistant builds it on your machine, which takes a few minutes.
+2. Install **NVR (go2rtc)**. Home Assistant builds it on your machine, which takes a few minutes and shows no progress.
 3. On the **Configuration** page check `go2rtc_url` (`http://127.0.0.1:1984` is go2rtc on the same machine) and `storage_path`.
 4. Start it, turn on **Show in sidebar** and enable your cameras in the live view or in the settings.
 
@@ -202,7 +202,7 @@ The variables of the Docker image work here as well.
 
 go2rtc starts `ffmpeg` for every snapshot of an H.264 or H.265 stream, and that is the most expensive part of the whole setup. `hybrid` therefore asks for as few as it can. Choose `bitrate` for the lowest possible load.
 
-If a camera records too much, mark the needless clips as **false alarms** and apply what the NVR suggests. For more, see [Tuning motion detection](go2rtc_nvr/DOCS.md#tuning-motion-detection).
+If a camera records too much, mark the needless clips as **false alarms** and apply what the NVR suggests. All settings with their defaults are under [When it records](go2rtc_nvr/DOCS.md#when-it-records), and what else takes power under [Load of the computer](go2rtc_nvr/DOCS.md#load-of-the-computer).
 
 ## Shortcuts
 
@@ -229,6 +229,7 @@ A click on the picture plays and pauses, a double click enlarges a camera or ope
 
 - **In Home Assistant** you are already signed in, so the NVR asks for nothing and answers only to Home Assistant. Its administrators may do everything, other users only what you allow them. If you turn off `ingress_only`, port `8090` opens without a password and with all rights to everybody in your network.
 - **Everywhere else** it asks for a name and password. The owner is `admin`; add others in **Settings → Users**. The login protects the NVR in a home network, but the connection is not encrypted. For access from the internet use a VPN, or a reverse proxy with HTTPS.
+- **Access for debugging** is off until an administrator lets one computer of the network read for 7 days. It cannot change anything and never returns video or passwords, but it does return thumbnails.
 - **go2rtc** has no password by default. Do not open its port `1984` to others.
 
 **Settings → Users** gives each user a level for all cameras and, if needed, another one for a single camera:

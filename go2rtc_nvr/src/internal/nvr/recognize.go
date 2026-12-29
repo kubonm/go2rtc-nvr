@@ -25,7 +25,6 @@ const (
 	goneAfter   = 3                  // pictures without it, as one alone may be wrong
 	placesKept  = 3 * 24 * time.Hour // of vehicles that left, for clips that come late
 	catchUpWith = 24 * time.Hour     // older clips are left as they are
-	restPerLook = 9                  // times as long as the look took: a tenth of a core
 	movingCells = 0.25               // of the area of a thing, or it only stands there
 	oneThing    = 1. / 3             // of the picture, more changes with the light
 	mostOf      = 0.7                // of a person close to the camera moves
@@ -77,7 +76,8 @@ type place struct {
 	Box    [4]float64 `json:"box"`            // x, y, width and height, from 0 to 1
 	Count  int        `json:"count"`
 	Missed int        `json:"missed,omitempty"`
-	Left   time.Time  `json:"left,omitzero"` // since then it is not there
+	Before time.Time  `json:"before,omitzero"` // the last picture without it, it came after that
+	Left   time.Time  `json:"left,omitzero"`   // since then it is not there
 
 	// How it looks and in how many pictures in a row, see usual.
 	Print     []byte    `json:"print,omitempty"`
@@ -97,6 +97,11 @@ func (p *place) holds(v vision.Thing, at time.Time) bool {
 	return p.Kind == "" && !p.Since.After(at) && (p.Missed < goneAfter || at.Before(p.Left)) && p.covers(v)
 }
 
+// mayCome tells that nobody knows whether a vehicle was already there at a time.
+func (p *place) mayCome(at time.Time) bool {
+	return p.Kind == "" && p.Since.After(at) && !at.Before(p.Before)
+}
+
 type cameraPlaces struct {
 	Last     time.Time `json:"last"`               // picture
 	Vehicles bool      `json:"vehicles,omitempty"` // it certainly saw one, so there may be more
@@ -112,7 +117,8 @@ type recognizer struct {
 	store *Store
 	path  string // "" = only in memory
 
-	left atomic.Int64 // older clips that are being looked at, for the state of the program
+	left     atomic.Int64 // older clips that are being looked at, for the state of the program
+	caughtUp atomic.Bool  // there are none, so a picture of now comes after all clips
 
 	eyes    func(picture []byte) ([]vision.Thing, error) // vision.Find, except in tests
 	looking sync.Mutex                                   // one picture at a time
@@ -262,8 +268,9 @@ func (r *recognizer) look(cam string, at time.Time, picture []byte, moved motion
 	if first {
 		c = &cameraPlaces{}
 	}
-	learn = learn && !at.Before(c.Last) // clips of Tapo cameras come late
-	for _, thing := range things {      // a copy, they are kept for the next question
+	late := learn && at.Before(c.Last) // like clips of Tapo cameras
+	learn = learn && !late
+	for _, thing := range things { // a copy, they are kept for the next question
 		thing.Kind = c.kindOf(thing, moved, learn)
 		if r.wrong(cam, markOf(thing)) {
 			continue
@@ -279,7 +286,7 @@ func (r *recognizer) look(cam string, at time.Time, picture []byte, moved motion
 		r.teach(cam, v.Kind, []Mark{markOf(v)})
 	}
 	if what.Vehicles {
-		seen.add(c.vehicles(vehicles, at, moved, first, learn))
+		seen.add(c.vehicles(vehicles, at, moved, first, learn, late))
 	}
 	if learn {
 		c.Last = at
@@ -374,8 +381,9 @@ func (c *cameraPlaces) living(found []vision.Thing, at time.Time, moved motion.M
 }
 
 // vehicles returns those that are new or moving. A parked one is in every picture
-// and nobody wants to hear of it again and again.
-func (c *cameraPlaces) vehicles(found []vision.Thing, at time.Time, moved motion.Map, first, learn bool) (seen Seen) {
+// and nobody wants to hear of it again and again. A late picture is older than the
+// last one. It tells more exactly when a vehicle came, but not what stands there now.
+func (c *cameraPlaces) vehicles(found []vision.Thing, at time.Time, moved motion.Map, first, learn, late bool) (seen Seen) {
 	if learn && slices.ContainsFunc(found, func(v vision.Thing) bool { return v.Score >= vision.Certain }) {
 		c.Vehicles = true
 	}
@@ -389,8 +397,10 @@ func (c *cameraPlaces) vehicles(found []vision.Thing, at time.Time, moved motion
 		if i >= 0 {
 			p := c.Places[i]
 			there[p] = true
-			if learn {
+			if learn || late {
 				p.Count++
+			}
+			if learn {
 				p.Missed, p.Left = 0, time.Time{}
 				p.Sure = p.Sure || v.Score >= vision.Sure
 				if v.Color != "" {
@@ -405,10 +415,28 @@ func (c *cameraPlaces) vehicles(found []vision.Thing, at time.Time, moved motion
 		if !first && (len(moved) == 0 || moved.Share(v.X, v.Y, v.W, v.H) >= movingCells) {
 			seen.show(v)
 		}
-		if learn {
-			p := &place{Parked: Parked{Color: v.Color, Since: at}, Box: [4]float64{v.X, v.Y, v.W, v.H}, Count: 1, Sure: v.Score >= vision.Sure}
-			c.Places = append(c.Places, p)
+		if !learn && !late {
+			continue
+		}
+		if i := slices.IndexFunc(c.Places, func(p *place) bool { return late && !there[p] && p.mayCome(at) && p.covers(v) }); i >= 0 {
+			p := c.Places[i]
+			p.Since = at
+			p.Count++
 			there[p] = true
+			continue
+		}
+		p := &place{Parked: Parked{Color: v.Color, Since: at}, Box: [4]float64{v.X, v.Y, v.W, v.H}, Count: 1, Sure: v.Score >= vision.Sure, Before: c.Last}
+		if late { // the last picture does not show it
+			p.Missed, p.Left = goneAfter, c.Last
+		}
+		c.Places = append(c.Places, p)
+		there[p] = true
+	}
+	if late {
+		for _, p := range c.Places {
+			if !there[p] && p.mayCome(at) {
+				p.Before = at
+			}
 		}
 	}
 	if !learn {
@@ -452,6 +480,22 @@ func (r *recognizer) parked(cam string) []Parked {
 	return out
 }
 
+const (
+	quickLook  = 500 * time.Millisecond // a computer that needs longer is a weak one
+	quickShare = 0.7                    // of one core for older clips
+	slowShare  = 0.1
+)
+
+// restAfter says how long to wait after a look at an older clip. On a fast computer
+// all of them are done in minutes, a weak one should hardly notice them.
+func restAfter(took time.Duration) time.Duration {
+	share := slowShare
+	if took <= quickLook {
+		share = quickShare
+	}
+	return time.Duration(float64(took) * (1/share - 1))
+}
+
 // catchUp looks at the thumbnails of clips that nobody looked at yet, which are the
 // new ones from Tapo folders, and all when it was turned on just now. It takes its
 // time, so that the computer hardly notices. It reports each clip that shows
@@ -463,7 +507,11 @@ func (r *recognizer) catchUp(ctx context.Context, changed func(Recording)) (more
 			clips = append(clips, rec)
 		}
 	}
-	defer r.left.Store(0)
+	r.caughtUp.Store(len(clips) == 0)
+	defer func() {
+		r.left.Store(0)
+		r.caughtUp.Store(!more)
+	}()
 	looks := 0
 	for i, rec := range clips {
 		if ctx.Err() != nil {
@@ -491,7 +539,7 @@ func (r *recognizer) catchUp(ctx context.Context, changed func(Recording)) (more
 		}
 		select {
 		case <-ctx.Done():
-		case <-time.After(restPerLook * time.Since(start)):
+		case <-time.After(restAfter(time.Since(start))):
 		}
 	}
 	if looks > 0 {
