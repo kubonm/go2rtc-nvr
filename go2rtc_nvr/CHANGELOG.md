@@ -1,5 +1,112 @@
 # Changelog
 
+All notable changes to **NVR (go2rtc)** are documented in this file.
+
+## [2.29.0] - 2026-12-29
+Recognition was compared with 2.28.0 on 559 clips of three days from two cameras. Two of those days were not used for tuning.
+
+- **People right at the camera are found.** The model sees somebody who fills most of the picture much better in a small one, so it looks at that, too: 19 more clips with a person, and one that it no longer finds.
+- **30 more clips with an animal**, mostly cats that sleep in the dark or are only half in the picture.
+- **A cat seen from behind is a person less often** (8 clips). Where a camera nearly always sees animals of that size, a doubtful small person is an animal as well. What the model is certain about stays a person.
+- **The hair of somebody seen from above** is no longer an animal, and a chair of which the model sees more or less each time is learnt sooner.
+- One look takes about a tenth longer, some 30 ms of one core for each clip.
+- After the update the clips of the last day are looked at again, slowly and with about a tenth of a core.
+
+## [2.28.0] - 2026-12-29
+Recognition was checked with the clips of a real day.
+
+- **Many more animals are recognized in the dark**: 29 instead of 17 of the 46 clips with a cat in that day. What the model only suspects now counts when it is the thing that moved. It costs nothing more, as the NVR knows the place of the motion anyway.
+- **Somebody who bends down close to the camera** is no longer taken for an animal.
+- **A chair that looks like a person** does not count when only the light changed.
+- **Access for debugging** is a normal card in Settings with the button **Let a computer ask**. Three taps on the version still work, a tooltip says so and each tap tells how many are left.
+- After the update the clips of the last day are looked at again, slowly and with about a tenth of a core.
+
+## [2.27.0] - 2026-12-29
+Everything was measured and made lighter, for weak computers and for phones.
+
+- **The app opens almost twice as fast.** A phone asks for one file instead of 63 when it opens the app again, and what it needs from the NVR is on the way before the scripts start. Behind a connection with a delay of 80 ms this took 1.1 s instead of 2 s.
+- **Playing costs a phone much less**: the page around the video did nine times less work in the measurement, because the timeline is redrawn only when something on it moves.
+- **A quick start with a large archive.** The NVR remembers the descriptions of clips in one file, so a start reads only the days that have changed instead of opening every clip. With 20 000 clips it took 2 s instead of 5 s on a fast disk; on a memory card or a network share the difference is larger.
+- **Less memory**: with eight cameras 57 MB instead of 78 MB.
+- **An open page is quiet.** It got the state of every camera each second, now only when something changes.
+- Small buttons over the timeline and the link to the state of a camera are easier to hit with a finger. A white vehicle can be seen in the light theme, and the lists on a wide screen have rounded rows.
+- **Fixed:** on a slow phone, closing a window could also close the one under it, or leave the app.
+- A damaged stream or file can no longer make the NVR ask for much memory at once. The part that reads them was tested with thousands of damaged ones, and new tests cover servers, moving of the storage, fast timelapses and events.
+
+## [2.26.0] - 2026-12-29
+- **The access for debugging is an MCP server**, so an AI assistant such as Claude can look for the reason of a mistake itself. It has five tools and all of them only read: the state of the NVR and its cameras, outages and errors, the list of clips, their thumbnails, and what the model sees when it looks at a thumbnail once more, with scores. The pairing, the limit of 7 days and everything else that protects it stay the same, and it stays off by default. See *Access for debugging* in the documentation.
+- `/debug/state` also tells how the cameras are doing, the load and the memory, and `/debug/problems` lists outages and errors. Addresses and names of users are left out.
+
+## [2.25.0] - 2026-12-29
+- **Cats are taken for people less often.** What may be both is decided by its size, a second look from close up is now given to every small person, and somebody who bends down over the whole picture is no longer an animal. A chair that always looks like a person counts only when something moved there. The clips of the last day are looked at once more, slowly in the background.
+- **The arrows for single frames work on every phone**: where the browser does not report frames of a paused video, they did nothing or moved the wrong way. They also show the exact time now, as neighbouring frames often look the same.
+- **Access for debugging**, off by default and hidden until you tap the version at the bottom of Settings three times: when something is recognized wrongly, an administrator can let one computer of the own network read the list of clips, the thumbnails and what was recognized for 7 days. The computer is paired with a code. It sees no video, passwords or users and changes nothing.
+- **The colour of a camera is a very light background** everywhere: in the lists, in Events, on the timeline and under the name in the picture. The dots are gone.
+- **Fixed:** the guide of the first start could not be finished, and **Find cameras** in an empty Live view did nothing (since 2.9.1).
+- **Fixed:** a clip whose description was damaged, for example by a power cut, was lost for the NVR. It is now recovered from the video.
+- **Fixed:** messages about changes told every user of the page in which part of the picture of a clip something was found, also of cameras that they may not see.
+- **Less load while playing**: the clock and the timeline are redrawn at most 20 times a second.
+- The whole code was gone through: settings are written the same safe way everywhere, repeated parts are shared and large ones divided. New tests find a function that is used but not loaded, and a request of the page that the server does not know.
+
+## [2.24.0] - 2026-12-29
+- **The evening does not disappear at midnight**: Recordings show the last 24 hours in the list and on the timeline instead of an empty new day. Older days are shown whole, as before.
+- **Fixed:** when loading the history again failed, for example right after coming back to the app, a day that was just being loaded stayed empty until the page was opened anew.
+
+## [2.23.0] - 2026-12-28
+- **Fixed:** playback stopped and the history was loaded from the beginning again and again, every minute while recognition was looking at older clips and after each return to the app. Now everything stays where it is and only what is different changes, also in Events.
+- **Fixed:** the card History and the last line of Settings were exchanged under the finger while the numbers were changing.
+- **The buttons of the cameras are tinted** softly with their colour instead of having a dot.
+
+## [2.22.0] - 2026-12-28
+- **Recognition is wrong much less often**, above all it does not take a person or a shelf for a vehicle. In 216 test pictures made of real scenes it made 2 mistakes instead of 13 and found nearly as much as before (71 instead of 75 of 108).
+- **A second look**: what it is not sure about it looks at once more from close up. That adds about a third to the time of a picture on average, and nothing when everything is clear.
+- **Vehicles only where they are expected**: a camera that has never clearly seen one does not believe a doubtful one. What is much taller than wide is no vehicle.
+- After this update the clips of the last day are looked at once more, slowly in the background, so wrong marks disappear.
+
+## [2.21.0] - 2026-12-28
+- **Vehicles by colour**: choose Vehicle in Playback or Events and the colours that were seen appear next to it.
+- **This is not a person** (or an animal, a vehicle) in the menu of a clip corrects a wrong mark with one tap, also in all clips that show the same thing in the same place. It is not marked again, and the tap can be taken back.
+- **It learns by itself**: what looks exactly the same in four pictures and for two hours is nobody, because people and animals move at least a little. Clips marked because of it are corrected, too.
+- This costs next to nothing: with every find the NVR keeps an imprint of 8 x 8 shades of grey and compares only these. No picture is looked at twice.
+- **Settings → Recognition** tells how many mistakes it has learned and can forget them.
+- After this update the clips of the last day are looked at once more, slowly in the background, to get their imprints.
+
+## [2.20.0] - 2026-12-28
+- **The numbers in Settings are live.** The processor, memory, clips, disk and what recognition does change every 3 seconds, the history every 15 seconds. Until now the last line changed once in 30 seconds and the rest only after the page was opened again.
+
+## [2.19.0] - 2026-12-28
+- **Recognition takes its time with older clips.** After an update or after it is turned on it looks at the clips of the last day. That took a whole core for minutes, now it takes about a tenth of one and lasts longer. The last line of Settings tells how many clips are left.
+- **Fixed:** new clips of Tapo cameras did not appear until it had finished.
+
+## [2.18.0] - 2026-12-28
+- **Settings show how much of the processor the NVR takes**, at the very bottom: now and on average since its start, as a part of one core. It counts only the NVR, not the rest of the computer.
+- **Fixed:** after a return to the app only `401: Unauthorized` was sometimes left of it. Home Assistant lets a page in for 15 minutes and after that has to do so again. The NVR now waits for it, stays where it was and loads what was refused, including pictures and the recording that plays.
+
+## [2.17.0] - 2026-12-28
+- **The timeline has the colours of the cameras.** Until now all bars were orange. Manual and continuous recordings stay red and blue.
+- **Live has the colours too**: on the buttons of the cameras, at their names and in the list of recordings.
+- **What a clip shows is an icon** instead of an orange dot: a person, a vehicle in its colour, an animal or motion.
+- **Recognition sees much more.** It looks at a finer picture when there is one, so a person far away in a garden is found (83 % instead of 10 %) and empty places are mistaken for a person less often. A picture of a camera in Full HD now takes about 0.2 s of one core instead of 0.1 s.
+- Things that are less sure count when something moved there. What looks like a person in every picture, for example a coat on a hook, does not.
+- Clips of the last day are looked at also for cameras that the NVR records itself, not only for Tapo cameras. After this update it looks at all of them again.
+- **Fixed:** the colour of a vehicle was missing at night although the camera sees colours under a street lamp.
+
+## [2.16.0] - 2026-12-28
+- **Recognition of people, animals and vehicles** (*Settings → Recognition*, off by default). The NVR looks at the thumbnail that every clip has anyway and marks the clip. *Playback* and *Events* get a filter for each. It is a small model inside the NVR, without a library, a graphics card or the internet. A picture takes about 0.1 s of one core of a Ryzen 5 7600 and 10 MB of memory for that moment, nothing between the clips. The add-on is 4 MB larger.
+- **The colour of a vehicle**, as far as the camera sees colours. At night the one seen by day stays.
+- **A parked vehicle** marks no clips. It is shown with the live picture, with the time since when it stands there. The pictures of the timelapse keep it up to date.
+- **Messages only about people**, vehicles or animals (*Settings → Notifications*).
+- **Look more closely**, off by default, goes through up to five pictures of a clip instead of one.
+- Every camera can have its own choice in its settings. Clips of Tapo cameras are recognized too, from the pictures that the integration stores with them.
+- **Explanations** are now below every setting of recording and cameras.
+
+## [2.15.0] - 2026-12-28
+- **A click on an event opens just its camera** in *Playback*. Until now all cameras stayed if they had been shown before. An event of several cameras shows those that took part in it.
+- **The button *Latest*** at the top of *Playback* is there only when it leads somewhere. It hides at the latest recording. When clips come while the page is open, it says how many, for example *New: 3*, and plays them from the first one.
+- **Recordings of Tapo cameras are motion**: they have the colour of motion on the timeline and are found with the filter *Motion*. The separate filter *Tapo* is gone.
+- **The colours of cameras** no longer look like the colours of the recordings next to them. A colour that you have chosen yourself stays.
+- **Fixed:** in the app of Home Assistant on Android, a camera without a recording showed a large grey play symbol.
+
 ## [2.14.0] - 2026-12-28
 - **Hold the picture of a recording** and it plays twice as fast until you let go. At 2× and more it doubles the speed, up to 16×.
 - **Move the picture aside** to go through time. From edge to edge it is one minute of recordings, and it goes on from clip to clip. The time is shown while you move. An enlarged picture is still moved instead.
@@ -184,87 +291,185 @@
 - **Playback starts by itself** when you open Playback, another day, a link or the next clip.
 
 ## [2.0.0] - 2026-12-24
-- **New name in the sidebar**: NVR (go2rtc). Settings and recordings stay.
-- **False alarms**: mark a needless clip and the NVR suggests a better setting for that camera.
-- **Smallest size of motion** for each camera, for example to ignore cats.
-- **New live view** with the layout of Playback and a player for a single camera. The player has a button that goes live.
-- **Zoom** into the picture with the wheel or two fingers, live and recorded.
-- **Clips close to each other are one event** in the lists.
-- **Keys**: `←` `→` skip 10 seconds, `↑` `↓` change the clip, a click on the picture plays and pauses.
-- **Clear disk** and a **history** of outages and deletions in Settings.
-- The NVR also runs without Home Assistant, in Docker and with its own password.
+
+### Added
+- **Runs without Home Assistant**: a small Docker image for `amd64` and `arm64`, a `docker-compose.yml` with go2rtc, a password chosen on the first start and a guide that connects go2rtc and enables the cameras. Nothing changes for the add-on, Home Assistant signs its users in.
+- **False alarms**: mark a needless clip, and the NVR suggests a size of motion, a threshold or a zone for that camera, with the number of clips it would avoid and lose.
+- **Smallest size of motion** for each camera, shown as a box in the picture.
+- **Events**: clips close to each other are listed as one, also from several cameras.
+- **Zoom** into the picture with the wheel or two fingers, in Playback and live.
+- **Live** button in the player.
+- **Clear disk**: deletes all recordings or those of one camera, except locked ones.
+- **History** of outages, errors and deleted recordings in Settings.
+
+### Changed
+- **New name**: NVR (go2rtc). The slug, image, folders and addresses stay `go2rtc-nvr`.
+- **Live view** has the layout of Playback: the picture gets all the space, cameras and latest clips stand next to it, and a single camera has a player in the picture instead of a dialog.
+- `←` and `→` skip 10 seconds, `↑` and `↓` change the clip. A click on the picture plays and pauses.
+- "Clean up now" is called "Apply limits now".
+- A standalone installation asks for a password. `-no-login` turns it off.
+
+### Fixed
+- Live streams of a page that has been left could stay open for a while, and pages opened after it had to wait.
 
 ## [1.9.1] - 2026-12-24
-- **The player is now in the picture** and fades out while a recording plays; move the mouse to bring it back. On a phone it stays below the picture.
-- The time over the slider is no longer cut off.
+
+### Changed
+- **The player lies in the picture**, not across the whole window: slider and buttons fade out while a recording plays and return with the mouse. The picture is larger again. On a phone the player stays below it.
+- Names of cameras are on the right side of the picture, away from the date and the player.
+
+### Fixed
+- The time shown over the slider was cut off.
 
 ## [1.9.0] - 2026-12-24
-- **Slider under the picture** to move within a recording without zooming the timeline.
-- **Better use of the screen in Playback**: a larger picture without black bars, clips and cameras next to it, sizes that follow the window.
-- **Controls in fullscreen**, including the slider.
+
+### Added
+- **Slider of the recording** under the picture: drag it to any moment of the clip without zooming the timeline. With several cameras it covers the whole event.
+- **Controls in fullscreen**: slider and buttons lie over the picture and fade out while it plays.
+
+### Changed
+- **Playback adapts to the window**: the picture gets all the height, the day, cameras and clips stand next to it instead of black bars, and the slider, controls and timeline share one panel. Everything scales with the window.
+- The name of a camera no longer covers the date printed by the camera, and long names fit next to the timeline.
+- While dragging, every step shows its picture before the next one is loaded.
 
 ## [1.8.0] - 2026-12-24
-- **Native look**: the NVR now uses the header, tabs, cards, menus, font, language and colors of Home Assistant. Phones show one header instead of two.
-- **Camera details** in HD open with a click, with recording, sound, snapshot and the latest clips.
-- **Undo** for a deleted recording, **links** to a moment in a recording, **saving a picture** from it.
-- **New events** since your last visit are counted and marked, a **calendar** shows the days with recordings.
-- **Order of cameras** can be changed from the camera menu.
-- The open page updates itself after an update of the add-on.
+
+### Added
+- **Camera details**: a click on a camera opens it in HD with recording, sound, snapshot, picture in picture and its latest clips.
+- **Undo** for a deleted recording. Deleting several still asks first.
+- **Links to a moment**: copy the address of a camera and time and open or send it. The browser address follows the open view.
+- **New events** since the last visit are counted on the tab and marked in the gallery.
+- **Calendar** that marks the days with recordings, in Playback and Events.
+- **Save picture** from the recording, for one camera or all of them together.
+- **Order of cameras** can be changed from the camera menu. It is stored in the NVR and used everywhere.
+- What fills the disk is shown in the settings. The screen stays on while a video is playing.
+- Keys `1`–`9` and `0` choose cameras, `S` saves the picture. A double tap on the side of the picture skips 10 s.
+
+### Changed
+- **The web UI is a native panel of Home Assistant**: its header, tabs, cards, menus, dialogs, font, language and current colors, light and dark. On phones there is one header with the Home Assistant menu instead of two.
+- Rarely used buttons moved into menus. The settings are one column of cards like the pages of Home Assistant.
+- An open page reloads itself after the NVR is updated.
+
+### Fixed
+- After a longer outage the page reloaded its data once for every failed attempt to reconnect.
 
 ## [1.7.0] - 2026-12-23
-- **Access only through Home Assistant**: port `8090` has no login, so direct access is now refused. If you use `http://<address>:8090`, turn off `ingress_only` on the configuration page.
-- **Protection against a full disk**: the oldest recordings are deleted before the disk runs out, even when something else fills it. The last 24 hours and locked clips stay.
-- **Locked clips** are never deleted until you unlock them.
-- **Export** of a section of the timeline as one MP4 per camera, without loss of quality.
+
+### Added
+- **Access only through Home Assistant** (`ingress_only`, on by default in the add-on, `-ingress-only` standalone): requests that do not come from ingress or the same machine are refused, because the port has no login.
+- **Protection against a full disk**: 2 % of the disk (1 to 10 GB) stays free. The oldest clips are deleted first, those of the last 24 hours never. With half of the reserve left, recording pauses. Deleting stops for an hour if it does not free any space, as on a NAS with a recycle bin.
+- **Locked clips** survive the quota, retention and deleting by hand. They have their own filter in Events.
+- **Export** of up to 3 hours of the timeline as one MP4 per camera. The media is copied, not transcoded, and nothing is written to the disk of the NVR.
+
+### Changed
+- The age limit and free space are checked every minute instead of every ten.
 
 ## [1.6.0] - 2026-12-23
-- **Playback of all cameras in sync** or one by one, with a new zoomable timeline.
-- **Better motion detection**: finds short motion within about a second, adapts to the noise of each camera, zones can be drawn in the camera settings.
-- **Lower load**: hybrid mode asks go2rtc for far fewer snapshots.
-- **Fixed seeking** in recorded clips, including the old ones, stalled streams, overlapping clips and recording when snapshots fail.
-- **New web UI** in the Material style of Home Assistant that follows its theme.
-- **Options** on the configuration page no longer overwrite settings from the web UI on every restart.
-- **Security**: passwords are no longer returned by the API or visible in the process list.
-- **Removed** 32-bit ARM (`armv7`), which Home Assistant no longer supports.
+
+### Added
+- **Synchronized playback**: several cameras play together against one clock, or each one separately. Enlarge a camera without losing the moment, skip gaps across all of them, 0.5× to 16×.
+- **New timeline**: a lane per camera, zoom by wheel or fingers, scrubbing, thumbnails, trigger filter.
+- **Detection zones** can be drawn in the camera settings.
+- Interrupted clips are repaired after a crash. The phone layout has bottom navigation.
+
+### Changed
+- **Motion detection by bitrate** reacts within about a second instead of averaging a whole GOP, and its threshold adapts to the noise of each camera. Short and weak motion that used to be missed is found.
+- **Far fewer snapshots in hybrid mode**: every 30 s instead of 4 s once a camera has proved that its bitrate reveals motion, and fewer while recording. Each one starts ffmpeg in go2rtc.
+- **Snapshot comparison** ignores changes of overall brightness and isolated spots such as rain.
+- The web UI is rewritten as small modules in the Material style of Home Assistant and follows its active theme.
+- Add-on options no longer overwrite settings from the web UI on every restart.
+- All code lives in `go2rtc_nvr/src`; the duplicate in the root and `sync-addon.ps1` are gone.
+
+### Fixed
+- Browsers could not seek in recorded clips. Older clips are fixed when they are first played.
+- Stalled streams were never noticed, and reconnecting became slower and slower.
+- Continuous clips overlapped, and manual recording did not resume after a reconnect.
+- Hybrid mode recorded nothing when snapshots failed.
+- Files that could not be deleted were forgotten in the quota.
+- Live video stayed corrupted after a slow connection dropped packets.
+- Editing a camera in the live view erased its own detection settings.
+- The SMB password was visible in the process list and could not contain a comma.
+
+### Security
+- The API no longer returns camera and server passwords, `config.json` is readable only by its owner, and requests from foreign web pages are rejected.
+
+### Removed
+- 32-bit ARM (`armv7`), which Home Assistant no longer supports.
 
 ## [1.5.1] - 2026-12-21
-- **Storage Path Persistence**: Fixed add-on `run.sh` so WebUI-configured storage folders persist across container restarts when direct SMB isn't configured.
-- **Events & Playback Polish**: Added date filter + quick Download/Delete buttons on Events cards, auto-scroll for active Playback clips, and `F` / `M` keyboard shortcuts.
+
+### Improved & Fixed
+- **Home Assistant Storage Persistence (`run.sh`)**: Stopped unconditionally passing `-data "$STORAGE_PATH"` when SMB isn't active, preserving storage paths selected in the WebUI across add-on restarts.
+- **Events Gallery Enhancements**: Added day/date filter (`#ev-filter-date`) plus quick **Download MP4** and **Delete** buttons directly on event cards.
+- **Playback Polish**: Auto-scrolls the active clip into view when scrubbing or stepping clips, and adds `F` (fullscreen) & `M` (mute) keyboard shortcuts.
+- **GitHub Public Release Readiness**: Added `MIT` [`LICENSE`](LICENSE), scrubbed personal test defaults to `http://127.0.0.1:1984`, credited [`AlexxIT/go2rtc`](https://github.com/AlexxIT/go2rtc), added WebUI screenshots, and cleaned `go.mod` direct dependency markers.
 
 ## [1.5.0] - 2026-12-20
-- **Auto SD Grid / HD Fullscreen**: Streams lightweight SD `detect_stream` in multi-camera grids and automatically switches to HD in Fullscreen or `1×1` view (`SD`/`HD` badge toggleable per camera).
-- **Timeline Scrubbing & Bulk Delete**: Drag/click anywhere along the 24h Playback timeline to seek directly inside clips, plus multi-select checkboxes & bulk delete in the clips list.
+
+### Added
+- **Smart SD / HD Live Switching**: Uses lighter SD `detect_stream` automatically in multi-camera Live View grids (`Auto`, `2×2`, `3×3`, `4×4`) and seamlessly upgrades to the full HD `stream` in **Fullscreen**, **`1×1` layout**, or via the interactive `SD`/`HD` badge (`GET /api/cameras/{id}/ws?quality=sd|hd`).
+- **Interactive 24h Timeline Scrubbing**: Click or drag directly anywhere along the Playback timeline to seek to exact clip timestamps, with camera + timestamp hover tooltips.
+- **Bulk Recording Selection & Delete**: Multi-select checkboxes, Select All, and one-click bulk delete (`POST /api/recordings/bulk-delete`) in the Playback clips panel.
 
 ## [1.4.0] - 2026-12-20
-- **Seamless Home Assistant Panel Layout**: Removed duplicate left sidebar in favor of native HA clean header (`#ffffff` Light / `#111111` Dark) + horizontal underlined HA tabs (`#03a9f4` active bar) and inset filled `ha-textfield` inputs (`#f5f5f5` / `#2a2a2a`) for seamless Ingress integration.
+
+### Changed
+- **Seamless Home Assistant Panel Layout**: Replaced the duplicate left sidebar and old colored header bar with modern Home Assistant's clean header (`#ffffff` / `#fafafa` Light, `#111111` / `#1c1c1c` Dark) and horizontal underlined `ha-tabs` bar (`#03a9f4` active bottom indicator) so it integrates naturally inside Home Assistant Ingress panels.
+- **Native Filled `ha-textfield` Boxes**: Nested labels cleanly inside the grey filled input containers (`#f5f5f5` Light / `#2a2a2a` Dark) with `4px 4px 0 0` top radius and `#03a9f4` active underline, matching Home Assistant dialogs and settings.
 
 ## [1.3.2] - 2026-12-20
-- **Authentic Home Assistant UI Styling**: Updated cards (`ha-card`), filled inputs (`ha-textfield`), pill buttons (`ha-button`), 28px dialogs (`ha-dialog`), and Light `#03a9f4` / Dark `#111111`/`#1c1c1c` headers to match native Home Assistant panels.
-- **Auto-Stop Playback**: Switching away from the Playback tab now automatically pauses the recording video player.
+
+### Changed & Fixed
+- **Authentic Home Assistant Frontend Styling**: Updated WebUI components to closely match Home Assistant (`ha-card` flat 12px cards with hairline divider borders, Material filled `ha-textfield` inputs with bottom active indicator, 9999px pill `ha-button` actions, 28px rounded `ha-dialog` modals, aligned 56px sidebar/app-bar with HA `#03a9f4` light header).
+- **Auto-Stop Playback on Tab Switch**: Switching away from the **Playback** tab (`switchTab`) now automatically pauses `#rec-video` so audio and video playback never continue playing in the background.
 
 ## [1.3.1] - 2026-12-20
-- **Verified `hybrid` Mode (Now Default)**: Upgraded `hybrid` to verify P-frame bitrate spikes against an immediate JPEG pixel-diff frame (`bitrate + JPEG verify`) before recording, rejecting VBR/IR false positives while keeping near-zero idle CPU.
+
+### Changed
+- **Verified `hybrid` Motion Mode (Now Default)**: Upgraded `hybrid` so a P-frame bitrate anomaly triggers an immediate on-demand JPEG pixel-diff check (`bitrate + JPEG verify`) rather than blindly starting a recording — keeping near-zero idle CPU while eliminating false recordings caused by VBR/IR encoder spikes, alongside slow periodic JPEG backup for strict CBR cameras (`ConfigVersion: 3` one-time migration from legacy `bitrate` defaults).
 
 ## [1.3.0] - 2026-12-20
-- **Home Assistant Default Theme**: Restyled the WebUI to match Home Assistant's native default Light & Dark Material theme (`#03a9f4` accent, `#111111`/`#1c1c1c` dark surfaces, `#fafafa`/`#ffffff` light surfaces, HA toggle switches).
-- **Raised Default Motion Thresholds**: Increased default bitrate sensitivity (`1.45` → `1.85`), min P-frame floor (`500` → `900` B), and sustained frames guard (`2` → `5`), plus 2-GOP warmup hardening to eliminate idle false recordings (auto-migrates untouched legacy defaults).
-- Added add-on `CHANGELOG.md`.
+
+### Changed
+- **Home Assistant Default Theme**: Restyled the WebUI to match Home Assistant's native default Light (`#fafafa` / `#ffffff` / `#03a9f4`) and Dark (`#111111` / `#1c1c1c` / `#03a9f4`) Material theme, including classic HA paper-style toggle switches, `12px` card radius, `6px` buttons, and matching HA sidebar navigation.
+- **Raised Default Motion Thresholds**: Increased default bitrate sensitivity (`1.45` → `1.85`), minimum P-frame floor (`500` → `900` bytes), and sustained frames guard (`2` → `5`, max `15`), plus extended initial 2-GOP (`>= 60` frames) baseline warmup to eliminate false motion recordings on idle VBR/IR camera streams (with automatic one-time migration of untouched legacy defaults).
+- Added `CHANGELOG.md` and `go2rtc_nvr/CHANGELOG.md` (displayed directly on the Home Assistant Add-on Changelog tab).
 
 ## [1.2.3] - 2026-12-20
-- Enabled `host_network: true` so `http://127.0.0.1:1984` connects directly to `go2rtc` on the Home Assistant host.
-- Synced `go2rtc_user`, `go2rtc_password`, and `insecure_tls` from add-on options on every restart and added support for inline URL credentials (`http://user:pass@host:1984`).
+
+### Fixed
+- Enabled `host_network: true` in `go2rtc_nvr/config.yaml` so `http://127.0.0.1:1984` inside the Home Assistant Add-on reaches `go2rtc` running on the HA host.
+- Updated `applyHAOptions` in `main.go` to sync `go2rtc_user`, `go2rtc_password`, `insecure_tls`, and updated URLs from `/data/options.json` on subsequent restarts.
+- Added inline URL credential extraction (`http://user:pass@host:1984`) and clear `HTTP 401 Unauthorized` error messages in `TestServer`.
 
 ## [1.2.2] - 2026-12-20
-- Set English as the primary default language (`EN | SK` switcher preserved), added in-app Help & Quick Guide dialog, and added `DOCS.md`.
+
+### Changed
+- Set **English (`EN`)** as the primary default language across WebUI, backend API messages, disk labels, `README.md`, and Home Assistant `DOCS.md`, while keeping the instant `EN | SK` switcher.
+- Added an in-app **Help & Quick Guide (`?`)** dialog covering motion modes, storage & FIFO rotation, and playback keyboard shortcuts.
 
 ## [1.2.1] - 2026-12-20
-- Added **System / Light / Dark** theme switcher.
+
+### Added
+- **System / Light / Dark** theme switcher (`#theme-switch`) in the top bar with automatic `prefers-color-scheme` support.
 
 ## [1.2.0] - 2026-12-20
-- Added instant FIFO quota rotation (`max_storage_gb` & `retention_days`), quota usage bar, **Rotate now** button, Material SVG icons, and add-on `icon.png` / `logo.png`.
+
+### Added
+- **Instant FIFO Quota Rotation**: Enforces `max_storage_gb` (fractional GB supported) and `retention_days` immediately after every saved recording, on config updates, and via the **Rotate now** button; cleans up empty date folders.
+- Material SVG icons across all WebUI controls, SVG favicon, plus `icon.png` and `logo.png` for the Home Assistant Add-on Store.
+- Timeline hover timestamp tooltip and Play/Pause transport button in Playback.
 
 ## [1.1.0] - 2026-12-20
-- Added configurable local/NAS/SMB storage selection, responsive mobile/tablet/desktop UI, and clean camera-first live view.
+
+### Added
+- Configurable local & network storage paths (`data_dir`) with disk/mount auto-discovery, write test endpoint (`/api/storage/test`), and Home Assistant `/media/...` & optional SMB/CIFS mount support.
+- Motion diagnostics hidden by default behind a **Diagnostics** toggle for clean camera-only live cards.
+- Responsive layout across desktop, tablet rail, and mobile bottom navigation bar.
 
 ## [1.0.0] - 2026-12-20
-- Initial release: zero-transcoding Go NVR over `go2rtc`, GOP-aware motion recording, multi-server support, 24h timeline playback, and Home Assistant Ingress.
+
+### Added
+- Initial pure-Go (`CGO_ENABLED=0`) zero-transcoding NVR over `go2rtc` (`/api/stream.mp4` fMP4 recording + WebSocket MSE live fan-out).
+- GOP-aware full-GOP P-frame motion detector (`bitrate`), `hybrid`, and pure-Go `jpeg` grid diff modes with keyframe-aligned pre-motion ring buffer.
+- Multi-server `go2rtc` management, editable NVR server name, 24h playback timeline, events gallery, and Home Assistant Add-on packaging.

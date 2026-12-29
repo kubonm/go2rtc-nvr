@@ -11,6 +11,9 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"time"
+
+	"go2rtc-nvr/internal/safefile"
 )
 
 // Motion modes define how a camera triggers recordings.
@@ -75,6 +78,17 @@ type Defaults struct {
 	JPEGThreshold      int     `json:"jpeg_threshold"`
 	JPEGAreaPercent    float64 `json:"jpeg_area_percent"`
 	TimelapseMinutes   int     `json:"timelapse_minutes"` // 15, 30, 60 or TimelapseNever
+
+	Recognition Recognition `json:"recognition"`
+}
+
+// Recognition chooses what is looked for in the pictures of clips.
+type Recognition struct {
+	Enabled  bool `json:"enabled"`
+	People   bool `json:"people"`
+	Animals  bool `json:"animals"`
+	Vehicles bool `json:"vehicles"`
+	Thorough bool `json:"thorough"` // in more pictures of each clip
 }
 
 // Camera is one recorded stream. Zero values of the tuning fields mean
@@ -103,6 +117,7 @@ type Camera struct {
 	TimelapseMinutes   int     `json:"timelapse_minutes,omitempty"` // 15, 30 or 60; 0 = as in Defaults; setting TimelapseNever clears Timelapse
 	TalkStream         string  `json:"talk_stream,omitempty"`       // takes sound for the speaker; "" = found by itself
 	PTZ                string  `json:"ptz,omitempty"`               // entities in Home Assistant that turn it, see ptz.js
+	Recognize          string  `json:"recognize,omitempty"`         // SoundOn or SoundOff, "" = as in Defaults
 }
 
 // EffectiveCamera is a Camera with every default filled in, plus its server.
@@ -145,11 +160,19 @@ type Data struct {
 	Users      []User     `json:"users,omitempty"`
 	Folders    []Folder   `json:"folders,omitempty"`
 	Notify     Notify     `json:"notify"`
+	Debug      Debug      `json:"debug,omitzero"`
 	HAOptions  *HAOptions `json:"ha_options,omitempty"`
 
 	// Single-server fields of the first releases, migrated on load.
 	LegacyURL         string `json:"go2rtc_url,omitempty"`
 	LegacyInsecureTLS bool   `json:"insecure_tls,omitempty"`
+}
+
+// Debug lets one computer read what was recorded and recognized, see web/debug.go.
+type Debug struct {
+	Address string    `json:"address,omitempty"`
+	Key     string    `json:"key,omitempty"` // hash of what its cookie has to contain
+	Until   time.Time `json:"until,omitzero"`
 }
 
 // Config guards Data and persists every change.
@@ -303,6 +326,19 @@ func (c *Config) UpdateCamera(id string, fn func(*Camera)) error {
 	})
 }
 
+// Recognition returns what to look for in the pictures of a camera, also of one
+// that was removed or that has only a folder.
+func (c *Config) Recognition(cameraID string) Recognition {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	r := c.data.Defaults.Recognition
+	if cam := c.data.camera(cameraID); cam != nil && cam.Recognize != "" {
+		r.Enabled = cam.Recognize == SoundOn
+	}
+	r.Enabled = r.Enabled && (r.People || r.Animals || r.Vehicles)
+	return r
+}
+
 func (d *Data) server(id string) *Server {
 	i := slices.IndexFunc(d.Servers, func(s Server) bool { return s.ID == id })
 	if i < 0 {
@@ -441,23 +477,7 @@ func writeFile(path string, data Data) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return err
 	}
-	tmp := path + ".tmp"
-	f, err := os.OpenFile(tmp, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
-	if err != nil {
-		return err
-	}
-	_, err = f.Write(raw)
-	if err == nil {
-		err = f.Sync()
-	}
-	if cerr := f.Close(); err == nil {
-		err = cerr
-	}
-	if err != nil {
-		_ = os.Remove(tmp)
-		return err
-	}
-	return os.Rename(tmp, path)
+	return safefile.WriteSync(path, raw, 0o600)
 }
 
 func setIfZero[T comparable](v *T, def T) {

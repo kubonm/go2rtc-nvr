@@ -15,6 +15,7 @@ export class Timeline {
   #k = 1; #names = 132; // width of the column with camera names
   range = null; // {from, to}: section chosen for export
   #drawQueued = false; #pointers = new Map(); #gesture = null; #tipClip = undefined;
+  #size = 0; #drawn = ''; // the width, and where the playhead was drawn
   #moved = -HANDS_OFF; #away = false; // moved by hand, to a place without the playhead
 
   /**
@@ -29,7 +30,7 @@ export class Timeline {
     root.append(this.canvas);
     document.body.append(this.tip);
     this.ctx = this.canvas.getContext('2d');
-    new ResizeObserver(() => this.draw()).observe(root);
+    new ResizeObserver(() => { this.#size = root.clientWidth; this.draw(); }).observe(root);
     document.addEventListener('theme', () => this.draw());
     clips.addEventListener('change', () => this.draw());
 
@@ -62,6 +63,9 @@ export class Timeline {
     if (this.shows(ms)) this.#away = false;
     else if (this.#gesture || performance.now() - this.#moved < HANDS_OFF) this.#away = true;
     else if (follow && !this.#away) this.setView(ms - this.span * .15, this.span);
+    const drawn = this.shows(ms) ? clock(ms) + Math.round(this.#x(ms)) : '';
+    if (drawn === this.#drawn) return; // it plays, but nobody would see a difference
+    this.#drawn = drawn;
     this.draw();
   }
 
@@ -85,7 +89,8 @@ export class Timeline {
   }
 
   // --- Geometry ---
-  get #width() { return this.root.clientWidth; }
+  // Asking the browser each time would make it lay out the page again.
+  get #width() { return this.#size ||= this.root.clientWidth; }
   get #gutter() { return this.#width > 700 ? this.#names : 0; }
   get #ruler() { return Math.round(26 * this.#k); }
   get #laneHeight() { return Math.round((this.#lanes.length > 6 ? 22 : this.#lanes.length > 3 ? 28 : 36) * this.#k); }
@@ -113,13 +118,13 @@ export class Timeline {
     const css = getComputedStyle(document.documentElement);
     const color = name => css.getPropertyValue(name).trim();
     const text = color('--primary-text-color'), muted = color('--secondary-text-color'), line = color('--divider-color');
-    const colors = { motion: color('--warning-color'), manual: color('--error-color'), continuous: color('--primary-color'), tapo: color('--tapo') };
+    const colors = { manual: color('--error-color'), continuous: color('--primary-color') };
     const g = this.ctx;
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
     g.clearRect(0, 0, width, height);
     g.font = `${Math.round(12 * Math.max(.92, this.#k))}px ${color('--ha-font-family-body') || 'sans-serif'}`;
     g.textBaseline = 'middle';
-    this.#names = Math.min(220, Math.max(100, ...this.#lanes.map(lane => Math.ceil(g.measureText(lane.name).width) + 42)));
+    this.#names = Math.min(220, Math.max(100, ...this.#lanes.map(lane => Math.ceil(g.measureText(lane.name).width) + 26)));
     const gutter = this.#gutter;
     // The playhead carries its time, over the hours of the ruler.
     const at = this.shows(this.cursor) ? this.#x(this.cursor) : null, time = clock(this.cursor);
@@ -145,22 +150,28 @@ export class Timeline {
       g.fillText(label, x, RULER / 2);
     }
 
-    // Lanes
+    // Lanes, each on a trace of the colour of its camera
     const now = Date.now();
+    this.#lanes.forEach((lane, i) => {
+      g.globalAlpha = .1;
+      g.fillStyle = colorOf(lane.id);
+      g.fillRect(0, RULER + i * laneH, width, laneH);
+    });
+    g.globalAlpha = 1;
     g.save();
     g.beginPath(); g.rect(gutter, 0, width - gutter, height); g.clip();
     this.#lanes.forEach((lane, i) => {
       const y = RULER + i * laneH;
       g.fillStyle = line;
       g.fillRect(gutter, y, width, 1);
-      const top = y + 5, barH = laneH - 9;
+      const top = y + 5, barH = laneH - 9, own = colorOf(lane.id);
       for (const clip of this.#clips.of(lane.id)) {
         if (clip.start > this.end) break;
         if (clip.end < this.start || !this.#filter(clip)) continue;
         const x = this.#x(clip.start), w = Math.max(2.5, this.#x(clip.end) - x);
         const current = clip.start <= this.cursor && this.cursor < clip.end;
         g.globalAlpha = current ? 1 : .72;
-        g.fillStyle = colors[clip.trigger] || muted;
+        g.fillStyle = colors[clip.kind] || own; // by the camera, except for what somebody recorded by hand or all the time
         g.beginPath(); g.roundRect(x, top, w, barH, Math.min(3, w / 2)); g.fill();
         g.globalAlpha = 1;
       }
@@ -203,24 +214,24 @@ export class Timeline {
 
     // Camera names
     g.textAlign = 'left';
-    const spot = (lane, x, y) => { g.fillStyle = colorOf(lane.id); g.beginPath(); g.arc(x, y - 1, 5, 0, 2 * Math.PI); g.fill(); };
     this.#lanes.forEach((lane, i) => {
       const y = RULER + i * laneH + laneH / 2 + 1;
       if (gutter) {
         let name = lane.name;
-        while (name.length > 2 && g.measureText(name).width > gutter - 42) name = name.slice(0, -2) + '…';
+        while (name.length > 2 && g.measureText(name).width > gutter - 26) name = name.slice(0, -2) + '…';
         g.fillStyle = text;
-        g.fillText(name, 28, y);
-        spot(lane, 15, y);
+        g.fillText(name, 14, y);
       } else if (this.#lanes.length > 1) { // no room for a column: label inside the lane
         const w = g.measureText(lane.name).width;
         g.fillStyle = color('--card-background-color');
         g.globalAlpha = .8;
-        g.fillRect(4, y - 8, w + 24, 16);
+        g.fillRect(4, y - 8, w + 12, 16);
+        g.fillStyle = colorOf(lane.id);
+        g.globalAlpha = .2;
+        g.fillRect(4, y - 8, w + 12, 16);
         g.globalAlpha = 1;
         g.fillStyle = text;
-        g.fillText(lane.name, 23, y);
-        spot(lane, 13, y);
+        g.fillText(lane.name, 10, y);
       }
     });
   }
@@ -321,7 +332,7 @@ export class Timeline {
     const visible = clip && this.#filter(clip) ? clip : null;
     const [img, strong, span] = this.tip.children;
     strong.textContent = clock(ms);
-    span.textContent = lane ? `${lane.name}${visible ? ' · ' + t(visible.trigger) : ''}` : '';
+    span.textContent = lane ? `${lane.name}${visible ? ' · ' + t(visible.kind) : ''}` : '';
     if (this.#tipClip !== visible) {
       this.#tipClip = visible;
       const thumb = visible?.has_thumb;

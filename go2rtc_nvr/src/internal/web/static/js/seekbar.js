@@ -1,6 +1,6 @@
 // Slider over the recording that is playing. The timeline shows a whole day, so
 // a clip of a few seconds is only a few pixels wide there.
-import { clock, duration, h, saving, thumbURL, videoURL } from './util.js';
+import { BLANK, clock, duration, h, saving, thumbURL, videoURL } from './util.js';
 
 const MAX_SPAN = 15 * 60e3; // a longer slider would be as coarse as the timeline
 const THUMB = 16; // width of the handle
@@ -118,7 +118,7 @@ export class SeekBar {
     if ((clip?.id ?? '') === (video.dataset.clip ?? '')) return;
     this.#wanted = null;
     video.dataset.clip = clip?.id ?? '';
-    video.poster = clip?.has_thumb ? thumbURL(clip) : '';
+    video.poster = clip?.has_thumb ? thumbURL(clip) : BLANK;
     // On mobile data the thumbnail of the clip has to do.
     if (clip && !saving()) video.src = videoURL(clip);
     else { video.removeAttribute('src'); video.load(); }

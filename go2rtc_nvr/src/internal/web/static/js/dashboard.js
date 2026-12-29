@@ -1,6 +1,6 @@
 // Offers the dashboard card and puts its script among the resources of Home
 // Assistant. The script is stored in the address itself, so no file is needed.
-import { attempt, copyText, h, icon, toast, url } from './util.js';
+import { attempt, copyText, h, icon, request, toast } from './util.js';
 import { t } from './i18n.js';
 import { hass, haWindow, panelPrefix } from './ha.js';
 import { openDialog } from './dialogs.js';
@@ -12,7 +12,7 @@ export const canAddCard = () => !!hass()?.user?.is_admin && !!panelPrefix();
 const list = async () => (await hass().callWS({ type: 'lovelace/resources' })).filter(r => r.url.startsWith('data:') && r.url.includes(TAG));
 
 async function script() {
-  const code = await (await fetch(url('card-loader.js'))).text();
+  const code = await (await request('card-loader.js')).text();
   const slug = panelPrefix().split('/').pop();
   const text = code.replace(/^\s*\/\/.*$/gm, '').replace(/\n\s*/g, '\n').replace('__SLUG__', slug).replace('__PANEL__', panelPrefix());
   return 'data:text/javascript;charset=utf-8,' + encodeURIComponent(text.trim());

@@ -1,12 +1,12 @@
 import { hold } from './back.js';
-import { h, icon, iconButton, pref, toastBar } from './util.js';
+import { attempt, h, icon, iconButton, pref, toast, toastBar } from './util.js';
 import { t } from './i18n.js';
 import { pullToClose } from './pull.js';
 
 /**
  * Opens a modal dialog. With "submit" (a label) it is a form: onSubmit may be
- * async, and the dialog stays open when it throws or returns false, so no input
- * is lost. "actions" are shown in the header, "extra" on the left of the footer.
+ * async, and the dialog stays open when it returns false or throws, which shows
+ * the error, so no input is lost. "actions" are shown in the header, "extra" on the left of the footer.
  */
 export function openDialog({ title, subtitle, body, submit, danger, cls = '', actions = [], extra, onSubmit, onClose }) {
   const dialog = h('dialog', { class: cls, 'aria-label': title });
@@ -22,7 +22,7 @@ export function openDialog({ title, subtitle, body, submit, danger, cls = '', ac
     if (invalid) return invalid.reportValidity();
     ok.disabled = true;
     try {
-      if (await onSubmit() !== false) close();
+      if (await attempt(async () => await onSubmit() !== false)) close();
     } finally {
       ok.disabled = false;
     }
@@ -75,6 +75,8 @@ export function section(id, symbol, title, state, ...content) {
   }, h('summary', {}, icon(symbol), h('div', {}, h('h2', {}, title), state && h('small', {}, state))), h('div', { class: 'section-body' }, content));
 }
 
+export const button = (label, onclick, cls = '') => h('button', { type: 'button', class: 'btn ' + cls, onclick }, label);
+
 export const field = (label, input, hint) =>
   h('div', {}, h('label', { class: 'field' }, h('span', { title: label }, label), input), hint && h('small', { class: 'hint' }, hint));
 
@@ -86,3 +88,18 @@ export const select = (options, value, props = {}) => {
   el.value = value;
   return el;
 };
+
+export const text = (value = '', props = {}) => h('input', { type: 'text', value, autocomplete: 'off', spellcheck: false, ...props });
+export const number = (value, min, max, step = 1) => h('input', { type: 'number', value, min, max, step, required: true, inputMode: 'decimal' });
+
+/** Reads inputs keyed by API field; numbers stay numbers. */
+export const values = inputs => Object.fromEntries(Object.entries(inputs).map(([k, el]) =>
+  [k, el.type === 'number' ? Number(el.value) : el.type === 'checkbox' ? el.checked : el.value.trim()]));
+
+/** The form in a card: saves, confirms and tells about the change. */
+export const form = (body, save, onChange, ...actions) => h('form', {
+  onsubmit: e => {
+    e.preventDefault();
+    attempt(async () => { await save(); toast(t('saved')); await onChange(); });
+  },
+}, h('div', { class: 'card-content' }, body), h('div', { class: 'card-actions' }, actions, h('button', { type: 'submit', class: 'btn' }, t('save'))));

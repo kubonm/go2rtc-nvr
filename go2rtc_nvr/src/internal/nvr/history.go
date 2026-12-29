@@ -8,6 +8,8 @@ import (
 	"slices"
 	"sync"
 	"time"
+
+	"go2rtc-nvr/internal/safefile"
 )
 
 // Kinds of history entries.
@@ -255,10 +257,7 @@ func (h *History) Save() {
 		err = os.MkdirAll(filepath.Dir(h.path), 0o755)
 	}
 	if err == nil {
-		err = os.WriteFile(h.path+".tmp", raw, 0o600)
-	}
-	if err == nil {
-		err = os.Rename(h.path+".tmp", h.path)
+		err = safefile.Write(h.path, raw, 0o600)
 	}
 	if err != nil {
 		log.Printf("[history] cannot save: %v", err)

@@ -11,6 +11,7 @@ import (
 
 	"go2rtc-nvr/internal/config"
 	"go2rtc-nvr/internal/fmp4"
+	"go2rtc-nvr/internal/safefile"
 )
 
 // extCopy marks a copy that is not finished. One left by a crash is worthless,
@@ -36,7 +37,7 @@ func (s *Store) Keep(id string) (Recording, error) {
 	if !found {
 		return Recording{}, fmt.Errorf("recording %q: %w", id, config.ErrNotFound)
 	}
-	if free, total, ok := volumeSpace(base); ok && total > 0 && free < Reserve(total)/2+uint64(src.SizeBytes) {
+	if !roomFor(base, src.SizeBytes) {
 		return Recording{}, ErrDiskFull
 	}
 
@@ -114,7 +115,7 @@ func (s *Store) KeepSection(id string, from, to time.Time) (Recording, error) {
 	}
 
 	base := s.BaseDir()
-	if free, total, ok := volumeSpace(base); ok && total > 0 && free < Reserve(total)/2+uint64(rec.SizeBytes) {
+	if !roomFor(base, rec.SizeBytes) {
 		return Recording{}, ErrDiskFull
 	}
 	var thumb []byte
@@ -122,7 +123,7 @@ func (s *Store) KeepSection(id string, from, to time.Time) (Recording, error) {
 		thumb, _ = os.ReadFile(file) // a clip without a picture is fine, too
 	}
 	rec.HasThumb = false
-	stem, f, err := createTemp(base, config.SanitizeID(rec.CameraID), rec.Trigger, rec.StartTime)
+	stem, f, err := createTemp(base, config.SanitizeID(rec.CameraID), rec.Trigger, rec.StartTime, extVideo+extCopy)
 	if err != nil {
 		return Recording{}, err
 	}
@@ -141,6 +142,12 @@ func (s *Store) KeepSection(id string, from, to time.Time) (Recording, error) {
 	rec.ID = encodeID(rec.Stem)
 	s.addFrom(base, rec)
 	return rec, nil
+}
+
+// roomFor tells whether a copy of this size still leaves enough space on the volume.
+func roomFor(base string, size int64) bool {
+	free, total, ok := volumeSpace(base)
+	return !ok || total == 0 || free >= Reserve(total)/2+uint64(size)
 }
 
 func exists(name string) bool {
@@ -169,9 +176,10 @@ func copyFile(from, to string) (n int64, err error) {
 	return n, err
 }
 
-// removeCopy deletes an unfinished copy and reports whether the file was one.
-func removeCopy(name string) bool {
-	if !strings.HasSuffix(name, extCopy) {
+// removeLeftover deletes an unfinished copy or metadata and reports whether the
+// file was one.
+func removeLeftover(name string) bool {
+	if !strings.HasSuffix(name, extCopy) && !strings.HasSuffix(name, extMeta+safefile.Temp) {
 		return false
 	}
 	if info, err := os.Stat(name); err == nil && time.Since(info.ModTime()) > time.Hour {

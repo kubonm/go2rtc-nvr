@@ -33,14 +33,15 @@ The same guide in short, with a search, is in the panel under **⋮ → Guide**.
 - **Cameras**: the chips show one camera, or **All** at the same moment. For some of them use **⋮ → Choose cameras**, or hold `Ctrl` and click.
 - **Move within a recording** with the slider in the picture (below it on a phone), which shows a preview of the place under the cursor or finger, through the day with the timeline below it. A click on the picture or on the clip that plays in the list pauses it. On a phone the picture stays at the top while you scroll and gets the controls once the player is out of sight.
 - **The picture itself**: hold it and it plays twice as fast until you let go. Move it aside to go through time; from edge to edge it is one minute of recordings, across the clips. An enlarged picture is moved instead.
-- **Colours**: every camera has its own on the timeline, in the lists and on its button. **Settings → Cameras → a camera** changes it for everybody.
+- **Colours**: every camera has its own on the timeline, in Live, in the lists and on its button. **Settings → Cameras → a camera** changes it for everybody.
 - **Fast playback** loads up to 45 seconds of watching ahead, as far as the memory of the device allows. At 16× a camera needs 16 times its usual data, for example 24 Mbit/s for a camera with 1.5 Mbit/s.
 - **Timeline**: a click plays that moment, or the closest clip when there is none. While something plays, the timeline goes along with it, but once you move it away it stays there until you choose a clip, skip or bring the playhead back into view.
+- **Latest**, at the top, is there when something newer was recorded than what plays. When clips come meanwhile, it says how many and plays them from the first one.
 - **Go to a time**: tap the time in the player, press `G` or use **⋮ → Go to a time**, and type the day and the time. When nothing was recorded in that minute, the closest recording plays and you are told so.
 - **Live** in the player leaves the recording and shows the same camera live.
 - **Sound** is recorded when the camera sends AAC, G.711 (PCMA, PCMU) or PCM. **Settings → Recording and motion → Sound in recordings** leaves it out for all cameras, and the settings of a camera for that one only; the live view still has it. The choice of sound on or off is remembered on each device. With several cameras you hear the first one that has a recording with sound at that moment.
 - **On a phone, swipe a clip in the list** to the left to delete it or to the right to lock it. Hold a clip to start choosing and move on to choose more.
-- **Frame by frame**: pause a recording and use the two arrows in the picture, or the keys `,` and `.`. Holding an arrow goes on.
+- **Frame by frame**: pause a recording and use the two arrows in the picture, or the keys `,` and `.`. Holding an arrow goes on. The exact time shows for a moment, as neighbouring frames often look the same.
 - **Copy link to this moment** (**⋮** in Playback) gives an address that you can send to another user of your Home Assistant or use in a dashboard. `/playback/<camera_id>` after the address of the panel opens the latest recording of a camera, `/live/<camera_id>` its live video.
 
 ## Events
@@ -138,6 +139,30 @@ To set it by hand, open **⋮ → State of the camera** and walk past the camera
 
 Zones and the size work in the `hybrid` and `jpeg` modes, which compare pictures.
 
+## Recognition
+
+**Settings → Recognition** marks clips that show a person, an animal or a vehicle. It is off by default, as it is the most demanding thing the NVR does.
+
+- **What it looks at**: only pictures that the NVR has anyway, which are the thumbnails of clips and the timelapse. It never decodes video and asks go2rtc for nothing. Everything stays on your device.
+- **What it costs**: about 0.2 s of one core of a Ryzen 5 7600 and 20 MB of memory for a picture in Full HD, less for a smaller one, and nothing in between. A weak computer may need a few seconds.
+- **People, Animals, Vehicles**: choose what to look for. It tells that there is a person, not who. Things that are small, far away or half hidden are missed now and then, animals at night more often. A cat seen from behind may still be taken for a person; correct it as described below.
+- **Vehicles** mark a clip only when they came, left or move. A parked one is shown with the live picture, with its colour and the time since when it stands there. It counts as gone after three pictures without it.
+- **Close and far**: the picture is looked at twice, large for what is far away and small for somebody right at the camera, which costs only a little more.
+- **Every camera learns what it sees.** Where nearly everything small that moves is an animal, a doubtful small person is an animal as well, for example a cat from behind in a cellar. One that is seen clearly stays a person, and so does everybody at a camera that sees people of that size.
+- **Doubtful things** get a second look from close up. What moved helps, too: a cat in the dark counts even when it is hard to recognize, if it is the thing that moved. When the whole picture changes, as after turning on a light, only what is clear counts. A vehicle counts at once only when it is seen clearly, a doubtful one only at a camera that has clearly seen one before. So a shelf in a cellar is no car.
+- **The colour** needs a colour picture, by day or under a street lamp. In a black and white night picture the NVR keeps the last known one.
+- **Look more closely** (off) goes through up to five pictures of a clip instead of one.
+- Each camera can turn it on or off for itself in **Settings → Cameras → a camera → Timelapse, recognition, talking, turning**.
+- When you turn it on, it looks at the clips of the last day, too. It does so slowly, with about a tenth of a core, which takes about 2 seconds for each clip. Clips of **Tapo cameras** are recognized from the pictures that the integration stores with them.
+- **Vehicles by colour**: choose Vehicle in the filter of Playback or Events and the colours that were seen appear next to it.
+- **A wrong mark** is corrected in the menu of a clip with **This is not a person** (an animal, a vehicle). It disappears also from the clips that show the same thing in the same place, and it does not come back. **Undo** takes it back.
+- **It learns by itself**, too. What looks exactly the same in four pictures and for two hours, for example a statue or a coat on a hook, is nobody. For this the NVR keeps an imprint of 8 x 8 shades of grey with each find, so it costs next to nothing.
+- **Learned mistakes** in Settings → Recognition can be forgotten. The clips then get their marks back.
+
+**Settings → Notifications → Send a message only about** uses it for messages. While a clip is being recorded, up to four pictures are looked at until one shows what you chose.
+
+The model is [YOLOX-Nano](https://github.com/Megvii-BaseDetection/YOLOX) by Megvii, under the Apache License 2.0.
+
 ## Disk space
 
 ### When the disk is running full
@@ -187,6 +212,7 @@ The NVR can send a message with a picture to your phone when something moves. It
 3. Press **Send a test** and save.
 
 - **Pictures leave your home** when you use a topic on ntfy.sh, and whoever knows its name can see them. Keep the random name, or use a server of your own with an access token (`tk_…` or `user:password`).
+- **Send a message only about** people, vehicles or animals, when [recognition](#recognition) is on.
 - There is at most one message per camera within the pause, 5 minutes by default. Cameras can be left out.
 - **Address of this NVR** is what a tap on the message opens. It has to work on the phone, also outside of your home if you need it there. While the clip is still being recorded, it shows the live picture.
 - A server without support for attachments gets the text only. A message that could not be sent appears in the history.
@@ -229,6 +255,56 @@ go2rtc connects to a camera only when somebody needs it, so a camera that is not
 | The integration refuses the storage path | The folder has to exist: **Settings → Recordings of Tapo cameras → Create a folder**. |
 | The card is not in the list of cards | Reload Home Assistant on that device, in the app by closing it completely. |
 | Another user sees nothing | Allow them cameras in **Settings → Users**. |
+
+### Access for debugging
+
+When something is recognized wrongly or a clip is missing, whoever looks for the reason needs the real data. **Access for debugging** lets **one computer of your network** read them for 7 days. It is off by default, and until you open it the addresses below do not exist.
+
+1. In the NVR open **Settings → Access for debugging** and choose **Let a computer ask**. Three taps on the version at the bottom do the same. For 10 minutes a computer can now ask.
+2. On that computer ask with a program that keeps cookies. It has to be the IP address of the NVR, not a name:
+   ```
+   curl -c nvr.txt -b nvr.txt http://<IP address of the NVR>:8090/debug/state
+   ```
+   The NVR refuses and answers with a code of 6 digits. A browser works, too.
+3. The computer appears in Settings with a code. If it is the same one, choose **Allow for 7 days**.
+4. The same command now returns the data:
+
+| Address | What it returns |
+| :--- | :--- |
+| `/debug/state` | version, load, how each camera is doing and how it is set, what is known about its place, number and size of clips |
+| `/debug/problems` | outages, errors and starts of the NVR |
+| `/debug/clips?hours=48` | the clips of the last hours: time, size of motion and where, what was recognized |
+| `/debug/clips/<id>/thumb.jpg` | the thumbnail of a clip |
+| `/debug/mcp` | the same for an AI assistant, see below |
+
+- It works also with `ingress_only` turned on and in Docker.
+- It never returns video, passwords, users or addresses of servers, and nothing can be changed through it.
+- Only the computer that showed the code is let in: it has to come from the same address and with its cookie. Keep the file with the cookie to yourself.
+- Text of errors is given without addresses.
+- Requests from the internet, through a proxy or through the gateway of a container are refused.
+- **Stop** ends it at once. The history shows who allowed and who ended it.
+- The connection is not encrypted, so use it only in a network that you trust.
+
+#### With an AI assistant (MCP)
+
+The same access is a server of the [Model Context Protocol](https://modelcontextprotocol.io) with the transport *Streamable HTTP*. An assistant such as Claude can then find out by itself why a cat was taken for a person or why there is no clip.
+
+1. Pair the computer on which the assistant runs as above. The first answer contains besides `code` also a `key`.
+2. After you have allowed it, add the server to the assistant with that key. In Claude Code:
+   ```
+   claude mcp add --transport http nvr http://<IP address of the NVR>:8090/debug/mcp --header "Authorization: Bearer <key>"
+   ```
+3. Ask, for example: *Which clips of the last day show a person by mistake, and why?*
+
+| Tool | What it does |
+| :--- | :--- |
+| `nvr_state` | how the NVR and its cameras are doing and how they are set |
+| `list_problems` | outages, errors and starts |
+| `list_clips` | clips by time, camera and what they show |
+| `clip_pictures` | thumbnails of up to 5 clips with the marks made in them |
+| `recognize_again` | everything the model sees in the thumbnails of up to 10 clips, with scores |
+
+All tools only read. **The assistant gets pictures from your cameras**, and most assistants send what they read to the company that runs them, so allow it only when you agree with that. The key works only from the paired computer and ends after 7 days; then pair it again.
 
 ## Options of the add-on
 
@@ -281,13 +357,14 @@ The name, storage folder, motion mode, retention and quota can also be changed i
 
 - 32-bit ARM (`armv7`) is no longer supported because Home Assistant dropped it.
 - Old recordings stay where they are. Each gets a seek index inside its file when it is first played.
-- Direct access to port `8090` is off by default, see `ingress_only`.
+- Direct access to port `8090` is off by default, see `ingress_only`. The only exception is the [access for debugging](#access-for-debugging), when you allow it.
 
 ## Credits & Links
 
 - Powered by **[AlexxIT/go2rtc](https://github.com/AlexxIT/go2rtc)** — all camera ingestion, streaming, and snapshot frames come directly from `go2rtc`.
 - Port of the web UI: `8090`, see `ingress_only`.
 - Recordings are stored under `<storage_path>/recordings/<camera_id>/<YYYY-MM-DD>/`.
+- `<storage_path>/recordings-catalog.json.gz` holds a copy of the descriptions of all clips for a quick start. It can be deleted at any time; the next start then takes longer and makes it again.
 
 ---
 made by [kjubounmedia](https://kjubounmedia.com/) & AI

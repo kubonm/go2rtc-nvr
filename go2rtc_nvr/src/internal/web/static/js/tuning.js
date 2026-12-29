@@ -1,16 +1,16 @@
 // False alarms: marking clips and suggesting settings that would avoid them.
-import { api, attempt, h, toast, url } from './util.js';
+import { api, attempt, cameraPath, clipPath, h, toast, url } from './util.js';
 import { t } from './i18n.js';
 import { openDialog } from './dialogs.js';
 import { clips } from './clips.js';
 import { state } from './state.js';
 
-const path = (id, rest = '') => `api/cameras/${encodeURIComponent(id)}${rest}`;
+const path = (id, rest = '') => cameraPath(id, rest);
 
 /** Marks clips as false alarms, or takes it back, and offers what can be learned from them. */
 export const markFalse = (list, on) => attempt(async () => {
   for (const clip of list) {
-    const rec = await api.put(`api/recordings/${encodeURIComponent(clip.id)}`, { false_alarm: on });
+    const rec = await api.put(clipPath(clip.id), { false_alarm: on });
     clip.false_alarm = !!rec.false_alarm;
     clips.update(clip);
   }

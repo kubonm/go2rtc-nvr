@@ -1,5 +1,5 @@
 // Data shared between the views, kept current by server-sent events.
-import { api } from './util.js';
+import { api, reload } from './util.js';
 
 export const LEVELS = ['none', 'live', 'view', 'control', 'delete']; // each includes the ones before
 
@@ -39,31 +39,52 @@ export async function loadMe() { state.me = await api.get('api/me'); }
 /** The user has looked at the events up to this time, maybe on another device. */
 const seen = time => document.dispatchEvent(new CustomEvent('seen', { detail: time }));
 
+/** Plays the recordings of cameras from a moment in the history. */
+export const watch = (ids, ms) => document.dispatchEvent(new CustomEvent('watch', { detail: { ids, ms } }));
+
 const changed = name => document.dispatchEvent(new CustomEvent(name));
+
+/** Remembers since when the camera records, by the clock of this device. */
+const arrived = cam => Object.assign(cam, { recording_from: cam.recording ? Date.now() - (cam.recording_sec || 0) * 1000 : null });
 
 export async function loadCameras() {
   const data = await api.get('api/cameras');
-  state.available = data.cameras;
+  state.available = data.cameras.map(arrived);
   state.cameras = data.cameras.filter(c => c.enabled);
   state.servers = data.servers;
   state.recorded = data.recorded;
   changed('cameras');
 }
 
+let reports = []; // of the last minute and a half, to count the current load from
+
+/** Adds what the NVR takes of one core: on average since its start, and now, which needs two reports. */
+function measure(health) {
+  const { cpu_seconds: cpu, up_seconds: up } = health;
+  if (!up) return; // only administrators get it
+  health.cpu = { average: 100 * cpu / up, now: state.health?.cpu?.now };
+  reports = reports.filter(r => r.up < up && up - r.up < 90);
+  const from = reports.findLast(r => up - r.up >= 5); // a shorter time does not tell much
+  if (from) health.cpu.now = 100 * (cpu - from.cpu) / (up - from.up);
+  else if (!reports.length) health.cpu.now = undefined;
+  reports.push({ cpu, up });
+}
+
 export async function loadHealth() {
   const health = await api.get('api/health');
   // The add-on was updated while the page was open: its scripts are outdated.
-  if (state.health && state.health.version !== health.version) return location.reload();
+  if (state.health && state.health.version !== health.version) return reload();
+  measure(health);
   state.health = health;
   changed('health');
 }
 
 /** Remembers that the camera has recordings of this kind, for the filters. */
-function known({ camera_id: id, camera_name: name, trigger, external }) {
+function known({ camera_id: id, camera_name: name, trigger, external, things = [], vehicle_color: color }) {
   let ref = state.recorded.find(c => c.id === id);
   if (!ref) state.recorded.push(ref = { id, name, kinds: [] });
   if (external) ref.external ||= 1;
-  if (!ref.kinds.includes(trigger)) ref.kinds.push(trigger);
+  for (const kind of [trigger, ...things, color && 'vehicle:' + color]) if (kind && !ref.kinds.includes(kind)) ref.kinds.push(kind);
 }
 
 export function updateCamera(status) {
@@ -71,13 +92,13 @@ export function updateCamera(status) {
   if (i < 0 !== !status.enabled) return void loadCameras().catch(() => {});
   if (i < 0) return;
   const old = state.cameras[i];
-  state.cameras[i] = status;
+  state.cameras[i] = arrived(status);
   document.dispatchEvent(new CustomEvent('camera', { detail: status }));
   if (old.name !== status.name) changed('cameras');
 }
 
 /** Connects to the event stream and keeps reconnecting. */
-export function connectEvents({ onRecording, onLink }) {
+export function connectEvents({ onRecording, onChanged, onLink }) {
   let lost = false, source;
   const connect = () => {
     source = new EventSource(new URL('api/events', document.baseURI));
@@ -98,9 +119,10 @@ export function connectEvents({ onRecording, onLink }) {
         if (msg.recording) known(msg.recording);
         onRecording(msg.recording || null);
       }
+      else if (msg.type === 'recording_changed') { known(msg.recording); onChanged(msg.recording); }
       else if (msg.type === 'seen') seen(msg.seen);
       else if (msg.type === 'retention_ran') onRecording(null);
-      else if (msg.type === 'access_changed') location.reload();
+      else if (msg.type === 'access_changed') reload();
     };
     source.onerror = () => {
       lost = true;

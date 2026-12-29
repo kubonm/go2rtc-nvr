@@ -1,7 +1,6 @@
 package nvr
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -16,12 +15,13 @@ import (
 	"time"
 
 	"go2rtc-nvr/internal/config"
+	"go2rtc-nvr/internal/safefile"
 )
 
 // A fast timelapse takes a picture every few seconds for some hours, of a storm or
-// of building work, and ends by itself. It may begin later. Its folder is next to the days of the usual
-// one: <data_dir>/timelapse/<camera>/fast-<start>/<time>.jpg. It stays until
-// somebody deletes it.
+// of building work, and ends by itself. It may begin later. Its folder is next to
+// the days of the usual one: <data_dir>/timelapse/<camera>/fast-<start>/<time>.jpg.
+// It stays until somebody deletes it.
 const (
 	fastInfo        = "info.json"
 	fastPicture     = "2006-01-02T15-04-05"
@@ -93,7 +93,7 @@ func writeFast(dir string, f FastTimelapse) error {
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(filepath.Join(dir, fastInfo), raw, 0o644)
+	return safefile.Write(filepath.Join(dir, fastInfo), raw, 0o644)
 }
 
 // FastPictures lists the pictures of a run, oldest first.
@@ -344,12 +344,9 @@ func (m *Manager) fastPicture(ctx context.Context, cameraID, dir string) error {
 		return ErrDiskFull
 	}
 	at := time.Now()
-	jpeg, err := m.client.Snapshot(ctx, snap.Effective(snap.Cameras[i]).Server, snap.Cameras[i].Stream, timelapseWidth)
+	jpeg, err := m.picture(ctx, snap.Effective(snap.Cameras[i]))
 	if err != nil {
 		return err
-	}
-	if !bytes.HasPrefix(jpeg, []byte{0xFF, 0xD8}) {
-		return errors.New("not a JPEG picture")
 	}
 	if ctx.Err() != nil {
 		return ctx.Err() // it may have been deleted meanwhile

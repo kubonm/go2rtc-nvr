@@ -3,9 +3,13 @@ import { lang, t } from './i18n.js';
 
 export const $ = id => document.getElementById(id);
 
+/** Without a poster the app of Home Assistant on Android draws a large play symbol into every empty video. */
+export const BLANK = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
+
 /** Creates an element. Text children are escaped by the DOM itself. */
 export function h(tag, props = {}, ...children) {
   const el = document.createElement(tag);
+  if (tag === 'video') el.poster = BLANK;
   for (const [k, v] of Object.entries(props)) {
     if (v === undefined || v === null || v === false) continue;
     if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
@@ -47,8 +51,12 @@ export function debounce(fn, ms) {
 
 export const url = path => new URL(path, document.baseURI).href;
 export const wsURL = path => url(path).replace(/^http/, 'ws');
-export const thumbURL = clip => url(`api/recordings/${encodeURIComponent(clip.id)}/thumb.jpg`);
-export const videoURL = (clip, download) => url(`api/recordings/${encodeURIComponent(clip.id)}/video.mp4${download ? '?download=1' : ''}`);
+/** An address of the API below a camera or another thing with an ID. */
+export const below = (kind, id, rest = '') => `api/${kind}/${encodeURIComponent(id)}${rest}`;
+export const cameraPath = (id, rest) => below('cameras', id, rest);
+export const clipPath = (id, rest) => below('recordings', id, rest);
+export const thumbURL = clip => url(clipPath(clip.id, '/thumb.jpg'));
+export const videoURL = (clip, download) => url(clipPath(clip.id, '/video.mp4' + (download ? '?download=1' : '')));
 
 /**
  * Draws a list again without moving what somebody is looking at: new rows may
@@ -79,13 +87,55 @@ export function outdated(el, ...what) {
   return true;
 }
 
+// Home Assistant lets the page of an add-on in for 15 minutes and prolongs it
+// while it is open. After a phone has slept it has to do so again, which takes
+// a moment. A page that reloaded meanwhile would only show the error 401.
+const ingress = () => url('.').includes('/hassio_ingress/');
+let admission = null;
+
+/** Waits until Home Assistant lets the page in, for a minute at most. */
+const admitted = () => admission ??= (async () => {
+  for (let i = 0; i < 50; i++) {
+    const status = await fetch(url('api/ping'), { cache: 'no-store' }).then(res => res.status, () => 0);
+    if (status && status !== 401) return true;
+    await new Promise(resolve => { setTimeout(resolve, i < 10 ? 500 : 1300); });
+  }
+  return false;
+})().finally(() => { admission = null; });
+
+/** fetch() that survives the end of the access from Home Assistant. */
+export async function request(path, options) {
+  const res = await fetch(url(path), options);
+  return res.status === 401 && ingress() && await admitted() ? fetch(url(path), options) : res;
+}
+
+/** Loads the page again, but never into an error of Home Assistant. */
+export async function reload() {
+  if (ingress()) await admitted();
+  location.reload();
+}
+
+const retried = new WeakMap();
+/** Whether to load a picture or a video once more, because it could have failed for this reason. */
+export async function again(el, src = el.src) {
+  if (!ingress() || retried.get(el) === src) return false;
+  retried.set(el, src);
+  return await admitted() && el.src === src;
+}
+document.addEventListener('error', async ({ target }) => {
+  if (target.tagName === 'IMG' && await again(target)) target.src = target.src;
+}, true);
+
 async function call(method, path, body) {
-  const res = await fetch(url(path), {
+  const res = await request(path, {
     method,
     headers: body === undefined ? {} : { 'Content-Type': 'application/json' },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
-  if (res.status === 401) location.reload(); // the session ended: the server answers with the login
+  if (res.status === 401) {
+    if (ingress()) throw Object.assign(new Error(t('err_session')), { status: 401 });
+    location.reload(); // the session ended: the server answers with the login
+  }
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw Object.assign(new Error(data.error || `HTTP ${res.status}`), { status: res.status });
   return data;
@@ -178,14 +228,23 @@ export const dayKey = ms => { const d = new Date(ms); return `${d.getFullYear()}
 export const dayStart = ms => new Date(ms).setHours(0, 0, 0, 0);
 export const addDays = (ms, n) => { const d = new Date(ms); return d.setDate(d.getDate() + n); };
 export const parseDay = key => new Date(key + 'T00:00:00').getTime();
-export const dateLong = ms => new Date(ms).toLocaleDateString(lang(), { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
-export const dateShort = ms => new Date(ms).toLocaleDateString(lang(), { weekday: 'short', day: 'numeric', month: 'numeric' });
+/** Writes dates in the language of the page. To prepare that takes much longer than the writing. */
+const dates = options => {
+  let format, language;
+  return ms => {
+    if (language !== lang()) format = new Intl.DateTimeFormat(language = lang(), options);
+    return format.format(ms);
+  };
+};
+export const dateLong = dates({ weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+export const dateShort = dates({ weekday: 'short', day: 'numeric', month: 'numeric' });
+const dateName = dates({ weekday: 'long', day: 'numeric', month: 'long' });
 /** "Today", "Yesterday" or the date, as in the logbook of Home Assistant. */
 export function dayName(ms) {
   const today = dayStart(Date.now());
   if (dayStart(ms) === today) return t('today');
   if (dayStart(ms) === dayStart(addDays(today, -1))) return t('yesterday');
-  return new Date(ms).toLocaleDateString(lang(), { weekday: 'long', day: 'numeric', month: 'long' });
+  return dateName(ms);
 }
 /** Time for file names and links: 2026-12-24T10-30-00 with the given separator. */
 export const stamp = (ms, colon = '-') => `${dayKey(ms)}T${clock(ms).replaceAll(':', colon)}`;
@@ -199,10 +258,13 @@ export const setSaver = mode => { pref.set('saver', mode); document.dispatchEven
 export const saving = () => saverMode() === 'on' || (saverMode() === 'auto' && !!network && (network.saveData || network.type === 'cellular'));
 network?.addEventListener?.('change', () => document.dispatchEvent(new Event('saver')));
 
-/** Adds numeric start/end to a recording received from the API. */
+/** What a recording is shown as. Clips of a Tapo camera are its motion, too. */
+export const kindOf = trigger => (trigger === 'tapo' ? 'motion' : trigger);
+
+/** Adds numeric start/end and the shown kind to a recording received from the API. */
 export function toClip(rec) {
   const start = Date.parse(rec.start_time);
-  return { ...rec, start, end: start + rec.duration_sec * 1000 };
+  return { ...rec, kind: kindOf(rec.trigger), start, end: start + rec.duration_sec * 1000 };
 }
 
 export const pref = {

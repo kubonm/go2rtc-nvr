@@ -1,17 +1,17 @@
 // Plays the pictures that the NVR takes regularly, one after another: of one
 // camera or of all of them side by side, for any period, time and days.
-import { addDays, api, attempt, bytes, clockShort, dateLong, dateShort, dayKey, duration, h, icon, iconButton, parseDay, pref, pressed, setIcon, toast, url } from './util.js';
+import { addDays, api, attempt, bytes, cameraPath, clockShort, dateLong, dateShort, dayKey, duration, h, icon, iconButton, parseDay, pref, pressed, setIcon, toast } from './util.js';
 import { lang, t } from './i18n.js';
-import { can, inUse, state } from './state.js';
+import { can, inUse, state, watch } from './state.js';
 import { problem } from './problems.js';
 import { confirmDialog, openDialog, select, toggle } from './dialogs.js';
 import { openFast, openRuns, when } from './fast.js';
 import { openCompare } from './compare.js';
 import { openMonth } from './month.js';
-import { openRecording } from './playback.js';
-import { between, clockOf, openExport, SPEEDS, time } from './tlexport.js';
+import { clockOf, Frames, isDark, pick, time } from './frames.js';
+import { between, openExport, SPEEDS } from './tlexport.js';
 
-const DAY = 864e5, AHEAD = 24, LOADS = 4, DARK = 30, GROW = 1000;
+const DAY = 864e5, AHEAD = 24, LOADS = 4, GROW = 1000;
 const RANGES = { day: 1, week: 7, month: 31, quarter: 92, year: 366, all: Infinity };
 const PARTS = { '': [0, 23], light: [7, 18], dark: [19, 6] }; // hours, both included
 
@@ -31,116 +31,16 @@ export const fastItem = () => cameras().length > 0 && { icon: 'timelapse', label
 /** For the menu at the top. The camera can be changed in the dialog. */
 export const timelapseItem = () => cameras().length > 0 && { icon: 'timelapse', label: t('timelapse'), run: () => openTimelapse(cameras().find(c => soon(c.fast)) || cameras().find(c => c.timelapse) || cameras()[0]) };
 
-/**
- * Chooses pictures by {from, to, hours: [first, last], days, step in minutes}. The same hour as
- * first and last takes the closest picture of each day, since older days keep
- * only every third one. days: '', 'work', 'weekend', 'first' or a day of the week.
- */
-export function pick(names, { from = -Infinity, to = Infinity, hours: [first, last], days = '', step = 0 }) {
-  const day = { '': () => true, work: d => d.getDay() % 6 > 0, weekend: d => d.getDay() % 6 === 0, first: d => d.getDate() === 1 }[days] || (d => d.getDay() === Number(days));
-  const whole = name => !step || (Number(name.slice(11, 13)) * 60 + Number(name.slice(14))) % step === 0;
-  const list = names.filter(name => time(name) >= from && time(name) < to && day(new Date(time(name))));
-  const hour = name => Number(name.slice(11, 13));
-  if (first !== last) return list.filter(name => whole(name) && (first < last ? hour(name) >= first && hour(name) <= last : hour(name) >= first || hour(name) <= last));
-  const best = new Map();
-  for (const name of list) {
-    const key = name.slice(0, 10), off = Math.abs(hour(name) - first);
-    if (off <= 1 && !(Math.abs(hour(best.get(key) || '2000-01-01T99') - first) <= off)) best.set(key, name);
-  }
-  return [...best.values()];
-}
-
-/** Pictures of one or more cameras, taken at the same time, as one frame. */
-export class Frames {
-  /** run is the ID of a fast timelapse. */
-  constructor(cams, lists, run = '') {
-    this.cams = cams;
-    this.path = run ? 'fast/' + run : 'timelapse';
-    this.sets = lists.map(list => new Set(list));
-    this.names = [...new Set(lists.flat())].sort();
-  }
-
-  /** Images of all cameras, null where there is none. */
-  load(name) {
-    return Promise.all(this.cams.map(async (cam, i) => {
-      // A camera with a longer interval keeps the picture of that hour.
-      const own = [name, name.slice(0, 13)].find(n => this.sets[i].has(n));
-      if (!own) return null;
-      const image = new Image();
-      image.src = url(`api/cameras/${encodeURIComponent(cam.id)}/${this.path}/${own}.jpg`);
-      return image.decode().then(() => image, () => null); // removed meanwhile
-    }));
-  }
-
-  /** Size of the whole picture; several cameras have 640 × 360 each. */
-  size(images) {
-    const n = this.cams.length, [image] = images.filter(Boolean);
-    if (n === 1) return { width: image?.width || 1280, height: image?.height || 720, cols: 1 };
-    const cols = Math.ceil(Math.sqrt(n));
-    return { width: cols * 640, height: Math.ceil(n / cols) * 360, cols };
-  }
-
-  /**
-   * Paints them on a canvas of any size, with their time when stamp is set. Of the pictures
-   * that come after them, a part (0 to 1) can already be seen.
-   */
-  paint(canvas, images, cols, stamp, after, part = 0) {
-    const g = canvas.getContext('2d'), rows = Math.ceil(this.cams.length / cols), W = canvas.width / cols, H = canvas.height / rows;
-    g.fillStyle = '#000';
-    g.fillRect(0, 0, canvas.width, canvas.height);
-    g.imageSmoothingQuality = 'high';
-    const put = (image, i) => {
-      if (!image) return;
-      const scale = Math.min(W / image.width, H / image.height), w = image.width * scale, tall = image.height * scale;
-      g.drawImage(image, (i % cols) * W + (W - w) / 2, Math.floor(i / cols) * H + (H - tall) / 2, w, tall);
-    };
-    images.forEach(put);
-    if (after && part > 0) {
-      g.globalAlpha = part;
-      after.forEach(put);
-      g.globalAlpha = 1;
-    }
-    if (this.cams.length > 1) this.cams.forEach((cam, i) => tag(g, cam.name, (i % cols) * W, Math.floor(i / cols) * H, H, false));
-    if (stamp) tag(g, stamp, 0, canvas.height, canvas.height, true);
-  }
-}
-
-const probe = h('canvas', { width: 32, height: 18 }).getContext('2d', { willReadFrequently: true }), lights = new WeakMap();
-/** Average brightness of a picture, 0 to 255. */
-function light(image) {
-  if (!lights.has(image)) {
-    probe.drawImage(image, 0, 0, 32, 18);
-    const { data } = probe.getImageData(0, 0, 32, 18);
-    let sum = 0;
-    for (let i = 0; i < data.length; i += 4) sum += data[i] * .299 + data[i + 1] * .587 + data[i + 2] * .114;
-    lights.set(image, sum / (data.length / 4));
-  }
-  return lights.get(image);
-}
-/** Nothing can be seen on any of them. Night vision is much brighter than this. */
-export const isDark = images => images.every(image => !image || light(image) < DARK);
-
-/** A dark label in a corner, at the top or above the bottom edge. */
-function tag(g, text, x, y, height, up) {
-  const size = Math.max(11, Math.round(height / 24));
-  g.font = `500 ${size}px Roboto, sans-serif`;
-  const top = up ? y - size * 2.1 : y + size * .6;
-  g.fillStyle = 'rgba(0, 0, 0, .5)';
-  g.fillRect(x + size * .6, top, g.measureText(text).width + size, size * 1.5);
-  g.fillStyle = '#fff';
-  g.fillText(text, x + size * 1.1, top + size * 1.1);
-}
-
 /** Opens the timelapse of a camera, or one of its fast ones. */
 export const openTimelapse = (first, wanted) => attempt(async () => {
   const all = cameras(), known = new Map(); // camera id -> {pictures, fast}
   if (!all.some(c => c.id === first.id)) all.unshift(first);
   const read = async cams => {
-    await Promise.all(cams.filter(c => !known.has(c.id)).map(async c => known.set(c.id, await api.get(`api/cameras/${encodeURIComponent(c.id)}/timelapse`))));
+    await Promise.all(cams.filter(c => !known.has(c.id)).map(async c => known.set(c.id, await api.get(cameraPath(c.id, '/timelapse')))));
     const some = cams.filter(c => known.get(c.id).pictures.length); // no empty places among them
     return new Frames(some.length ? some : cams.slice(0, 1), (some.length ? some : cams.slice(0, 1)).map(c => known.get(c.id).pictures));
   };
-  const readRun = async (cam, run) => new Frames([cam], [(await api.get(`api/cameras/${encodeURIComponent(cam.id)}/fast/${run}`)).pictures], run);
+  const readRun = async (cam, run) => new Frames([cam], [(await api.get(cameraPath(cam.id, `/fast/${run}`))).pictures], run);
   let frames = await read([first]);
   const runsOf = id => known.get(id)?.fast || [];
   if (!frames.names.length && !runsOf(first.id).length && all.length < 2 && !can('control', first.id)) return toast(t('tl_none'));
@@ -310,7 +210,7 @@ export const openTimelapse = (first, wanted) => attempt(async () => {
 
   // The part for fast timelapses.
   let source = first.id;
-  const fastURL = () => `api/cameras/${encodeURIComponent(camera.value)}/fast/${run1().id}`;
+  const fastURL = () => cameraPath(camera.value, `/fast/${run1().id}`);
   /** What the NVR says about it every second. */
   const liveOf = f => { const now = state.cameras.find(c => c.id === camera.value)?.fast; return now?.id === f.id ? now : null; };
   function showFast() {
@@ -394,7 +294,7 @@ export const openTimelapse = (first, wanted) => attempt(async () => {
   const dialog = openDialog({
     title: t('timelapse'), subtitle: all.length === 1 && first.name, cls: 'timelapse',
     actions: [iconButton('download', t('tl_save'), save),
-      iconButton('history', t('open_recordings'), () => { const name = shown[at], ids = frames.cams.map(c => c.id); dialog.close(); if (name) openRecording(ids, time(name)); })],
+      iconButton('history', t('open_recordings'), () => { const name = shown[at], ids = frames.cams.map(c => c.id); dialog.close(); if (name) watch(ids, time(name)); })],
     body: [
       h('div', { class: 'tl-picture' }, canvas),
       h('div', { class: 'seek' }, h('div', {}, seek)),
@@ -404,7 +304,7 @@ export const openTimelapse = (first, wanted) => attempt(async () => {
       more,
       h('div', { class: 'tl-foot' }, h('button', { type: 'button', class: 'btn plain', onclick: listRuns }, icon('timelapse'), t('fast_all')),
         all.some(c => c.timelapse) && h('button', { type: 'button', class: 'btn plain', onclick: () => { run(false); const some = all.filter(c => c.timelapse); openCompare(some, (some.find(c => c.id === camera.value) || some[0]).id); } }, icon('compare'), t('cmp')),
-        all.some(c => c.timelapse) && h('button', { type: 'button', class: 'btn plain', onclick: () => { run(false); const some = all.filter(c => c.timelapse); openMonth(some, (some.find(c => c.id === camera.value) || some[0]).id, (cam, ms) => { dialog.close(); openRecording([cam.id], ms); }); } }, icon('calendar'), t('month')),
+        all.some(c => c.timelapse) && h('button', { type: 'button', class: 'btn plain', onclick: () => { run(false); const some = all.filter(c => c.timelapse); openMonth(some, (some.find(c => c.id === camera.value) || some[0]).id, (cam, ms) => { dialog.close(); watch([cam.id], ms); }); } }, icon('calendar'), t('month')),
         all.some(c => can('control', c.id)) && h('button', { type: 'button', class: 'btn plain', onclick: begin }, icon('plus'), t('fast') + '…')),
     ],
     onClose: () => { closed = true; clearTimeout(timer); clearInterval(grow); loaded.clear(); },

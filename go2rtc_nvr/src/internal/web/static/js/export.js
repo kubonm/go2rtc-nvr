@@ -1,6 +1,6 @@
 // Export of recordings between two moments: exact times, a picture of both ends
 // and one file for each camera.
-import { api, attempt, bytes, clock, debounce, duration, h, icon, stamp, toast, toClip, url, videoURL } from './util.js';
+import { api, attempt, bytes, clipPath, clock, debounce, duration, h, icon, stamp, toast, toClip, url, videoURL } from './util.js';
 import { t } from './i18n.js';
 import { openDialog, toggle } from './dialogs.js';
 import { clips } from './clips.js';
@@ -81,7 +81,7 @@ export function openExport({ range, cameras, chosen, onRange, lock, remove }) {
     try {
       for (const { clip, whole } of list) {
         if (!whole) {
-          const rec = await api.post(`api/recordings/${encodeURIComponent(clip.id)}/section`, { from: new Date(now.from).toISOString(), to: new Date(now.to).toISOString() });
+          const rec = await api.post(clipPath(clip.id, '/section'), { from: new Date(now.from).toISOString(), to: new Date(now.to).toISOString() });
           clips.add(toClip(rec));
           if (removable(clip)) cut.push(clip);
         } else if (!clip.locked && await lock(clip) === undefined) return; // it has said why

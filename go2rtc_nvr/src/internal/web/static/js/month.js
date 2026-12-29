@@ -1,16 +1,15 @@
 // A month of the timelapse in one picture: a calendar with a picture of every
 // day, all from the same time of day.
-import { addDays, api, attempt, clockShort, dayKey, h, iconButton, saveBlob, url } from './util.js';
+import { addDays, attempt, cameraPath, clockShort, dayKey, h, iconButton, saveBlob, url } from './util.js';
 import { lang, t } from './i18n.js';
-import { openDialog, select } from './dialogs.js';
-import { closest } from './compare.js';
+import { openDialog } from './dialogs.js';
 import { Zoom } from './zoom.js';
-import { time } from './tlexport.js';
+import { chooser, closest, time } from './frames.js';
 
 const W = 320, H = 180, GAP = 6, HEAD = 150, NEAR = 2 * 3600e3;
 
 /** The picture of each day of a month, or null: [{day, name}]. */
-export function monthOf(names, first, hour) {
+function monthOf(names, first, hour) {
   const out = [];
   for (let day = first; new Date(day).getMonth() === new Date(first).getMonth(); day = addDays(day, 1)) {
     const key = dayKey(day), today = names.filter(name => name.startsWith(key)), name = closest(today, key, hour);
@@ -21,22 +20,17 @@ export function monthOf(names, first, hour) {
 
 /** cams can be chosen from, id is the one to begin with; open(cam, ms) shows the recordings of a day. */
 export const openMonth = (cams, id, open) => attempt(async () => {
-  const known = new Map(); // camera id -> names of pictures
-  const read = async cam => { if (!known.has(cam)) known.set(cam, (await api.get(`api/cameras/${encodeURIComponent(cam)}/timelapse`)).pictures); return known.get(cam); };
-  let names = await read(id), turn = 0, days = [];
+  let names = [], turn = 0, days = [], first = 0;
   const startOf = ms => new Date(new Date(ms).getFullYear(), new Date(ms).getMonth(), 1).getTime();
-  let first = startOf(names.length ? time(names.at(-1)) : Date.now());
 
   const canvas = h('canvas', { width: 7 * (W + GAP) + GAP, height: HEAD + 6 * (H + GAP) }), g = canvas.getContext('2d');
   const label = h('strong'), note = h('p', { class: 'muted', role: 'status' });
   const change = n => { const d = new Date(first); first = new Date(d.getFullYear(), d.getMonth() + n, 1).getTime(); draw(); };
   const back = iconButton('left', t('month_prev'), () => change(-1)), next = iconButton('right', t('month_next'), () => change(1));
-  const camera = select(cams.map(c => [c.id, c.name]), id, { class: 'field-box', title: t('camera'), 'aria-label': t('camera'), onchange: () => attempt(async () => {
-    const list = await read(camera.value);
-    names = list;
-    draw();
-  }) });
-  const hour = select(Array.from({ length: 24 }, (_, n) => [String(n), t('tl_at', { time: `${n}:00` })]), '12', { class: 'field-box', title: t('tl_hour'), 'aria-label': t('tl_hour'), onchange: () => draw() });
+  const { camera, hour, load } = chooser(cams, id, {
+    onNames: list => { names = list; first ||= startOf(names.length ? time(names.at(-1)) : Date.now()); draw(); },
+    onHour: () => draw(),
+  });
   const title = () => new Date(first).toLocaleDateString(lang(), { month: 'long', year: 'numeric' });
   /** Place of a day in the picture; weeks start on Monday. */
   const place = i => { const n = i + (new Date(first).getDay() + 6) % 7; return [GAP + n % 7 * (W + GAP), HEAD + Math.floor(n / 7) * (H + GAP)]; };
@@ -67,7 +61,7 @@ export const openMonth = (cams, id, open) => attempt(async () => {
     await Promise.all(days.map(async ({ name }, i) => {
       if (!name) return;
       const image = new Image();
-      image.src = url(`api/cameras/${encodeURIComponent(camera.value)}/timelapse/${name}.jpg`);
+      image.src = url(cameraPath(camera.value, `/timelapse/${name}.jpg`));
       if (await image.decode().then(() => true, () => false) && mine === turn) cell(i, image);
     }));
   }
@@ -95,6 +89,7 @@ export const openMonth = (cams, id, open) => attempt(async () => {
   canvas.onpointermove = e => { const d = dayAt(e); canvas.style.cursor = d ? 'pointer' : ''; canvas.title = d ? clockShort(time(d.name)) : ''; };
   canvas.onclick = e => { const d = dayAt(e); if (d) { dialog.close(); open(cams.find(c => c.id === camera.value), time(d.name)); } };
 
+  await load();
   const box = h('div', { class: 'month' }, canvas);
   new Zoom(box, [canvas]);
   const save = () => canvas.toBlob(blob => { if (blob) saveBlob(blob, `${camera.value}_${dayKey(first).slice(0, 7)}.jpg`); }, 'image/jpeg', .9);
@@ -103,5 +98,4 @@ export const openMonth = (cams, id, open) => attempt(async () => {
     body: [h('div', { class: 'month-nav' }, back, label, next), box, note, h('div', { class: 'tl-options' }, cams.length > 1 && camera, hour)],
     onClose: () => { turn++; },
   });
-  draw();
 });

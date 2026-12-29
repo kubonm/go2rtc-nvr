@@ -58,7 +58,7 @@ func TestMotionMessage(t *testing.T) {
 	url, got := fakeNtfy(t)
 	n := newTestNotifier(t, config.Notify{URL: url, Token: "tk_x", Pause: 5, Muted: []string{"quiet"}, Link: "https://nvr.example/#", Lang: "sk"})
 	at := time.Date(2026, 12, 25, 10, 0, 0, 0, time.UTC)
-	n.Motion("yard", "Dvor č. 1", at, []byte("jpeg"))
+	n.Motion("yard", "Dvor č. 1", at, []byte("jpeg"), Seen{})
 	m := next(t, got)
 	if m.body != "jpeg" || m.header.Get("Filename") != "yard.jpg" || m.header.Get("Authorization") != "Bearer tk_x" {
 		t.Errorf("message = %+v", m)
@@ -70,13 +70,13 @@ func TestMotionMessage(t *testing.T) {
 		t.Errorf("title = %s", m.header.Get("Title"))
 	}
 
-	n.Motion("yard", "Yard", at.Add(4*time.Minute), nil) // too early
-	n.Motion("quiet", "Quiet", at, nil)
-	n.Motion("street", "Street", at, nil)
+	n.Motion("yard", "Yard", at.Add(4*time.Minute), nil, Seen{}) // too early
+	n.Motion("quiet", "Quiet", at, nil, Seen{})
+	n.Motion("street", "Street", at, nil, Seen{})
 	if m := next(t, got); m.header.Get("Title") != "Street" || !strings.HasPrefix(m.body, "Pohyb o ") {
 		t.Errorf("message = %+v", m)
 	}
-	n.Motion("yard", "Yard", at.Add(5*time.Minute), nil)
+	n.Motion("yard", "Yard", at.Add(5*time.Minute), nil, Seen{})
 	if m := next(t, got); m.header.Get("Title") != "Yard" {
 		t.Errorf("message = %+v", m)
 	}
@@ -84,7 +84,7 @@ func TestMotionMessage(t *testing.T) {
 
 func TestMessageWithoutAttachments(t *testing.T) {
 	url, got := fakeNtfy(t, 400)
-	newTestNotifier(t, config.Notify{URL: url}).Motion("yard", "Yard", time.Now(), []byte("jpeg"))
+	newTestNotifier(t, config.Notify{URL: url}).Motion("yard", "Yard", time.Now(), []byte("jpeg"), Seen{})
 	next(t, got)
 	if m := next(t, got); !strings.HasPrefix(m.body, "Motion at ") {
 		t.Errorf("the text alone should follow, got %+v", m)
@@ -97,7 +97,7 @@ func TestFailedMessageIsInHistory(t *testing.T) {
 	t.Cleanup(func() { notifyRetry = old })
 	url, got := fakeNtfy(t, 403, 403)
 	n := newTestNotifier(t, config.Notify{URL: url})
-	n.Motion("yard", "Yard", time.Now(), nil)
+	n.Motion("yard", "Yard", time.Now(), nil, Seen{})
 	next(t, got)
 	next(t, got)
 	eventually(t, "the failure in the history", func() bool {

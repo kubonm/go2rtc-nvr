@@ -1,13 +1,13 @@
 // Editor of detection zones, rectangles in relative picture coordinates, and of
 // the smallest motion that counts.
-import { h, icon, url } from './util.js';
+import { cameraPath, h, icon, url } from './util.js';
 import { t } from './i18n.js';
 
 /** Returns {el, value(), size()}; size is in percent of the picture. */
 export function zoneEditor(cameraId, initial, minSize = 0) {
   let zones = (initial || []).map(z => ({ ...z }));
   const box = h('div', { class: 'zones' });
-  const img = h('img', { alt: '', src: url(`api/cameras/${encodeURIComponent(cameraId)}/snapshot.jpg`) });
+  const img = h('img', { alt: '', src: url(cameraPath(cameraId, '/snapshot.jpg')) });
   img.onerror = () => { img.replaceWith(h('div', { class: 'empty' }, t('zones_no_image'))); };
   box.append(img);
 

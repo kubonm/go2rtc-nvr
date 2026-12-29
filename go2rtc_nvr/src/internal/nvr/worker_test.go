@@ -37,7 +37,7 @@ func newRig(t *testing.T, mode string, tweak func(*config.EffectiveCamera)) rig 
 	if tweak != nil {
 		tweak(&eff)
 	}
-	w := NewCameraWorker(eff, go2rtc.NewClient(), store, nil)
+	w := NewCameraWorker(eff, go2rtc.NewClient(), store)
 	w.Start()
 	t.Cleanup(w.Stop)
 	r := rig{w, fake, store}
@@ -228,7 +228,7 @@ func TestSoundIsRecorded(t *testing.T) {
 		r.fake.Sound.Store(c.sends)
 		cfg := r.config()
 		cfg.Sound = c.setting
-		w := NewCameraWorker(cfg, go2rtc.NewClient(), r.store, nil)
+		w := NewCameraWorker(cfg, go2rtc.NewClient(), r.store)
 		w.Start()
 		t.Cleanup(w.Stop)
 		eventually(t, "recording to start", func() bool { return w.SetManualRecording(true) == nil })

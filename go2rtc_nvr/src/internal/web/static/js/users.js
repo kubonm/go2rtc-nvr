@@ -1,14 +1,13 @@
 // Rights: who may open the NVR and what they may do with each camera. The server
 // enforces them; the page only hides what would be refused.
-import { api, attempt, h, icon, iconButton, toast } from './util.js';
+import { api, attempt, below, h, icon, iconButton, toast } from './util.js';
 import { t } from './i18n.js';
 import { haUsers } from './ha.js';
 import { openMenu } from './menu.js';
 import { inUse, LEVELS } from './state.js';
-import { confirmDialog, field, openDialog, select, toggle, section } from './dialogs.js';
+import { button, confirmDialog, field, openDialog, select, toggle, section } from './dialogs.js';
 
-const path = id => 'api/users/' + encodeURIComponent(id);
-const button = (label, onclick, cls = '') => h('button', { type: 'button', class: 'btn ' + cls, onclick }, label);
+const path = id => below('users', id);
 const levels = () => LEVELS.map(level => [level, t('level_' + level)]);
 
 const cameras = () => inUse('none');
@@ -86,7 +85,7 @@ function userDialog(user, ha, onChange) {
       h('div', { class: 'full', style: 'margin:16px 0' }, admin, h('small', { class: 'hint', style: 'padding-left:0' }, t('user_admin_hint'))),
       details,
     ],
-    onSubmit: () => attempt(async () => {
+    onSubmit: async () => {
       const id = user?.id ?? name.value.trim().toLowerCase();
       if (!user && (id === 'admin' || (await api.get('api/users')).users.some(u => u.id === id))) throw new Error(t('user_exists'));
       // Rights of cameras that are unknown here stay as they are.
@@ -95,7 +94,6 @@ function userDialog(user, ha, onChange) {
       await api.put(path(id), { name: name.value, admin: admin.firstChild.checked, level: level.value, cameras: rights, ...(!ha && { password: password.value }) });
       toast(t('saved'));
       await onChange();
-      return true;
-    }).then(done => done === true),
+    },
   });
 }

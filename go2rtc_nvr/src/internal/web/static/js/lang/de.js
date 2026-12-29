@@ -16,6 +16,7 @@ export const texts = {
   yesterday: 'Gestern',
   tomorrow: 'Morgen',
   new: 'Neu',
+  new_n: 'Neu: {n}',
   undo: 'Rückgängig',
   cancel: 'Abbrechen',
   save: 'Speichern',
@@ -59,6 +60,7 @@ export const texts = {
   unsupported: 'Dieser Browser kann {codec} nicht abspielen. Die Aufnahme ist davon nicht betroffen.',
   no_mse: 'Dieser Browser unterstützt kein Live-Video.',
   err_go2rtc: 'go2rtc antwortet nicht.',
+  err_session: 'Home Assistant lässt diese Seite nicht zu. Öffnen Sie das Panel erneut.',
   err_password: 'go2rtc hat das Passwort abgelehnt.',
   err_stream: 'go2rtc kennt diesen Stream nicht.',
   err_camera: 'Die Kamera antwortet nicht.',
@@ -68,9 +70,56 @@ export const texts = {
   err_other: 'Etwas stimmt nicht.',
   retrying: '{error} Neuer Versuch…',
   motion: 'Bewegung',
+  person: 'Person',
+  animal: 'Tier',
+  vehicle: 'Fahrzeug',
+  vehicles: 'Fahrzeuge',
+  vehicle_red: 'Rotes Fahrzeug',
+  vehicle_orange: 'Oranges Fahrzeug',
+  vehicle_yellow: 'Gelbes Fahrzeug',
+  vehicle_green: 'Grünes Fahrzeug',
+  vehicle_blue: 'Blaues Fahrzeug',
+  vehicle_black: 'Schwarzes Fahrzeug',
+  vehicle_grey: 'Graues Fahrzeug',
+  vehicle_white: 'Weißes Fahrzeug',
+  stands_since: '{what}, hier seit {when}',
+  recognition: 'Erkennung',
+  rec_on: 'Erkennen, was ein Clip zeigt',
+  rec_on_hint: 'Standardmäßig aus, da es das Aufwendigste hier ist. Der NVR sieht sich das Vorschaubild an, das jeder Clip ohnehin hat. Das dauert etwa 0,2 s eines Prozessorkerns pro Clip, auf einem schwachen Rechner einige Sekunden, und zwischen den Clips nichts. Alles bleibt auf diesem Gerät.',
+  rec_people: 'Personen',
+  rec_people_hint: 'Sagt, dass eine Person da ist, nicht wer. Jemand Kleines, weit weg oder halb verdeckt, kann übersehen werden.',
+  rec_animals: 'Tiere',
+  rec_animals_hint: 'Katzen, Hunde, Vögel und Nutztiere. Kleine werden nachts oft übersehen.',
+  rec_vehicles: 'Fahrzeuge und ihre Farbe',
+  not_person: 'Das ist keine Person',
+  not_animal: 'Das ist kein Tier',
+  not_vehicle: 'Das ist kein Fahrzeug',
+  corrected: 'Korrigiert',
+  corrected_n: 'Korrigiert, auch in ähnlichen Clips: {n}',
+  rec_learned: 'Gelernte Irrtümer: {n}',
+  rec_learned_hint: 'Was Sie korrigiert haben und was stundenlang genau gleich aussieht. Es markiert keine Clips mehr.',
+  forget: 'Vergessen',
+  rec_vehicles_hint: 'Ein Clip wird nur markiert, wenn ein Fahrzeug kam, wegfuhr oder sich bewegt. Ein geparktes steht stattdessen beim Livebild, mit der Zeit seit wann. Ein schwarz-weißes Nachtbild hat keine Farben, deshalb bleibt die zuletzt bekannte.',
+  rec_thorough: 'Genauer hinsehen',
+  rec_thorough_hint: 'Sieht sich bis zu fünf Bilder eines Clips statt eines an und übersieht weniger, bei bis zu fünffacher Arbeit. Clips von Tapo-Kameras haben nur ein Bild.',
+  rec_differs: 'Eigene Auswahl: {names}',
+  rec_own: 'Wonach gesucht wird, wählen Sie für alle Kameras in Einstellungen → Erkennung. Schalten Sie es dort aus, wo es niemand braucht, etwa in einem Flur mit ständiger Bewegung.',
+  notify_only: 'Nur benachrichtigen über',
+  notify_only_hint: 'Ohne Auswahl kommt eine Nachricht bei jeder Bewegung. Mit Auswahl sieht sich der NVR während der Aufnahme bis zu vier Bilder an, was bis zu viermal mehr kostet als die Erkennung allein, und die Nachricht kommt, sobald er es sieht.',
+  notify_only_off: 'Schalten Sie zuerst Einstellungen → Erkennung ein. Bis dahin kommt eine Nachricht bei jeder Bewegung.',
+  pre_buffer_hint: 'Wie viel von vor der Bewegung zum Clip gehört. Es liegt im Speicher.',
+  post_record_hint: 'Der Clip endet, wenn sich so lange nichts bewegt. Weniger ergibt mehr kurze Clips.',
+  max_clip_hint: 'Eine längere Aufnahme geht ohne Lücke im nächsten Clip weiter.',
+  min_bytes_hint: 'Kleinere Bilder zählen nie als Bewegung. Erhöhen, wenn nächtliches Rauschen Aufnahmen auslöst.',
+  consecutive_hint: 'Wie viele hintereinander Bewegung sind. Mehr übergeht kurzes Aufblitzen, reagiert aber später.',
+  jpeg_interval_hint: 'Wie oft im Schnappschuss-Modus Bilder verglichen werden. Öfter kostet go2rtc mehr, da es für jedes ffmpeg startet.',
+  jpeg_threshold_hint: 'Wie viel heller oder dunkler eine Stelle werden muss, um als verändert zu gelten. Höher übergeht mehr Rauschen.',
+  jpeg_area_hint: 'Wie viel vom Bild sich ändern muss, um Bewegung zu sein. Höher übergeht Kleines.',
+  main_stream_hint: 'Was aufgenommen und in HD abgespielt wird, mit dem Namen aus go2rtc.',
+  detect_stream_hint: 'Ein kleinerer Stream derselben Kamera spart Daten und Arbeit. Leer bedeutet den aufgenommenen.',
+  nvr_name_hint: 'Steht oben auf der Seite und in Nachrichten.',
   manual: 'Manuell',
   continuous: 'Durchgehend',
-  tapo: 'Tapo',
   record: 'Jetzt aufnehmen',
   record_stop: 'Aufnahme beenden',
   snapshot: 'Schnappschuss',
@@ -128,7 +177,7 @@ export const texts = {
   keeping: 'Aufnahme wird kopiert…',
   kept: 'Dauerhaft im NVR gespeichert',
   auto: 'Automatisch',
-  extras: 'Zeitraffer, Sprechen und Schwenken',
+  extras: 'Zeitraffer, Erkennung, Sprechen, Schwenken',
   timelapse: 'Zeitraffer',
   cmp: 'Damals und heute',
   cmp_then: 'Damals',
@@ -428,6 +477,10 @@ export const texts = {
   lang_system: 'Wie auf diesem Gerät',
   device_hint: 'Design und Sprache gelten nur für dieses Gerät.',
   about_line: 'Aufnahmen: {n} · Speicher: {mb} MB',
+  about_cpu: 'Prozessor: jetzt {now}, im Schnitt {average}',
+  about_cpu_average: 'Prozessor: im Schnitt {average}',
+  about_core: '{n} % eines Kerns',
+  about_older: 'Die Erkennung sieht ältere Clips durch, noch {n}',
 
   storage: 'Speicherplatz',
   storage_path: 'Ordner für Aufnahmen',
@@ -464,6 +517,19 @@ export const texts = {
   show_all: 'Alles zeigen',
   show_less: 'Weniger zeigen',
 
+  debug: 'Zugriff zur Fehlersuche',
+  debug_open: 'Einen Computer anfragen lassen',
+  debug_tip: 'Dreimal tippen öffnet den Zugriff zur Fehlersuche',
+  debug_taps: 'So oft noch tippen, um den Zugriff zur Fehlersuche zu öffnen: {n}',
+  debug_wait: 'Es wird höchstens 10 Minuten darauf gewartet, dass ein Computer anfragt.',
+  debug_code: 'Nur erlauben, wenn er den Code {code} zeigt',
+  debug_hint: 'Wenn etwas falsch erkannt wird oder ein Clip fehlt, kann ein Computer in Ihrem Netzwerk Clips, Vorschaubilder, das Erkannte und den Zustand der Kameras lesen, auch ein KI-Assistent darauf. Er bekommt weder Videos noch Passwörter oder Benutzer und ändert nichts. Nach 7 Tagen endet das von selbst.',
+  debug_until: 'Darf bis {date} lesen',
+  debug_on: '{address} darf lesen',
+  debug_allow: 'Für 7 Tage erlauben',
+  debug_stop: 'Beenden',
+  did_debug: 'Zugriff zur Fehlersuche erlaubt: {name}',
+  did_debug_off: 'Zugriff zur Fehlersuche beendet',
   did_settings: 'Einstellungen geändert',
   did_fast_on: 'Schneller Zeitraffer gestartet: {name}',
   did_fast_plan: 'Schneller Zeitraffer geplant: {name}',
@@ -634,6 +700,65 @@ export const texts = {
 };
 
 export const news = {
+  '2.29.0': [
+    '<b>Auch Personen direkt vor der Kamera werden erkannt</b>, und viel mehr Katzen im Dunkeln.',
+    '<b>Eine Katze von hinten gilt seltener als Person.</b> Jede Kamera lernt, ob sie vor allem Tiere sieht.',
+  ],
+  '2.28.0': [
+    '<b>Im Dunkeln werden viel mehr Tiere erkannt.</b> Was schwer zu erkennen ist, zählt, wenn genau das sich bewegt hat.',
+    '<b>Der Zugriff zur Fehlersuche</b> ist eine normale Karte in den Einstellungen mit einem Knopf.',
+  ],
+  '2.27.0': [
+    '<b>Die App öffnet sich fast doppelt so schnell</b> und die Wiedergabe belastet ein Handy viel weniger.',
+    '<b>Weniger Last für den NVR:</b> ein schneller Start auch mit vielen Aufnahmen und weniger Speicherbedarf.',
+  ],
+  '2.26.0': [
+    '<b>Ein KI-Assistent hilft bei der Fehlersuche.</b> Der Zugriff zur Fehlersuche ist jetzt auch ein MCP-Server, der nur liest.',
+  ],
+  '2.25.0': [
+    '<b>Katzen werden seltener für Personen gehalten</b>, und ein Stuhl, der wie jemand aussieht, zählt nur, wenn sich dort etwas bewegt hat.',
+    '<b>Die Pfeile für einzelne Bilder</b> funktionieren auf jedem Telefon und zeigen die genaue Zeit.',
+    '<b>Kameras unterscheidet ein sehr zarter Hintergrund</b> statt Punkten.',
+    '<b>Zugriff zur Fehlersuche</b> erscheint nach dreimaligem Tippen auf die Version in den Einstellungen und lässt einen Computer Clips und das Erkannte lesen, wenn etwas nicht stimmt.',
+  ],
+  '2.24.0': [
+    '<b>Aufnahmen zeigen die letzten 24 Stunden</b>, der Abend verschwindet also nicht um Mitternacht.',
+  ],
+  '2.23.0': [
+    '<b>Der Verlauf lädt nicht immer wieder neu</b>, und die Wiedergabe hält deshalb nicht an.',
+  ],
+  '2.22.0': [
+    '<b>Die Erkennung irrt sich viel seltener</b> und hält eine Person nicht für ein Fahrzeug. Was unsicher ist, sieht sie sich noch einmal aus der Nähe an.',
+  ],
+  '2.21.0': [
+    '<b>Fahrzeuge nach Farbe</b>: Wählen Sie im Filter Fahrzeug, daneben erscheinen die Farben.',
+    '<b>Das ist keine Person</b> im Menü eines Clips korrigiert eine falsche Markierung, auch in ähnlichen Clips.',
+    '<b>Die Erkennung lernt selbst</b>, was immer gleich aussieht und niemand ist.',
+  ],
+  '2.20.0': [
+    '<b>Die Einstellungen sind live.</b> Prozessor, Speicher, Clips und Festplatte ändern sich vor Ihren Augen.',
+  ],
+  '2.19.0': [
+    '<b>Die Erkennung lässt sich bei älteren Clips Zeit</b>. Statt eines ganzen Kerns braucht sie etwa ein Zehntel.',
+  ],
+  '2.18.0': [
+    '<b>Kein Fehler 401 mehr</b> nach der Rückkehr in die App. Der NVR wartet, bis Home Assistant ihn wieder zulässt, und bleibt, wo Sie waren.',
+    '<b>Die Einstellungen zeigen die Prozessorlast</b> ganz unten, nur die des NVR.',
+  ],
+  '2.17.0': [
+    '<b>Die Zeitachse hat die Farben der Kameras</b>, ebenso Live. Was ein Clip zeigt, sagt ein Symbol: Person, Fahrzeug, Tier oder Bewegung.',
+    '<b>Die Erkennung sieht viel mehr</b>, vor allem Personen in der Ferne. Nach dem Update sieht sie sich die Clips des letzten Tages erneut an.',
+  ],
+  '2.16.0': [
+    '<b>Erkennung</b> sagt, ob ein Clip eine Person, ein Tier oder ein Fahrzeug und dessen Farbe zeigt, mit einem Filter dafür. Sie ist aus, einschalten in Einstellungen → Erkennung.',
+    '<b>Ein geparktes Fahrzeug</b> steht beim Livebild, mit der Zeit seit wann. Clips werden seinetwegen nicht markiert.',
+    '<b>Nachrichten nur über Personen</b>, Fahrzeuge oder Tiere wählen Sie in Einstellungen → Benachrichtigungen.',
+    '<b>Erklärungen</b> stehen jetzt bei jeder Einstellung von Aufnahme und Kameras.',
+  ],
+  '2.15.0': [
+    '<b>Ein Klick auf ein Ereignis</b> öffnet nur seine Kamera, egal was vorher zu sehen war.',
+    '<b>Der Knopf oben in den Aufnahmen</b> ist nur da, wenn er irgendwohin führt. Kommen neue Clips, nennt er ihre Zahl und spielt sie ab dem ersten.',
+  ],
   '2.14.0': [
     '<b>Halten Sie das Bild</b> einer Aufnahme, läuft sie doppelt so schnell. <b>Ziehen Sie es zur Seite</b>, bewegen Sie sich durch die Zeit, auch über mehrere Clips.',
     '<b>Schnelle Wiedergabe wartet weniger</b>, wenn Sie unterwegs sind, und es gibt neu 1,5×.',
@@ -775,6 +900,18 @@ export const help = {
       <li><b>Speicher leeren</b> löscht alle Aufnahmen oder die einer Kamera. Vorher wird gefragt.</li>
       <li>Ein anderer <b>Ordner</b> gilt für neue Aufnahmen, die alten bleiben, wo sie sind.</li>
       <li><b>Einstellungen → Sicherung der Einstellungen</b> speichert Kameras, Zonen und Benutzer in eine Datei und holt sie zurück.</li>
+    </ul>`],
+  recognition: ['Personen, Tiere und Fahrzeuge', `
+    <ul>
+      <li><b>Einstellungen → Erkennung</b> markiert Clips danach, was sie zeigen. Sie ist standardmäßig aus, da sie das Aufwendigste hier ist, und jede Auswahl sagt, was sie kostet.</li>
+      <li><b>Aufnahmen</b> und <b>Ereignisse</b> haben dann einen Filter für Personen, Tiere und Fahrzeuge, diese auch nach Farbe.</li>
+      <li>Ein <b>geparktes Fahrzeug</b> markiert keine Clips. Sie sehen es beim Livebild, mit seiner Farbe und der Zeit, seit wann es dort steht.</li>
+      <li>In einem schwarz-weißen Nachtbild ist die Farbe nicht bekannt. Kleines, Entferntes oder halb Verdecktes kann übersehen werden.</li>
+      <li>Eine <b>falsche Markierung</b> korrigieren Sie im Menü des Clips: <b>Das ist keine Person</b>. Sie verschwindet auch aus ähnlichen Clips, und was stundenlang gleich aussieht, lernt die Erkennung selbst.</li>
+      <li>Eine Katze von hinten sieht aus wie jemand in der Ferne. Wo eine Kamera fast nur Tiere sieht, gilt deshalb auch eine kleine unsichere Person als Tier.</li>
+      <li>Sie irrt sich weiter? Der <b>Zugriff zur Fehlersuche</b> in den Einstellungen lässt einen Computer in Ihrem Netzwerk 7 Tage lang Clips, Vorschaubilder und das Erkannte lesen, damit jemand, der Ihnen hilft, den Grund findet.</li>
+      <li>Auch ein <b>KI-Assistent</b> wie Claude kann den Grund suchen: Der NVR ist auch ein MCP-Server, nur zum Lesen. Wie man ihn verbindet, steht in der Dokumentation.</li>
+      <li><b>Einstellungen → Benachrichtigungen</b> können zum Beispiel nur über Personen Nachrichten senden.</li>
     </ul>`],
   people: ['Andere Personen und Benachrichtigungen', `
     <ul>

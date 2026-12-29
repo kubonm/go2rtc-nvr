@@ -319,6 +319,9 @@ func TestKeepTapoClip(t *testing.T) {
 	}
 	before := r.files(t)
 	source := r.store.List(RecordingFilter{})[0]
+	if n := len(r.store.List(RecordingFilter{Trigger: triggerMotion})); n != 1 || len(r.store.List(RecordingFilter{Trigger: triggerManual})) != 0 {
+		t.Errorf("%d clips are found as motion", n)
+	}
 
 	rec, err := r.store.Keep(source.ID)
 	if err != nil {

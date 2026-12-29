@@ -4,8 +4,11 @@ import { pref } from './util.js';
 
 const SLOP = 8, EDGE = 4; // pixels
 
-/** key is where the place is stored. bottom() is the lowest edge in the window that it may reach; it may be below its box.
-   *  fixed() says whether a finger that moves means something else now. */
+/**
+ * key is where the place is stored. bottom() is the lowest edge in the window that it
+ * may reach; it may be below its box. fixed() says whether a finger that moves means
+ * something else now.
+ */
 export class Floating {
   #start = null; #dragged = false;
 

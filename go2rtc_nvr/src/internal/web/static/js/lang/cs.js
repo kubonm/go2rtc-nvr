@@ -16,6 +16,7 @@ export const texts = {
   yesterday: 'Včera',
   tomorrow: 'Zítra',
   new: 'Nové',
+  new_n: 'Nové: {n}',
   undo: 'Vrátit zpět',
   cancel: 'Zrušit',
   save: 'Uložit',
@@ -59,6 +60,7 @@ export const texts = {
   unsupported: 'Tento prohlížeč neumí přehrát {codec}. Nahrávání se to netýká.',
   no_mse: 'Tento prohlížeč nepodporuje živé video.',
   err_go2rtc: 'go2rtc neodpovídá.',
+  err_session: 'Home Assistant tuto stránku nepustil. Otevřete panel znovu.',
   err_password: 'go2rtc odmítlo heslo.',
   err_stream: 'go2rtc tento stream nezná.',
   err_camera: 'Kamera neodpovídá.',
@@ -68,9 +70,56 @@ export const texts = {
   err_other: 'Něco není v pořádku.',
   retrying: '{error} Zkouším znovu…',
   motion: 'Pohyb',
+  person: 'Osoba',
+  animal: 'Zvíře',
+  vehicle: 'Vozidlo',
+  vehicles: 'Vozidla',
+  vehicle_red: 'Červené vozidlo',
+  vehicle_orange: 'Oranžové vozidlo',
+  vehicle_yellow: 'Žluté vozidlo',
+  vehicle_green: 'Zelené vozidlo',
+  vehicle_blue: 'Modré vozidlo',
+  vehicle_black: 'Černé vozidlo',
+  vehicle_grey: 'Šedé vozidlo',
+  vehicle_white: 'Bílé vozidlo',
+  stands_since: '{what}, stojí tu od {when}',
+  recognition: 'Rozpoznávání',
+  rec_on: 'Rozpoznávat, co je na klipu',
+  rec_on_hint: 'Ve výchozím stavu vypnuto, protože je to nejnáročnější věc v aplikaci. NVR se podívá na náhled, který každý klip stejně má. Trvá to asi 0,2 s jednoho jádra procesoru na klip, na slabém počítači pár sekund, a mezi klipy nic. Vše zůstává na tomto zařízení.',
+  rec_people: 'Osoby',
+  rec_people_hint: 'Řekne, že je tam člověk, ne kdo to je. Někoho malého, daleko nebo napůl skrytého může přehlédnout.',
+  rec_animals: 'Zvířata',
+  rec_animals_hint: 'Kočky, psi, ptáci a hospodářská zvířata. Malá v noci často uniknou.',
+  rec_vehicles: 'Vozidla a jejich barva',
+  not_person: 'Toto není osoba',
+  not_animal: 'Toto není zvíře',
+  not_vehicle: 'Toto není vozidlo',
+  corrected: 'Opraveno',
+  corrected_n: 'Opraveno, i v podobných klipech: {n}',
+  rec_learned: 'Naučené omyly: {n}',
+  rec_learned_hint: 'Co jste opravili a co celé hodiny vypadá úplně stejně. Klipy už to neoznačuje.',
+  forget: 'Zapomenout',
+  rec_vehicles_hint: 'Klip dostane značku, jen když vozidlo přijelo, odjelo nebo se hýbe. Zaparkované se ukáže u živého obrazu i s časem, odkdy stojí. Černobílý noční obraz barvy nemá, proto zůstává naposledy známá.',
+  rec_thorough: 'Dívat se důkladněji',
+  rec_thorough_hint: 'Podívá se až na pět obrázků z klipu místo jednoho, takže mu méně uteče, ale práce je až pětkrát víc. Klipy z kamer Tapo mají obrázek jen jeden.',
+  rec_differs: 'Vlastní volbu mají: {names}',
+  rec_own: 'Co hledat, se volí pro všechny kamery v Nastavení → Rozpoznávání. Vypněte ho tam, kde ho netřeba, například na chodbě se stálým pohybem.',
+  notify_only: 'Upozornit jen na',
+  notify_only_hint: 'Bez výběru přijde zpráva o každém pohybu. S výběrem si NVR během nahrávání klipu prohlédne až čtyři obrázky, což stojí až čtyřikrát víc než samotné rozpoznávání, a zpráva přijde, až to uvidí.',
+  notify_only_off: 'Nejdřív zapněte Nastavení → Rozpoznávání. Do té doby přijde zpráva o každém pohybu.',
+  pre_buffer_hint: 'Kolik z doby před pohybem patří ke klipu. Drží se v paměti.',
+  post_record_hint: 'Klip skončí, když se takto dlouho nic nepohne. Méně znamená více krátkých klipů.',
+  max_clip_hint: 'Delší nahrávka pokračuje dalším klipem bez mezery.',
+  min_bytes_hint: 'Menší snímky se nikdy nepočítají jako pohyb. Zvyšte, pokud nahrávání spouští noční šum.',
+  consecutive_hint: 'Kolik za sebou znamená pohyb. Více ignoruje krátké záblesky, ale zareaguje později.',
+  jpeg_interval_hint: 'Jak často se porovnávají obrázky v režimu snímků. Častěji stojí go2rtc více, protože na každý spouští ffmpeg.',
+  jpeg_threshold_hint: 'O kolik musí místo zesvětlat nebo ztmavnout, aby se počítalo jako změněné. Vyšší číslo ignoruje více šumu.',
+  jpeg_area_hint: 'Jaká část obrazu se musí změnit, aby to byl pohyb. Vyšší číslo ignoruje malé věci.',
+  main_stream_hint: 'Co se nahrává a přehrává v HD, s názvem jako v go2rtc.',
+  detect_stream_hint: 'Menší stream téže kamery šetří data i výkon. Prázdné znamená nahrávaný stream.',
+  nvr_name_hint: 'Ukazuje se nahoře na stránce a v upozorněních.',
   manual: 'Ručně',
   continuous: 'Nepřetržitě',
-  tapo: 'Tapo',
   record: 'Nahrávat',
   record_stop: 'Zastavit nahrávání',
   snapshot: 'Snímek',
@@ -128,7 +177,7 @@ export const texts = {
   keeping: 'Kopíruji záznam…',
   kept: 'Záznam je natrvalo uložený v NVR',
   auto: 'Automaticky',
-  extras: 'Časosběr, mluvení a otáčení',
+  extras: 'Časosběr, rozpoznávání, mluvení, otáčení',
   timelapse: 'Časosběr',
   cmp: 'Tehdy a teď',
   cmp_then: 'Tehdy',
@@ -428,6 +477,10 @@ export const texts = {
   lang_system: 'Stejný jako v zařízení',
   device_hint: 'Motiv a jazyk platí jen pro toto zařízení.',
   about_line: 'Nahrávky: {n} · paměť: {mb} MB',
+  about_cpu: 'Procesor: teď {now}, průměrně {average}',
+  about_cpu_average: 'Procesor: průměrně {average}',
+  about_core: '{n} % jádra',
+  about_older: 'Rozpoznávání prochází starší klipy, zbývá {n}',
 
   storage: 'Úložiště',
   storage_path: 'Složka pro nahrávky',
@@ -464,6 +517,19 @@ export const texts = {
   show_all: 'Zobrazit všechno',
   show_less: 'Zobrazit méně',
 
+  debug: 'Přístup pro ladění',
+  debug_open: 'Nechat počítač zeptat se',
+  debug_tip: 'Ťukněte třikrát a otevře se přístup pro ladění',
+  debug_taps: 'Do otevření přístupu pro ladění zbývá ťuknutí: {n}',
+  debug_wait: 'Čeká se, až se počítač zeptá, nejvýše 10 minut.',
+  debug_code: 'Povolte, jen když ukazuje kód {code}',
+  debug_hint: 'Když se něco rozpozná špatně nebo chybí klip, jeden počítač z vaší sítě může číst klipy, náhledy, co se rozpoznalo a stav kamer, i AI asistent na něm. Nedostane video, hesla ani uživatele a nic nezmění. Po 7 dnech se to samo vypne.',
+  debug_until: 'Může číst do {date}',
+  debug_on: 'Čte {address}',
+  debug_allow: 'Povolit na 7 dní',
+  debug_stop: 'Ukončit',
+  did_debug: 'Povolen přístup pro ladění: {name}',
+  did_debug_off: 'Přístup pro ladění ukončen',
   did_settings: 'Změněno nastavení',
   did_fast_on: 'Spuštěn rychlý časosběr: {name}',
   did_fast_plan: 'Naplánován rychlý časosběr: {name}',
@@ -634,6 +700,65 @@ export const texts = {
 };
 
 export const news = {
+  '2.29.0': [
+    '<b>Pozná i lidi těsně u kamery</b> a mnohem víc koček ve tmě.',
+    '<b>Kočka zezadu je méně často osobou.</b> Každá kamera se učí, jestli vidí hlavně zvířata.',
+  ],
+  '2.28.0': [
+    '<b>Ve tmě pozná mnohem víc zvířat.</b> Co se těžko rozeznává, se počítá tehdy, když se pohnulo právě to.',
+    '<b>Přístup pro ladění</b> je normální karta v Nastavení s tlačítkem.',
+  ],
+  '2.27.0': [
+    '<b>Aplikace se otevírá téměř dvakrát rychleji</b> a přehrávání telefon zatíží mnohem méně.',
+    '<b>Menší zátěž pro NVR:</b> rychlý start i s množstvím nahrávek a méně paměti.',
+  ],
+  '2.26.0': [
+    '<b>S hledáním chyb pomůže AI asistent.</b> Přístup pro ladění je teď i MCP server, který jen čte.',
+  ],
+  '2.25.0': [
+    '<b>Kočka se méně často označí jako osoba</b> a židle, která se někomu podobá, se počítá jen tehdy, když se na ní něco pohnulo.',
+    '<b>Šipky po jednom snímku</b> fungují na každém telefonu a ukážou přesný čas.',
+    '<b>Kamery rozlišuje velmi jemné podbarvení</b> místo teček.',
+    '<b>Přístup pro ladění</b> se ukáže po třech ťuknutích na verzi v Nastavení a dovolí jednomu počítači číst klipy a co se rozpoznalo, když je něco špatně.',
+  ],
+  '2.24.0': [
+    '<b>Záznamy ukazují posledních 24 hodin</b>, takže večer po půlnoci nezmizí.',
+  ],
+  '2.23.0': [
+    '<b>Historie se nenačítá pořád dokola</b> a přehrávání se kvůli ní nezastaví.',
+  ],
+  '2.22.0': [
+    '<b>Rozpoznávání se mýlí mnohem méně</b> a neřekne o osobě, že je vozidlo. Na co si není jisté, to si prohlédne ještě jednou zblízka.',
+  ],
+  '2.21.0': [
+    '<b>Vozidla podle barvy</b>: ve filtru zvolte Vozidlo a vedle se ukážou barvy.',
+    '<b>Toto není osoba</b> v nabídce klipu opraví špatnou značku, i v podobných klipech.',
+    '<b>Rozpoznávání se samo učí</b>, co vypadá pořád stejně a nikdo to není.',
+  ],
+  '2.20.0': [
+    '<b>Nastavení je živé.</b> Procesor, paměť, klipy i disk se mění přímo před vámi.',
+  ],
+  '2.19.0': [
+    '<b>Rozpoznávání u starších klipů nespěchá</b>. Místo celého jádra bere asi desetinu.',
+  ],
+  '2.18.0': [
+    '<b>Konec chyby 401</b> po návratu do aplikace. NVR počká, až ho Home Assistant znovu pustí, a zůstane tam, kde jste byli.',
+    '<b>Nastavení ukazují vytížení procesoru</b> úplně dole, jen samotným NVR.',
+  ],
+  '2.17.0': [
+    '<b>Časová osa má barvy kamer</b> a stejně i Živě. Co je na klipu, ukáže ikona: osoba, vozidlo, zvíře nebo pohyb.',
+    '<b>Rozpoznávání vidí mnohem víc</b>, hlavně lidi v dálce. Po aktualizaci se znovu podívá na klipy za poslední den.',
+  ],
+  '2.16.0': [
+    '<b>Rozpoznávání</b> řekne, zda je na klipu osoba, zvíře nebo vozidlo a jakou má barvu, a dá se podle toho filtrovat. Je vypnuté, zapnete ho v Nastavení → Rozpoznávání.',
+    '<b>Zaparkované vozidlo</b> vidíte u živého obrazu i s časem, odkdy tam stojí. Klipy kvůli němu značku nedostávají.',
+    '<b>Upozornění jen na osoby</b>, vozidla nebo zvířata si zvolíte v Nastavení → Upozornění.',
+    '<b>Vysvětlivky</b> jsou nyní u každé volby nahrávání i kamery.',
+  ],
+  '2.15.0': [
+    '<b>Kliknutí na událost</b> otevře jen její kameru, ať jste předtím sledovali cokoli.',
+    '<b>Tlačítko nahoře v Záznamech</b> vidíte, jen když má kam vést. Když přibudou klipy, řekne kolik a pustí je od prvního.',
+  ],
   '2.14.0': [
     '<b>Podržte obraz</b> záznamu a půjde dvojnásobně rychle. <b>Potáhněte po něm</b> do strany a posunete se v čase, i přes více klipů.',
     '<b>Rychlé přehrávání méně čeká</b>, když jste mimo domov, a přibyla rychlost 1,5×.',
@@ -775,6 +900,18 @@ export const help = {
       <li><b>Vyčistit disk</b> smaže všechny nahrávky nebo nahrávky jedné kamery. Nejdřív se zeptá.</li>
       <li>Jiná <b>složka</b> platí pro nové nahrávky, staré zůstanou, kde jsou.</li>
       <li><b>Nastavení → Záloha nastavení</b> uloží kamery, zóny a uživatele do souboru a umí je z něj vrátit.</li>
+    </ul>`],
+  recognition: ['Osoby, zvířata a vozidla', `
+    <ul>
+      <li><b>Nastavení → Rozpoznávání</b> označí klipy podle toho, co na nich je. Ve výchozím stavu je vypnuté, protože je to tu nejnáročnější věc, a každá volba říká, kolik stojí.</li>
+      <li><b>Záznamy</b> a <b>Události</b> pak mají filtr na osoby, zvířata a vozidla, ta i podle barvy.</li>
+      <li><b>Zaparkované vozidlo</b> klipy neoznačuje. Vidíte ho u živého obrazu i s barvou a časem, odkdy tam stojí.</li>
+      <li>V černobílém nočním obrazu barvu nezná. Malé, vzdálené nebo napůl skryté věci může přehlédnout.</li>
+      <li><b>Špatnou značku</b> opravíte v nabídce klipu: <b>Toto není osoba</b>. Zmizí i z podobných klipů a co celé hodiny vypadá stejně, to se naučí samo.</li>
+      <li>Kočka zezadu vypadá jako člověk v dálce. Kde kamera vidí skoro jen zvířata, označí proto jako zvíře i malou nejistou osobu.</li>
+      <li>Mýlí se pořád? <b>Přístup pro ladění</b> v Nastavení dovolí jednomu počítači z vaší sítě 7 dní číst klipy, náhledy a co se rozpoznalo, aby ten, kdo vám pomáhá, našel příčinu.</li>
+      <li>Příčinu může hledat i <b>AI asistent</b>, například Claude: NVR je i MCP server, jen pro čtení. Jak ho připojit, je v dokumentaci.</li>
+      <li><b>Nastavení → Upozornění</b> může posílat zprávy například jen o osobách.</li>
     </ul>`],
   people: ['Další lidé a upozornění', `
     <ul>

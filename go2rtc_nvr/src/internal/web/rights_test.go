@@ -23,6 +23,7 @@ type ingress struct {
 	t       *testing.T
 	handler http.Handler
 	cfg     *config.Config
+	server  *Server
 }
 
 func (i ingress) as(id, groups, method, path, body string) (int, string) {
@@ -87,7 +88,8 @@ func newIngress(t *testing.T) ingress {
 	mgr := nvr.NewManager(cfg, store, client)
 	mgr.SyncCameras()
 	t.Cleanup(mgr.Stop)
-	return ingress{t, NewServer(cfg, store, mgr, client, "test").WithHomeAssistant(false).Handler(), cfg}
+	server := NewServer(cfg, store, mgr, client, "test").WithHomeAssistant(false)
+	return ingress{t, server.Handler(), cfg, server}
 }
 
 func names(t *testing.T, body, list, key string) []string {
@@ -152,6 +154,9 @@ func TestRightsPerCamera(t *testing.T) {
 	i.want("ann", users, "GET", "/api/recordings/clip_hall/video.mp4", "", 404)
 	i.want("ann", users, "GET", "/api/recordings/clip_hall/thumb.jpg", "", 404)
 	i.want("ann", users, "PUT", "/api/recordings/clip_yard", `{"locked":true}`, 403)
+	i.want("ann", users, "POST", "/api/recognition/lessons", `{"ids":["clip_yard"],"kind":"person"}`, 403)
+	i.want("ann", users, "DELETE", "/api/recognition/lessons", "", 403)
+	i.want("ann", users, "DELETE", "/api/recognition/lessons/x", "", 404)
 	i.want("ann", users, "DELETE", "/api/recordings/clip_yard", "", 403)
 	i.want("ann", users, "GET", "/api/cameras/hall/ws", "", 404)
 	i.want("ann", users, "GET", "/api/cameras/hall/snapshot.jpg", "", 404)
@@ -415,5 +420,39 @@ func TestStreamState(t *testing.T) {
 	i.want("boss", "system-admin", "GET", "/api/cameras/unknown/stream", "", 404)
 	if s := i.want("boss", "system-admin", "GET", "/api/cameras/yard/stream", "", 200); !strings.Contains(s, `"error":`) || !strings.Contains(s, `"found":false`) {
 		t.Errorf("state = %s", s)
+	}
+}
+
+// Everything that is told about a camera is only for those who may see it.
+func TestEventsRespectRights(t *testing.T) {
+	t.Parallel()
+	ann := access{user: config.User{ID: "ann", Level: config.LevelNone, Cameras: map[string]config.Level{"yard": config.LevelView, "cellar": config.LevelLive}}}
+	last := time.Now()
+	fast := &nvr.FastProgress{Error: "http://10.0.0.9 does not answer"}
+	for _, c := range []struct {
+		name string
+		ev   nvr.Event
+		want bool
+	}{
+		{"a clip of her camera", nvr.RecordingEvent(nvr.EventRecordingSaved, nvr.Recording{CameraID: "yard"}), true},
+		{"a clip of a live camera", nvr.RecordingEvent(nvr.EventRecordingSaved, nvr.Recording{CameraID: "cellar"}), false},
+		{"a changed clip of another camera", nvr.RecordingEvent(nvr.EventRecordingChanged, nvr.Recording{CameraID: "hall"}), false},
+		{"a clip without the ID outside", nvr.Event{Type: nvr.EventRecordingSaved, Recording: &nvr.Recording{CameraID: "hall"}}, false},
+		{"the status of a live camera", nvr.Event{Type: nvr.EventCameraStatus, Camera: &nvr.CameraStatus{ID: "cellar", LastError: "secret", Fast: fast}}, true},
+		{"the status of another camera", nvr.Event{Type: nvr.EventCameraStatus, Camera: &nvr.CameraStatus{ID: "hall"}}, false},
+		{"what she has seen", nvr.Event{Type: nvr.EventSeen, User: "ann", Seen: &last}, true},
+		{"what somebody else has seen", nvr.Event{Type: nvr.EventSeen, User: "bob", Seen: &last}, false},
+		{"that there is something new", nvr.Event{Type: nvr.EventRecordingSaved}, true},
+	} {
+		ev, got := ann.event(c.ev)
+		if got != c.want {
+			t.Errorf("%s: %v, want %v", c.name, got, c.want)
+		}
+		if got && ev.Camera != nil && (ev.Camera.LastError != "" || ev.Camera.Fast.Error != "") {
+			t.Errorf("%s tells an address", c.name)
+		}
+	}
+	if fast.Error == "" {
+		t.Error("the event of the others was changed, too")
 	}
 }

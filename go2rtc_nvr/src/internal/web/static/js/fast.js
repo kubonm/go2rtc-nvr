@@ -1,6 +1,6 @@
 // The dialogs that start and list fast timelapses: a picture every few seconds for some
 // hours, of a storm or of building work, at once or later. The NVR ends it by itself.
-import { addDays, api, attempt, bytes, clockShort, dayName, dayStart, h, icon, iconButton, pref, stamp, toast, url } from './util.js';
+import { addDays, api, attempt, bytes, cameraPath, clockShort, dayName, dayStart, h, icon, iconButton, pref, stamp, toast, url } from './util.js';
 import { t } from './i18n.js';
 import { can } from './state.js';
 import { confirmDialog, field, openDialog, select } from './dialogs.js';
@@ -39,10 +39,10 @@ export function openFast({ cams, cam, started }) {
     title: t('fast'), submit: t('fast_start'), cls: 'confirm',
     body: h('div', { class: 'form' }, cams.length > 1 && field(t('camera'), camera), field(t('fast_interval'), every), field(t('fast_length'), hours), field(t('fast_begins'), later), at,
       h('div', { class: 'full' }, sum, h('p', { class: 'hint' }, t('fast_hint')))),
-    onSubmit: () => attempt(async () => {
+    onSubmit: async () => {
       let run;
       try {
-        run = await api.post(`api/cameras/${encodeURIComponent(camera.value)}/fast`, { from: later.value ? new Date(start.value).toISOString() : undefined, seconds: Number(every.value), minutes: hours.value * 60 });
+        run = await api.post(cameraPath(camera.value, '/fast'), { from: later.value ? new Date(start.value).toISOString() : undefined, seconds: Number(every.value), minutes: hours.value * 60 });
       } catch (err) {
         if (err.status === 409) throw new Error(t('fast_busy'));
         throw err;
@@ -50,8 +50,7 @@ export function openFast({ cams, cam, started }) {
       pref.set('tl.fast', { every: Number(every.value), hours: Number(hours.value) });
       toast(run.planned ? t('fast_planned', { time: when(Date.parse(run.from)) }) : t('fast_started'));
       started(camera.value, run);
-      return true;
-    }).then(done => done === true),
+    },
   });
 }
 
@@ -62,7 +61,7 @@ export function openFast({ cams, cam, started }) {
 export const openRuns = ({ cams, open, total, gone = () => {} }) => attempt(async () => {
   const names = new Map(cams.map(c => [c.id, c]));
   let runs = (await api.get('api/fast')).runs.filter(r => names.has(r.camera_id));
-  const path = r => `api/cameras/${encodeURIComponent(r.camera_id)}/fast/${r.id}`;
+  const path = r => cameraPath(r.camera_id, `/fast/${r.id}`);
   const box = h('div', { class: 'list bin runs' });
   const remove = r => attempt(async () => {
     if (!await confirmDialog(t('fast_delete'), t('fast_delete_text', { n: r.pictures }), t('delete'))) return;

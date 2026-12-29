@@ -210,7 +210,9 @@ func (a access) status(st nvr.CameraStatus) nvr.CameraStatus {
 	if !a.admin() {
 		st.ServerID, st.ServerName, st.LastError = "", "", ""
 		if st.Fast != nil {
-			st.Fast.Error = "" // a copy of its own
+			fast := *st.Fast // others get the same event
+			fast.Error = ""
+			st.Fast = &fast
 		}
 	}
 	return st

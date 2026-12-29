@@ -12,6 +12,8 @@ import (
 	"go2rtc-nvr/internal/nvr"
 )
 
+var started = time.Now()
+
 func (s *Server) health(w http.ResponseWriter, r *http.Request) error {
 	snap := s.cfg.Snapshot()
 	if !from(r).admin() {
@@ -35,6 +37,9 @@ func (s *Server) health(w http.ResponseWriter, r *http.Request) error {
 		"stats":          s.store.Stats(),
 		"mem_mb":         float64(ms.Alloc) / (1 << 20),
 		"sys_mb":         float64(ms.Sys) / (1 << 20),
+		"cpu_seconds":    cpuTime().Seconds(), // of one core, since the start
+		"up_seconds":     time.Since(started).Seconds(),
+		"catching_up":    s.mgr.CatchingUp(),
 		"goroutines":     runtime.NumGoroutine(),
 		"server_time":    time.Now(),
 	})
@@ -84,19 +89,9 @@ func (s *Server) events(w http.ResponseWriter, r *http.Request) {
 		case <-r.Context().Done():
 			return
 		case ev := <-ch:
-			need := config.LevelView
-			if ev.Type == nvr.EventCameraStatus {
-				need = config.LevelLive
-			}
-			if ev.Type == nvr.EventSeen && ev.User != a.user.ID {
+			ev, concerns := a.event(ev)
+			if !concerns {
 				continue
-			}
-			if ev.CameraID != "" && !a.allows(ev.CameraID, need) {
-				continue
-			}
-			if ev.Camera != nil {
-				st := a.status(*ev.Camera)
-				ev.Camera = &st
 			}
 			err = send(ev)
 		case <-recheck:
@@ -115,6 +110,22 @@ func (s *Server) events(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// event returns what the visitor may know of an event, and whether it is for them.
+func (a access) event(ev nvr.Event) (nvr.Event, bool) {
+	if ev.Type == nvr.EventSeen {
+		return ev, ev.User == a.user.ID
+	}
+	if ev.Camera != nil {
+		st := a.status(*ev.Camera)
+		ev.Camera = &st
+		return ev, a.allows(st.ID, config.LevelLive)
+	}
+	if ev.Recording != nil {
+		return ev, a.allows(ev.Recording.CameraID, config.LevelView)
+	}
+	return ev, true
+}
+
 func (s *Server) getConfig(w http.ResponseWriter, r *http.Request) error {
 	snap := s.cfg.Snapshot()
 	return ok(w, map[string]any{
@@ -124,6 +135,7 @@ func (s *Server) getConfig(w http.ResponseWriter, r *http.Request) error {
 		"servers":     serverList(snap),
 		"defaults":    snap.Defaults,
 		"cameras":     snap.Cameras,
+		"lessons":     s.mgr.Lessons(),
 	})
 }
 

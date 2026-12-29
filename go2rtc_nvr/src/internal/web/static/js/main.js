@@ -1,6 +1,6 @@
 import { openView, replaceView } from './back.js';
 import { connectPanel, panelPath, setPanelPath, toggleMenu } from './ha.js';
-import { $, api, attempt, h, hideToast, icon, toast } from './util.js';
+import { $, api, attempt, h, hideToast, icon, reload, toast } from './util.js';
 import { t, translate } from './i18n.js';
 import { openHelp } from './help.js';
 import { openMenu } from './menu.js';
@@ -79,7 +79,7 @@ function noAccess() {
   document.querySelector('.tabs').hidden = $('btn-more').hidden = true;
   const text = !me ? 'offline' : me.old_supervisor ? 'old_supervisor' : 'no_access_hint';
   document.querySelector('main').replaceChildren(h('div', { class: 'empty' }, icon('lock'), h('h2', {}, t('no_access')), h('p', {}, t(text)),
-    h('div', { class: 'chips' }, h('button', { type: 'button', class: 'btn', onclick: () => location.reload() }, t('try_again')),
+    h('div', { class: 'chips' }, h('button', { type: 'button', class: 'btn', onclick: () => reload() }, t('try_again')),
       me?.login && h('button', { type: 'button', class: 'btn tonal', onclick: () => attempt(async () => { await api.post('api/logout'); location.reload(); }) }, t('sign_out')))));
   return new Promise(() => {});
 }
@@ -126,5 +126,5 @@ route();
 // A fresh installation outside of Home Assistant starts with the wizard.
 if (state.me.login && state.me.admin && !state.cameras.length) attempt(openWizard);
 else showNews();
-connectEvents({ onRecording: rec => each('recordingSaved', rec), onLink: showLink });
+connectEvents({ onRecording: rec => each('recordingSaved', rec), onChanged: rec => { clips.change(rec); each('recordingChanged', rec); }, onLink: showLink });
 setInterval(() => { if (!document.hidden) loadHealth().catch(() => {}); }, 30000);

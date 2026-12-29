@@ -3,7 +3,7 @@
 import { hold, openView } from './back.js';
 import { fastItem, hasTimelapse, openTimelapse, timelapseItem } from './timelapse.js';
 import {
-  $, addDays, api, attempt, bytes, clock, copyText, dateShort, dayName, dayStart, debounce, duration, h, icon, iconButton, keepAwake, outdated, pref, redraw, pressed, saveBlob, setIcon, stamp, thumbURL, toast, toClip, videoURL,
+  $, addDays, api, attempt, bytes, clipPath, clock, copyText, dateShort, dayName, dayStart, debounce, duration, h, icon, iconButton, keepAwake, outdated, pref, pressed, redraw, saveBlob, setIcon, stamp, toast, toClip, videoURL,
 } from './util.js';
 import { linkTo } from './ha.js';
 import { openMenu } from './menu.js';
@@ -12,9 +12,9 @@ import { lang, t } from './i18n.js';
 import { openDialog, toggle } from './dialogs.js';
 import { binItem, deleteClips as moveToBin } from './bin.js';
 import { can, inUse, state } from './state.js';
-import { allColors, dot } from './colors.js';
-import { drawKinds, kindsOf } from './kinds.js';
-import { clips, cover, groupEvents } from './clips.js';
+import { allColors, cameraChip, tint } from './colors.js';
+import { corrections, drawKinds, isKind, kindsOf, shot, tagOf } from './kinds.js';
+import { clips, groupEvents } from './clips.js';
 import { SyncPlayer } from './syncplayer.js';
 import { SeekBar } from './seekbar.js';
 import { Timeline } from './timeline.js';
@@ -49,6 +49,22 @@ let single = pref.get('pb.cam', '');
 let chosen = new Set(pref.get('pb.cams', [])); // empty = all cameras
 let kind = pref.get('pb.kind', ''); // of clips that are shown, '' = all
 let day = 0;
+/**
+ * The time the list covers. Whoever looks at the present sees the last 24 hours, so
+ * the evening does not disappear at midnight. Older moments show their whole day.
+ */
+let listFrom = 0, listTo = 0, listRecent = false;
+function coverTime(ms) {
+  const last = Math.floor((Date.now() - 24 * 3600e3) / 3600e3) * 3600e3, today = dayStart(Date.now());
+  coverDay(ms >= last ? today : dayStart(ms), ms >= last ? last : undefined);
+  listRecent = ms >= last;
+}
+function coverDay(start, from = start) {
+  listRecent = false;
+  listFrom = from;
+  listTo = addDays(start, 1);
+  attempt(() => clips.ensure(listFrom, listTo - 1));
+}
 let active = false, positioned = false, resume = false;
 let selecting = false;
 const opened = new Set(); // events shown with all their clips, by the id of the first one
@@ -64,7 +80,7 @@ const current = () => {
   }
   return [all.find(c => c.id === single) || all[0]].filter(Boolean);
 };
-const matches = clip => !kind || clip.trigger === kind;
+const matches = clip => !kind || isKind(clip, kind);
 
 // --- Position ---
 
@@ -155,8 +171,11 @@ const loadView = debounce(() => {
 async function openDay(ms) {
   const start = dayStart(ms);
   await clips.ensure(start, addDays(start, 1) - 1);
-  timeline.setView(start, 24 * 3600e3);
-  const first = clips.range(current().map(c => c.id), start, addDays(start, 1)).filter(matches);
+  const first = clips.range(current().map(c => c.id), start, addDays(start, 1)).filter(matches), today = start === dayStart(Date.now());
+  if (today && !first.length) return openLatest(); // shortly after midnight
+  timeline.setView(today ? Date.now() - 23 * 3600e3 : start, 24 * 3600e3);
+  if (today) coverTime(Date.now()); else coverDay(start);
+  renderList();
   // A day is usually reviewed from its beginning.
   goTo(first.length ? first[0].start : start, { play: first.length > 0 });
   if (!first.length) player.pause();
@@ -167,21 +186,45 @@ async function openLatest() {
   for (const cam of current()) query.append('camera', cam.id);
   const { recordings } = await api.get('api/recordings?' + query);
   const start = recordings.length ? Date.parse(recordings[0].start_time) : Date.now();
-  await clips.ensure(dayStart(start), start);
-  timeline.setView(dayStart(start), 24 * 3600e3);
+  newestOf.set(shownKey(), start);
+  // The last 24 hours, or the last day on which something was recorded.
+  const recent = Date.now() - 23 * 3600e3, from = start > recent ? recent : dayStart(start);
+  await clips.ensure(from, start);
+  timeline.setView(from, 24 * 3600e3);
+  coverTime(start);
+  renderList();
   goTo(start, { play: recordings.length > 0 });
+}
+
+const newestOf = new Map(); // shown cameras -> start of their latest recording, as far as somebody asked
+const shownKey = () => current().map(c => c.id).join();
+let arrived = []; // clips saved while the page is open
+/** Those that are still ahead of what plays, the oldest first. */
+const fresh = () => {
+  const ids = new Set(current().map(c => c.id));
+  return arrived.filter(c => c.start > player.cursor && ids.has(c.camera_id) && clips.get(c.id)).sort((a, b) => a.start - b.start);
+};
+
+/** The button at the top is there only when it leads somewhere: to new clips, or to the latest one. */
+function renderLatest() {
+  const n = fresh().length, asked = newestOf.get(shownKey());
+  const newest = Math.max(asked ?? -Infinity, ...current().map(c => clips.of(c.id).at(-1)?.start ?? -Infinity));
+  // Of a day in the past nobody knows whether something came after it.
+  const more = newest > player.cursor || (asked === undefined && day < dayStart(Date.now()));
+  const button = $('pb-latest'), text = n ? t('new_n', { n }) : t('latest');
+  if (button.hidden === (n > 0 || more)) button.hidden = !(n || more);
+  if (button.textContent !== text) button.textContent = text;
+}
+function showLatest() {
+  const [next] = fresh();
+  return next ? goTo(next.start, { play: true }) : openLatest();
 }
 
 /** Opens one or more cameras at a given moment; used by the other views. */
 export async function openRecording(cameraIds, ms) {
   const ids = [cameraIds].flat();
-  const shown = ids.every(id => current().some(c => c.id === id));
-  if (ids.length > 1) {
-    if (mode === 'single' || !shown) chosen = new Set(ids);
-    mode = 'together';
-  } else if (mode === 'single' || !shown) {
-    mode = 'single'; single = ids[0];
-  }
+  // Just these cameras, whatever was shown before.
+  if (ids.length > 1) { mode = 'together'; chosen = new Set(ids); } else { mode = 'single'; single = ids[0]; }
   positioned = true;
   openView('playback');
   await attempt(async () => {
@@ -233,14 +276,12 @@ function applyCameras() {
 
 function renderToolbar() {
   const shown = new Set(current().map(c => c.id));
-  const chip = (label, on, click, id) => h('button', { type: 'button', class: 'chip', 'aria-pressed': String(on), onclick: click },
-    id ? dot(id) : on && icon('check'), label);
   const all = cameras(), every = mode === 'together' && !all.some(c => chosen.has(c.id));
   drawKinds($('pb-triggers'), kind, [...shown], [], showKind);
   $('pb-cams').hidden = all.length < 2;
   if (!outdated($('pb-cams'), every, t('all'), [...shown], all.map(c => [c.id, c.name]), allColors())) return;
-  $('pb-cams').replaceChildren(chip(t('all'), every, () => choose(null)),
-    ...all.map(cam => chip(cam.name, !every && shown.has(cam.id), e => (e.ctrlKey || e.metaKey ? add(cam.id) : choose(cam.id)), cam.id)));
+  $('pb-cams').replaceChildren(cameraChip(t('all'), every, () => choose(null)),
+    ...all.map(cam => cameraChip(cam.name, !every && shown.has(cam.id), e => (e.ctrlKey || e.metaKey ? add(cam.id) : choose(cam.id)), cam.id)));
 }
 
 /** Shows one camera, or all of them for null. */
@@ -306,14 +347,17 @@ let shownClip;
 function renderTime() {
   showFrames();
   const ms = player.cursor;
-  $('pb-time').textContent = clock(ms);
+  const time = clock(ms);
+  if ($('pb-time').textContent !== time) $('pb-time').textContent = time;
   timeline.setCursor(ms, player.playing);
   for (const bar of seekBars) bar.show(player.visible.map(x => x.cam.id), ms);
   if (dayStart(ms) !== day) {
     day = dayStart(ms);
     showDay();
     $('pb-day-next').disabled = day >= dayStart(Date.now());
-    attempt(() => clips.ensure(day, addDays(day, 1) - 1));
+  }
+  if (ms < listFrom || ms >= listTo) {
+    coverTime(ms);
     renderList();
   }
   const clip = player.currentClip;
@@ -321,6 +365,7 @@ function renderTime() {
     shownClip = clip;
     renderLock();
   }
+  renderLatest();
   markCurrent();
 }
 
@@ -337,15 +382,15 @@ let rows = [], listed = [], marked = '';
 let shownFor = '';
 let listAway = false, listTouched = -Infinity; // scrolled by hand, away from what plays
 function renderList() {
-  if (!day) return;
+  if (!listTo) return;
   const cams = current();
-  listed = clips.range(cams.map(c => c.id), day, addDays(day, 1)).filter(c => matches(c) && c.start >= day);
+  listed = clips.range(cams.map(c => c.id), listFrom, listTo).filter(c => matches(c) && c.start >= listFrom);
   for (const id of selected) if (!listed.some(c => c.id === id)) selected.delete(id);
   const names = new Map(cams.map(c => [c.id, c.name]));
-  const what = [day, kind, ...cams.map(c => c.id)].join();
+  const what = [listFrom, listTo, kind, ...cams.map(c => c.id)].join();
   if (what !== shownFor) { shownFor = what; listAway = false; }
   $('clips-title').textContent = t('clips_n', { n: listed.length });
-  if (outdated($('clips-list'), what, t('motion'), [...opened], [...names.values()], allColors(), listed.map(c => [c.id, c.locked, c.false_alarm]))) drawList(names);
+  if (outdated($('clips-list'), what, t('motion'), [...opened], [...names.values()], allColors(), listed.map(c => [c.id, c.locked, c.false_alarm, c.things, c.vehicle_color]))) drawList(names);
   markCurrent();
   renderSelection();
 }
@@ -355,8 +400,12 @@ function drawList(names) {
   const nodes = [];
   let hour = null;
   for (const event of groupEvents(listed)) {
-    const [first] = event, at = new Date(first.start).getHours();
-    if (at !== hour) { hour = at; nodes.push(h('div', { class: 'hour' }, `${String(at).padStart(2, '0')}:00`)); }
+    const [first] = event, at = new Date(first.start).setMinutes(0, 0, 0);
+    if (at !== hour) {
+      hour = at;
+      const other = dayStart(at) !== dayStart(listTo - 1); // the evening before
+      nodes.push(h('div', { class: 'hour' }, `${other ? dayName(dayStart(at)) + ' ' : ''}${String(new Date(at).getHours()).padStart(2, '0')}:00`));
+    }
     const row = list => clipRow(list, names, names.size > 1);
     if (event.length === 1) { nodes.push(row(event)); continue; }
     const open = opened.has(first.id);
@@ -375,15 +424,13 @@ function drawList(names) {
 
 /** One clip, or an event made of several. */
 function clipRow(list, names, named) {
-  const first = list[0], picture = cover(list), end = Math.max(...list.map(c => c.end)), many = list.length > 1;
+  const first = list[0], end = Math.max(...list.map(c => c.end)), many = list.length > 1;
   const cameras = [...new Set(list.map(c => c.camera_id))], title = cameras.map(id => names.get(id)).join(', ');
-  const el = h('button', { type: 'button', class: 'clip' + (named ? ' named' : ''), data: { clip: (many ? 'event ' : '') + first.id }, onclick: () => clickClip(list, el) },
-    h('span', { class: 'shot' + (many ? ' stack' : '') }, picture.has_thumb && h('img', { src: thumbURL(picture), loading: 'lazy', alt: '' }),
-      h('span', { class: 'shot-state' }, icon('play'), icon('pause')),
-      h('span', { class: 'len' }, duration((end - first.start) / 1000))),
+  const el = h('button', { type: 'button', class: 'clip' + (named ? ' named tinted' : ''), style: named && tint(cameras), data: { clip: (many ? 'event ' : '') + first.id }, onclick: () => clickClip(list, el) },
+    shot(list, h('span', { class: 'shot-state' }, icon('play'), icon('pause'))),
     h('span', { class: 'clip-info' }, h('strong', {}, many ? `${clock(first.start)} – ${clock(end)}` : clock(first.start)),
-      named && h('div', { title }, cameras.map(dot), title),
-      h('span', { class: `tag t-${first.trigger}` }, many ? t('clips_n', { n: list.length }) : t(first.trigger)), ' · ', bytes(list.reduce((sum, c) => sum + c.size_bytes, 0))),
+      named && h('div', { title }, title),
+      tagOf(list), ' · ', bytes(list.reduce((sum, c) => sum + c.size_bytes, 0))),
     list.every(c => c.false_alarm) && h('span', { class: 'lock-mark', title: t('false_alarm') }, icon('false-alarm')),
     list.some(c => c.locked) && h('span', { class: 'lock-mark', title: t('locked') }, icon('lock')));
   rows.push([list, el]);
@@ -479,7 +526,7 @@ export async function toggleLock(clip) {
   return await attempt(async () => {
     const { id } = clip;
     if (clip.external) toast(t('keeping'), { ms: 0 });
-    const rec = await api.put(`api/recordings/${encodeURIComponent(id)}`, { locked: !clip.locked });
+    const rec = await api.put(clipPath(id), { locked: !clip.locked });
     if (clip.external) toast(t('kept'));
     // The clip of another view may be a different object.
     Object.assign(clip, { id: rec.id, locked: !!rec.locked, external: !!rec.external });
@@ -548,6 +595,7 @@ function showMenu() {
     '-',
     { icon: 'jump', label: t('skip_gaps'), checked: player.skipGaps, run: () => { player.skipGaps = !player.skipGaps; pref.set('pb.gaps', player.skipGaps); } },
     clip?.trigger === 'motion' && can('control', clip.camera_id) && { icon: 'false-alarm', label: t('false_alarm') + ' (X)', checked: !!clip.false_alarm, run: () => toggleFalse([clip]) },
+    ...corrections(clip ? [clip] : []),
     '-',
     can('delete', clip?.camera_id) && !clip?.external && { icon: 'delete', label: t('delete'), danger: true, disabled: !clip || clip.locked, run: () => deleteClips([clip.id]) },
   ]);
@@ -583,9 +631,11 @@ const copyLink = () => attempt(async () => {
   toast(t('link_copied'));
 });
 
+let outdatedClips = false;
+let stepShown = 0;
 function reload() {
-  clips.clear();
-  if (active) attempt(() => clips.ensure(timeline.start, timeline.end));
+  outdatedClips = !active; // whoever comes back sees what was there until the rest comes
+  if (active) clips.refresh().catch(() => {});
 }
 
 function updateSpans() {
@@ -606,6 +656,15 @@ function frameButton(button, direction) {
   for (const name of ['pointerup', 'pointercancel', 'pointerleave']) button.addEventListener(name, end);
   button.oncontextmenu = e => e.preventDefault(); // holding a finger opens it
   button.onclick = () => { if (!held) player.step(direction); held = false; };
+}
+
+/** Neighbouring frames often look the same, so the exact time tells that it moved. */
+function showStep() {
+  const ms = player.cursor, tile = player.visible.find(x => x.clip && !x.failed);
+  if (!tile) return;
+  tile.note(`${clock(ms)},${String(Math.floor(ms % 1000 / 10)).padStart(2, '0')}`);
+  clearTimeout(stepShown);
+  stepShown = setTimeout(() => tile.note(''), 1200);
 }
 
 function updateButtons() {
@@ -670,7 +729,7 @@ export function initPlayback() {
   });
   $('pb-day-prev').onclick = () => attempt(() => openDay(addDays(day, -1)));
   $('pb-day-next').onclick = () => attempt(() => openDay(addDays(day, 1)));
-  $('pb-latest').onclick = () => attempt(openLatest);
+  $('pb-latest').onclick = () => attempt(showLatest);
   document.addEventListener('frame', () => { if (active) placeDay(); });
   for (const place of ['pb', 'cl']) {
     $(place + '-play').onclick = () => player.toggle();
@@ -725,7 +784,9 @@ export function initPlayback() {
   });
 
   player.skipGaps = pref.get('pb.gaps', true);
+  document.addEventListener('watch', e => openRecording(e.detail.ids, e.detail.ms));
   player.addEventListener('time', renderTime);
+  player.addEventListener('step', showStep);
   player.addEventListener('state', updateButtons);
   player.addEventListener('sound', updateButtons);
   sound.addEventListener('change', updateButtons);
@@ -733,10 +794,7 @@ export function initPlayback() {
   clips.addEventListener('change', () => { if (active) { player.refresh(false); renderList(); } });
   player.addEventListener('state', () => view.wake());
   timeline.setFilter(matches);
-  timeline.setLive(id => {
-    const cam = state.cameras.find(c => c.id === id);
-    return cam?.recording ? Date.now() - cam.recording_sec * 1000 : null;
-  });
+  timeline.setLive(id => state.cameras.find(c => c.id === id)?.recording_from);
   setInterval(() => { if (active && timeline.end > Date.now()) timeline.draw(); }, 5000);
   updateButtons();
 }
@@ -762,6 +820,7 @@ export const playbackView = {
     placeDay();
     if (cam) { positioned = true; return attempt(() => openLink(cam, time)); }
     applyCameras();
+    if (outdatedClips) reload();
     if (positioned) return attempt(() => clips.ensure(timeline.start, timeline.end)).then(() => { player.refresh(); if (resume && active) player.play(); });
     positioned = true;
     return attempt(openLatest);
@@ -783,7 +842,14 @@ export const playbackView = {
     if (active && ids !== player.tiles.map(x => x.cam.id + x.name.textContent).join()) applyCameras();
     else if (active) renderToolbar();
   },
-  recordingSaved(rec) { rec ? clips.add(toClip(rec)) : reload(); },
+  recordingSaved(rec) {
+    if (!rec) return reload();
+    const clip = toClip(rec);
+    if (!clip.section_of) arrived = [...arrived, clip].slice(-200);
+    if (listRecent && clip.start >= listTo) coverTime(Math.max(player.cursor, clip.start - 24 * 3600e3)); // midnight has passed
+    clips.add(clip);
+    if (active) renderLatest();
+  },
   recordingsChanged: reload,
   menu: () => [cameras().length > 0 && { icon: 'cut', label: t('export_range') + '…', run: exportRange }, cameras().length > 2 && { icon: 'grid', label: t('some_cameras') + '…', run: openChoice }, timelapseItem(), fastItem(), binItem()].filter(Boolean),
   reload,

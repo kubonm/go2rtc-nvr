@@ -1,6 +1,7 @@
 package fmp4
 
 import (
+	"bytes"
 	"encoding/binary"
 	"errors"
 	"fmt"
@@ -9,7 +10,11 @@ import (
 	"time"
 )
 
-const maxBoxSize = 32 * 1024 * 1024
+const (
+	maxBoxSize = 32 << 20
+	// A size is believed only up to this one: larger boxes grow with what comes.
+	trustedSize = 2 << 20
+)
 
 var ErrInvalidBox = errors.New("invalid mp4 box")
 
@@ -71,13 +76,20 @@ func ReadBox(r io.Reader) (name string, raw []byte, err error) {
 		return "", nil, fmt.Errorf("%w: box %s size %d out of bounds", ErrInvalidBox, name, size)
 	}
 
-	raw = make([]byte, size)
+	raw = make([]byte, min(size, trustedSize))
 	copy(raw[0:8], hdr[:])
 	if hdrLen == 16 {
 		copy(raw[8:16], ext[:])
 	}
 	if _, err := io.ReadFull(r, raw[hdrLen:]); err != nil {
 		return "", nil, err
+	}
+	if rest := int64(size) - int64(len(raw)); rest > 0 {
+		b := bytes.NewBuffer(raw)
+		if _, err := io.CopyN(b, r, rest); err != nil {
+			return "", nil, err
+		}
+		raw = b.Bytes()
 	}
 	return name, raw, nil
 }

@@ -12,7 +12,11 @@ type RingBuffer struct {
 	mu          sync.Mutex
 	maxDuration time.Duration
 	frags       []*Fragment
+	keys        []int // where the video keyframes are in frags
 }
+
+// maxWithoutKey fragments are kept of a stream that sends no keyframes at all.
+const maxWithoutKey = 300
 
 func NewRingBuffer(maxDuration time.Duration) *RingBuffer {
 	if maxDuration <= 0 {
@@ -35,49 +39,48 @@ func (rb *RingBuffer) SetMaxDuration(d time.Duration) {
 func (rb *RingBuffer) Clear() {
 	rb.mu.Lock()
 	defer rb.mu.Unlock()
-	rb.frags = nil
+	rb.frags, rb.keys = nil, nil
 }
 
 func (rb *RingBuffer) Push(f *Fragment) {
 	rb.mu.Lock()
 	defer rb.mu.Unlock()
+	if f.IsVideoKeyframe() {
+		rb.keys = append(rb.keys, len(rb.frags))
+	}
 	rb.frags = append(rb.frags, f)
 	rb.trimLocked()
 }
 
+// trimLocked drops everything before the latest keyframe that is old enough, so
+// at least maxDuration stays and still begins cleanly.
 func (rb *RingBuffer) trimLocked() {
-	if len(rb.frags) == 0 {
+	n := len(rb.frags)
+	if n == 0 {
 		return
 	}
-	cutoff := rb.frags[len(rb.frags)-1].WallTime.Add(-rb.maxDuration)
-
-	// Find the latest video keyframe that is at or before cutoff so we keep
-	// at least maxDuration while still starting cleanly on a keyframe.
-	bestStart := -1
-	firstKeyframe := -1
-	for i, f := range rb.frags {
-		if f.IsVideoKeyframe() {
-			if firstKeyframe == -1 {
-				firstKeyframe = i
-			}
-			if !f.WallTime.After(cutoff) {
-				bestStart = i
-			}
+	if len(rb.keys) == 0 {
+		if n > maxWithoutKey {
+			rb.dropLocked(n - maxWithoutKey)
 		}
+		return
 	}
-
-	dropTo := 0
-	if bestStart > 0 {
-		dropTo = bestStart
-	} else if firstKeyframe > 0 {
-		dropTo = firstKeyframe
-	} else if firstKeyframe == -1 && len(rb.frags) > 300 {
-		// Safety cap if a stream sends no keyframes at all.
-		dropTo = len(rb.frags) - 300
+	cutoff := rb.frags[n-1].WallTime.Add(-rb.maxDuration)
+	start := 0
+	for start+1 < len(rb.keys) && !rb.frags[rb.keys[start+1]].WallTime.After(cutoff) {
+		start++
 	}
+	rb.dropLocked(rb.keys[start])
+}
 
-	if dropTo > 0 {
-		rb.frags = slices.Delete(rb.frags, 0, dropTo)
+func (rb *RingBuffer) dropLocked(n int) {
+	if n == 0 {
+		return
+	}
+	rb.frags = slices.Delete(rb.frags, 0, n)
+	rb.keys = slices.DeleteFunc(rb.keys, func(at int) bool { return at < n })
+	for i := range rb.keys {
+		rb.keys[i] -= n
 	}
 }
 
@@ -86,7 +89,10 @@ func (rb *RingBuffer) trimLocked() {
 func (rb *RingBuffer) SnapshotFromFirstKeyframe() []*Fragment {
 	rb.mu.Lock()
 	defer rb.mu.Unlock()
-	return rb.fromLocked(slices.IndexFunc(rb.frags, (*Fragment).IsVideoKeyframe))
+	if len(rb.keys) == 0 {
+		return nil
+	}
+	return slices.Clone(rb.frags[rb.keys[0]:])
 }
 
 // SnapshotFromLatestKeyframe returns buffered fragments starting at the most
@@ -94,17 +100,8 @@ func (rb *RingBuffer) SnapshotFromFirstKeyframe() []*Fragment {
 func (rb *RingBuffer) SnapshotFromLatestKeyframe() []*Fragment {
 	rb.mu.Lock()
 	defer rb.mu.Unlock()
-	for i := len(rb.frags) - 1; i >= 0; i-- {
-		if rb.frags[i].IsVideoKeyframe() {
-			return rb.fromLocked(i)
-		}
-	}
-	return nil
-}
-
-func (rb *RingBuffer) fromLocked(start int) []*Fragment {
-	if start < 0 {
+	if len(rb.keys) == 0 {
 		return nil
 	}
-	return slices.Clone(rb.frags[start:])
+	return slices.Clone(rb.frags[rb.keys[len(rb.keys)-1]:])
 }

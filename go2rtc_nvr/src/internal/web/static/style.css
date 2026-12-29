@@ -16,7 +16,7 @@
   --error-color: #db4437;
   --warning-color: #ffa600;
   --success-color: #43a047;
-  --info-color: #039be5;
+
   --scrollbar-thumb-color: #6e6e6e;
   --header-height: 56px;
   --sidebar-background-color: var(--card-background-color);
@@ -47,9 +47,6 @@
 
   --hover: color-mix(in srgb, var(--primary-text-color) 8%, transparent);
   --motion: var(--warning-color);
-  --manual: var(--error-color);
-  --continuous: var(--primary-color);
-  --tapo: #8e5bd0;
   --shadow-m: 0 3px 6px -1px rgba(0, 0, 0, .35), 0 8px 16px -2px rgba(0, 0, 0, .45);
   --shadow-l: 0 6px 12px -3px rgba(0, 0, 0, .4), 0 16px 32px -6px rgba(0, 0, 0, .55);
   --safe-top: env(safe-area-inset-top, 0px);
@@ -194,14 +191,14 @@ main { padding: 0 var(--safe-right) var(--bottom) var(--safe-left); }
   border: 0; box-shadow: inset 0 0 0 1px var(--ha-color-border-neutral-quiet); background: none; font-weight: 500;
 }
 .chip[aria-pressed="true"] { background: color-mix(in srgb, var(--primary-text-color) 15%, transparent); box-shadow: none; }
-.chip:has(.icon), .chip:has(.dot) { padding-left: 8px; }
+.chip:has(.icon) { padding-left: 8px; }
 .chip .icon { width: 18px; height: 18px; }
-.dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: var(--c); }
-.chip .dot { margin: 0 4px; }
-.clip-info .dot, .clip-card .name .dot, .tile-name .dot { width: 8px; height: 8px; margin-right: 6px; }
-.clip-info .dot + .dot, .clip-card .name .dot + .dot { margin-left: -3px; }
-.chip[aria-pressed="false"] .dot { opacity: .35; }
-#pb-cams .dot, .swatches .dot { opacity: 1; }
+.chip.colour { padding: 0 10px; }
+.chip.colour .icon { width: 20px; height: 20px; }
+/* A camera is chosen by its colour. */
+.chip.cam { background: color-mix(in srgb, var(--c) 14%, transparent); box-shadow: none; }
+.chip.cam[aria-pressed="true"] { background: color-mix(in srgb, var(--c) 38%, transparent); box-shadow: inset 0 0 0 1px var(--c); }
+@media (hover: hover) { .chip.cam[aria-pressed="false"]:hover { background: color-mix(in srgb, var(--c) 24%, transparent); } }
 @media (hover: hover) { .chip[aria-pressed="false"]:hover { background: var(--hover); } }
 
 /* ha-control-select */
@@ -209,6 +206,10 @@ main { padding: 0 var(--safe-right) var(--bottom) var(--safe-left); }
 .segmented button { border: 0; background: none; min-width: 36px; padding: 0 12px; border-radius: 6px; font-weight: 500; line-height: 1.2; transition: background-color .18s ease-in-out; }
 .segmented button[aria-pressed="true"] { background: var(--primary-color); color: #fff; }
 .segmented.small { height: 32px; padding: 3px; }
+@media (pointer: coarse) { /* a finger needs more room than these show */
+  .segmented button { position: relative; }
+  .segmented button::after { content: ''; position: absolute; inset: -8px -2px; }
+}
 @media (hover: hover) { .segmented button[aria-pressed="false"]:hover { background: color-mix(in srgb, var(--primary-color) 20%, transparent); } }
 
 /* ha-input and ha-select, material appearance */
@@ -222,6 +223,7 @@ main { padding: 0 var(--safe-right) var(--bottom) var(--safe-left); }
 .field > span { font-size: 12px; line-height: 16px; color: var(--secondary-text-color); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .field:focus-within > span { color: var(--primary-color); }
 .field input, .field select { width: 100%; border: 0; padding: 0; height: 24px; background: none; outline: 0; font-size: 16px; }
+.hint.beside { padding: 0 0 4px 64px; }
 .hint { display: block; padding: 4px 16px 0; font-size: 12px; line-height: 16px; color: var(--secondary-text-color); }
 select option { background: var(--card-background-color); color: var(--primary-text-color); }
 /* outlined appearance, used in toolbars */
@@ -249,15 +251,15 @@ select option { background: var(--card-background-color); color: var(--primary-t
   background: var(--ha-card-background, var(--card-background-color)); border: var(--ha-card-border-width) solid var(--ha-card-border-color, var(--divider-color));
   border-radius: var(--ha-card-border-radius); box-shadow: var(--ha-card-box-shadow, none);
 }
-.card-header { padding: 20px 16px 16px; font-size: 24px; line-height: 1.2; letter-spacing: -.012em; }
 .card-content { padding: 0 16px 16px; }
 .card-actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; padding: 8px; border-top: 1px solid var(--divider-color); }
 .tag { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; line-height: 16px; white-space: nowrap; color: var(--secondary-text-color); }
-.tag::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--c); }
-.t-motion { --c: var(--motion); }
-.t-manual { --c: var(--manual); }
-.t-continuous { --c: var(--continuous); }
-.t-tapo { --c: var(--tapo); }
+.tag > span { overflow: hidden; text-overflow: ellipsis; }
+.tag { min-width: 0; max-width: 100%; vertical-align: bottom; }
+.tag .icon { flex: none; width: 16px; height: 16px; }
+.tag .icon + .icon { margin-left: -4px; }
+:is(.tag, .chip) .icon.painted { filter: drop-shadow(0 0 .6px var(--primary-text-color)) drop-shadow(0 0 .6px var(--primary-text-color)); } /* also a white vehicle on white */
+.legend .tag::before { flex: none; content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--c); }
 .empty { padding: 48px 16px; text-align: center; color: var(--secondary-text-color); display: flex; flex-direction: column; align-items: center; gap: 16px; }
 .empty > .icon { width: 48px; height: 48px; opacity: .6; }
 
@@ -381,10 +383,10 @@ dialog.timelapse { width: min(1100px, 95vw); }
 .swatches { display: flex; flex-wrap: wrap; gap: 8px; padding: 6px 0 16px; }
 .swatches-name { font-size: 12px; color: var(--secondary-text-color); }
 .swatches .chip { position: relative; height: 40px; cursor: pointer; }
-.swatches .chip:has(.dot) { width: 40px; padding: 0; justify-content: center; }
-.swatches .dot { width: 20px; height: 20px; margin: 0; }
+.swatches .swatch { width: 40px; padding: 0; background: color-mix(in srgb, var(--c) 45%, transparent); }
 .swatches input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
-.swatches .chip:has(:checked) { background: color-mix(in srgb, var(--primary-text-color) 15%, transparent); box-shadow: inset 0 0 0 2px var(--primary-color); }
+.swatches .chip:not(.swatch):has(:checked) { background: color-mix(in srgb, var(--primary-text-color) 15%, transparent); }
+.swatches .chip:has(:checked) { box-shadow: inset 0 0 0 2px var(--primary-color); }
 .swatches .chip:has(:focus-visible) { outline: 2px solid var(--primary-color); outline-offset: 2px; }
 .export-shot { display: grid; place-items: center; aspect-ratio: 16 / 9; border-radius: 8px; overflow: hidden; background: #000; color: #aaa; }
 .export-shot video { width: 100%; height: 100%; object-fit: contain; }
@@ -404,7 +406,8 @@ dialog.timelapse { width: min(1100px, 95vw); }
 .cam-note .when:empty { display: none; }
 .cam-foot { position: absolute; inset: auto 0 0; display: flex; align-items: center; min-height: 48px; padding: 4px 4px 4px 16px; background: var(--ha-picture-card-background-color); cursor: default; }
 .cam-name { flex: 1; min-width: 0; font-size: 16px; font-weight: 500; line-height: 1.3; }
-.cam-name span, .cam-name small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cam-name > span { width: fit-content; max-width: 100%; margin-left: -6px; padding: 0 6px; border-radius: 6px; background: color-mix(in srgb, var(--c) 30%, transparent); }
+.cam-name > span, .cam-name small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cam-name small, .cam-name .why { font-size: 12px; font-weight: 400; opacity: .85; }
 .cam-name .why { display: block; max-width: 100%; padding: 0; border: 0; background: none; color: inherit; line-height: 1.3; text-align: left; text-decoration: underline; text-underline-offset: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .choice { display: grid; gap: 4px; }
@@ -418,6 +421,9 @@ dialog.timelapse { width: min(1100px, 95vw); }
 .badge.rec { --c: var(--error-color); }
 .badge.rec::before { animation: pulse 1.6s ease-in-out infinite; }
 .badge.motion { --c: var(--warning-color); }
+.chip:disabled { opacity: .45; cursor: default; }
+.badge.vehicle::before { content: none; }
+.badge.vehicle .icon { width: 18px; height: 18px; color: var(--c, #fff); }
 .cam-badges .marks { display: contents; }
 .badge.fast { --c: var(--primary-color); position: relative; border: 0; font-family: inherit; cursor: pointer; pointer-events: auto; }
 .badge.fast::before { animation: pulse 1.6s ease-in-out infinite; }
@@ -444,6 +450,7 @@ dialog.timelapse { width: min(1100px, 95vw); }
 .clip-card { padding: 0; text-align: left; min-width: 0; display: block; width: 100%; overflow: hidden; }
 .clip-card .text { display: block; padding: 8px 12px 10px; line-height: 20px; }
 .clip-card .name { display: block; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.clip-card .row > :first-child { flex: none; }
 .clip-card .row { display: flex; justify-content: space-between; gap: 8px; font-size: 12px; color: var(--secondary-text-color); }
 @media (hover: hover) { .clip-card:hover { border-color: var(--primary-color); } }
 
@@ -487,10 +494,11 @@ dialog.timelapse { width: min(1100px, 95vw); }
 .tile video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
 .tile video.spare { visibility: hidden; }
 /* On the right: cameras print their own date on the left, the player is below */
-.tile-name { position: absolute; right: 52px; top: 14px; max-width: calc(100% - 60px); padding: 2px 8px; border-radius: 6px; background: rgba(0, 0, 0, .55); font-size: 14px; font-weight: 500; line-height: 20px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; pointer-events: none; }
+.tile-name { position: absolute; right: 52px; top: 14px; max-width: calc(100% - 60px); padding: 2px 8px; border-radius: 6px; background: color-mix(in srgb, var(--c) 30%, rgba(0, 0, 0, .55)); font-size: 14px; font-weight: 500; line-height: 20px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; pointer-events: none; }
 .tile > .icon-btn { position: absolute; top: 8px; right: 8px; width: 36px; height: 36px; padding: 6px; background: rgba(0, 0, 0, .45); color: #fff; }
 @media (hover: hover) { .tile > .icon-btn:not(:disabled):hover { background: rgba(0, 0, 0, .7); } }
 .tile-gap { position: absolute; inset: 0; border: 0; background: rgba(0, 0, 0, .72); color: #aaa; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; }
+.tile:has(.tile-name:not([hidden])) .tile-gap { padding-top: 28px; } /* below the name */
 .tile-gap b { color: var(--primary-color); font-weight: 500; }
 .frames { position: absolute; inset: 0; z-index: 4; display: flex; align-items: center; justify-content: space-between; padding: 0 8px; pointer-events: none; }
 .frames .icon-btn { width: 44px; height: 44px; padding: 10px; background: rgba(0, 0, 0, .35); color: #fff; pointer-events: auto; touch-action: manipulation; -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; }
@@ -553,7 +561,7 @@ dialog.timelapse { width: min(1100px, 95vw); }
 .timeline-tools .segmented { margin-right: 4px; }
 .timeline-tools .chips { flex-wrap: nowrap; gap: 4px; min-width: 0; overflow-x: auto; scrollbar-width: none; }
 .timeline-tools .chip { flex: none; height: 28px; padding: 0 10px; font-size: 12px; }
-.timeline-tools .chip:has(.dot) { padding: 0 8px 0 2px; }
+.timeline-tools .chip > .icon { width: 16px; height: 16px; }
 
 /* Fullscreen: only the picture and the player */
 .playback.full:not([hidden]) { display: block; position: fixed; inset: 0; z-index: 20; height: auto; padding: 0; background: #000; }
@@ -579,13 +587,14 @@ dialog.timelapse { width: min(1100px, 95vw); }
 .selecting .clips-head strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .selecting .clips-head button { flex: none; }
 /* A wide panel shows several columns */
-.clips-list { overflow-y: auto; flex: 1; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, calc(250px * var(--k))), 1fr)); align-content: start; }
+.clips-list { overflow-y: auto; flex: 1; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, calc(250px * var(--k))), 1fr)); align-content: start; gap: 2px 4px; }
+.clips-list :is(.clip, .clip-event) { border-radius: 10px; }
 .clips-list > .hour, .clips-list > .empty { grid-column: 1 / -1; }
 .hour { position: sticky; top: 0; z-index: 1; padding: 6px 16px; font-size: 12px; font-weight: 500; line-height: 16px; color: var(--secondary-text-color); background: var(--card-background-color); }
 .clip { display: flex; align-items: center; gap: 16px; width: 100%; padding: 6px 16px; border: 0; background: none; text-align: left; content-visibility: auto; contain-intrinsic-size: auto 300px auto max(49.5px * var(--k), 39px * var(--kt)); }
 .clip.named { contain-intrinsic-size: auto 300px auto calc(57px * var(--kt)); } /* a line more */
-@media (hover: hover) { .clip:hover { background: var(--hover); } }
-.clip.now { background: color-mix(in srgb, var(--primary-color) 12%, transparent); }
+@media (hover: hover) { .clip:hover { background-color: var(--hover); } }
+.clip.now { background-color: color-mix(in srgb, var(--primary-color) 12%, transparent); }
 /* A finger moves it aside */
 .clip { position: relative; }
 .clip, .event { touch-action: pan-y; -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; }
@@ -598,7 +607,8 @@ dialog.timelapse { width: min(1100px, 95vw); }
 .far .aside-mark { opacity: 1; scale: 1.25; transition: scale .1s; }
 .back { transition: background-size .2s; }
 .back > :not(.aside-mark) { transition: translate .2s; }
-.clip.now .clip-info strong { color: var(--primary-color); }
+.tinted { background-image: var(--tint); } /* the camera */
+.clip.now .clip-info strong { color: color-mix(in srgb, var(--primary-color) 65%, var(--primary-text-color)); }
 /* Mapping of Tapo folders to cameras */
 .tapo-row { display: grid; gap: 8px; padding: 12px 0; border-top: 1px solid var(--divider-color); }
 .tapo-row > label { display: flex; align-items: center; gap: 12px; min-width: 0; }
@@ -624,7 +634,7 @@ dialog.timelapse { width: min(1100px, 95vw); }
 .clip-event { display: flex; align-items: center; min-width: 0; }
 .clip-event .clip { flex: 1; min-width: 0; padding-right: 0; }
 .clip-event:has(.now) { background: color-mix(in srgb, var(--primary-color) 12%, transparent); }
-.clip-event .clip.now { background: none; }
+.clip-event .clip.now { background-color: transparent; }
 .clip-event .icon-btn { width: 40px; height: 40px; padding: 8px; margin: 0 4px; }
 .clip-event.open, .event-clips { grid-column: 1 / -1; }
 .event-clips { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, calc(250px * var(--k))), 1fr)); margin-left: 24px; border-left: 2px solid var(--divider-color); }
@@ -846,7 +856,8 @@ kbd { padding: 1px 6px; border-radius: 4px; background: var(--ha-color-fill-neut
   .timeline { max-height: none; }
   /* The page scrolls, not a list inside of it */
   .clips { overflow: clip; }
-  .clips-list { overflow: visible; }
+  .clips-list { overflow: visible; gap: 0; }
+  .clips-list :is(.clip, .clip-event) { border-radius: 0; }
   .playback .clips .hour { top: calc(var(--top) + var(--stage, 56vw)); }
   /* What can be done with the chosen clips stays in sight */
   .playback .selecting .clips-head { position: sticky; top: calc(var(--top) + var(--stage, 56vw)); z-index: 2; background: var(--card-background-color); }
@@ -884,3 +895,7 @@ kbd { padding: 1px 6px; border-radius: 4px; background: var(--ha-color-fill-neut
   .toast { width: calc(100vw - 16px); }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation-duration: .001s !important; } .spinner { animation-duration: 1s !important; } }
+@media (pointer: coarse) {
+  .cam-name .why { padding-block: 10px; margin-block: -10px; }
+  #pb-rate { min-width: 40px; }
+}

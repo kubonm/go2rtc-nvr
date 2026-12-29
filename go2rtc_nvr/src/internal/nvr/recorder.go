@@ -47,6 +47,9 @@ type clipRecorder struct {
 	thumb     []byte
 	thumbSize float64 // how much of the picture was not there before
 	committed bool
+	extra     [][]byte // up to extraMax other pictures
+	extraMax  int
+	look      func(rec *Recording, pictures [][]byte)
 
 	empty motion.Scene // before the motion, nil when it is not known; owned by the worker
 }
@@ -56,7 +59,9 @@ type clipParams struct {
 	trigger              string
 	score                float64
 	thumb                []byte
-	silent               bool // leaves out the sound
+	silent               bool                                    // leaves out the sound
+	look                 func(rec *Recording, pictures [][]byte) // before the clip is saved, may be nil
+	extra                int                                     // pictures for look besides the thumbnail
 }
 
 // startClip opens a clip beginning with frags, whose first element must be a
@@ -67,7 +72,7 @@ func startClip(store *Store, init *fmp4.InitSegment, p clipParams, frags []*fmp4
 	}
 	first := frags[0]
 	base := store.BaseDir()
-	stem, file, err := createTemp(base, p.cameraID, p.trigger, first.WallTime)
+	stem, file, err := createTemp(base, p.cameraID, p.trigger, first.WallTime, extTemp)
 	if err != nil {
 		return nil, err
 	}
@@ -89,6 +94,7 @@ func startClip(store *Store, init *fmp4.InitSegment, p clipParams, frags []*fmp4
 		thumb:   p.thumb,
 		silent:  p.silent,
 		began:   time.Now(),
+		look:    p.look, extraMax: p.extra,
 	}
 	if p.silent {
 		frags = slices.DeleteFunc(slices.Clone(frags), func(f *fmp4.Fragment) bool { return !f.IsVideo })
@@ -160,7 +166,16 @@ func (cr *clipRecorder) SetThumb(jpeg []byte, size float64) {
 	if cr.committed {
 		cr.store.AttachThumb(cr.rec.ID, jpeg) // unless it has one
 	} else if cr.thumb == nil || size > cr.thumbSize {
-		cr.thumb, cr.thumbSize = jpeg, size
+		cr.thumb, jpeg, cr.thumbSize = jpeg, cr.thumb, size
+		cr.keepExtra(jpeg)
+	} else {
+		cr.keepExtra(jpeg)
+	}
+}
+
+func (cr *clipRecorder) keepExtra(jpeg []byte) {
+	if len(jpeg) > 0 && len(cr.extra) < cr.extraMax {
+		cr.extra = append(cr.extra, jpeg)
 	}
 }
 
@@ -200,6 +215,12 @@ func (cr *clipRecorder) run(f *os.File, pre []*fmp4.Fragment) (Recording, error)
 		err = w.Flush()
 	}
 
+	if err == nil && cr.look != nil {
+		cr.thumbMu.Lock()
+		pictures := append([][]byte{cr.thumb}, cr.extra...)
+		cr.thumbMu.Unlock()
+		cr.look(&cr.rec, pictures)
+	}
 	cr.thumbMu.Lock()
 	defer cr.thumbMu.Unlock()
 	if err == nil {

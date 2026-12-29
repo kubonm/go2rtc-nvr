@@ -2,6 +2,111 @@
 
 All notable changes to **NVR (go2rtc)** are documented in this file.
 
+## [2.29.0] - 2026-12-29
+Recognition was compared with 2.28.0 on 559 clips of three days from two cameras. Two of those days were not used for tuning.
+
+- **People right at the camera are found.** The model sees somebody who fills most of the picture much better in a small one, so it looks at that, too: 19 more clips with a person, and one that it no longer finds.
+- **30 more clips with an animal**, mostly cats that sleep in the dark or are only half in the picture.
+- **A cat seen from behind is a person less often** (8 clips). Where a camera nearly always sees animals of that size, a doubtful small person is an animal as well. What the model is certain about stays a person.
+- **The hair of somebody seen from above** is no longer an animal, and a chair of which the model sees more or less each time is learnt sooner.
+- One look takes about a tenth longer, some 30 ms of one core for each clip.
+- After the update the clips of the last day are looked at again, slowly and with about a tenth of a core.
+
+## [2.28.0] - 2026-12-29
+Recognition was checked with the clips of a real day.
+
+- **Many more animals are recognized in the dark**: 29 instead of 17 of the 46 clips with a cat in that day. What the model only suspects now counts when it is the thing that moved. It costs nothing more, as the NVR knows the place of the motion anyway.
+- **Somebody who bends down close to the camera** is no longer taken for an animal.
+- **A chair that looks like a person** does not count when only the light changed.
+- **Access for debugging** is a normal card in Settings with the button **Let a computer ask**. Three taps on the version still work, a tooltip says so and each tap tells how many are left.
+- After the update the clips of the last day are looked at again, slowly and with about a tenth of a core.
+
+## [2.27.0] - 2026-12-29
+Everything was measured and made lighter, for weak computers and for phones.
+
+- **The app opens almost twice as fast.** A phone asks for one file instead of 63 when it opens the app again, and what it needs from the NVR is on the way before the scripts start. Behind a connection with a delay of 80 ms this took 1.1 s instead of 2 s.
+- **Playing costs a phone much less**: the page around the video did nine times less work in the measurement, because the timeline is redrawn only when something on it moves.
+- **A quick start with a large archive.** The NVR remembers the descriptions of clips in one file, so a start reads only the days that have changed instead of opening every clip. With 20 000 clips it took 2 s instead of 5 s on a fast disk; on a memory card or a network share the difference is larger.
+- **Less memory**: with eight cameras 57 MB instead of 78 MB.
+- **An open page is quiet.** It got the state of every camera each second, now only when something changes.
+- Small buttons over the timeline and the link to the state of a camera are easier to hit with a finger. A white vehicle can be seen in the light theme, and the lists on a wide screen have rounded rows.
+- **Fixed:** on a slow phone, closing a window could also close the one under it, or leave the app.
+- A damaged stream or file can no longer make the NVR ask for much memory at once. The part that reads them was tested with thousands of damaged ones, and new tests cover servers, moving of the storage, fast timelapses and events.
+
+## [2.26.0] - 2026-12-29
+- **The access for debugging is an MCP server**, so an AI assistant such as Claude can look for the reason of a mistake itself. It has five tools and all of them only read: the state of the NVR and its cameras, outages and errors, the list of clips, their thumbnails, and what the model sees when it looks at a thumbnail once more, with scores. The pairing, the limit of 7 days and everything else that protects it stay the same, and it stays off by default. See *Access for debugging* in the documentation.
+- `/debug/state` also tells how the cameras are doing, the load and the memory, and `/debug/problems` lists outages and errors. Addresses and names of users are left out.
+
+## [2.25.0] - 2026-12-29
+- **Cats are taken for people less often.** What may be both is decided by its size, a second look from close up is now given to every small person, and somebody who bends down over the whole picture is no longer an animal. A chair that always looks like a person counts only when something moved there. The clips of the last day are looked at once more, slowly in the background.
+- **The arrows for single frames work on every phone**: where the browser does not report frames of a paused video, they did nothing or moved the wrong way. They also show the exact time now, as neighbouring frames often look the same.
+- **Access for debugging**, off by default and hidden until you tap the version at the bottom of Settings three times: when something is recognized wrongly, an administrator can let one computer of the own network read the list of clips, the thumbnails and what was recognized for 7 days. The computer is paired with a code. It sees no video, passwords or users and changes nothing.
+- **The colour of a camera is a very light background** everywhere: in the lists, in Events, on the timeline and under the name in the picture. The dots are gone.
+- **Fixed:** the guide of the first start could not be finished, and **Find cameras** in an empty Live view did nothing (since 2.9.1).
+- **Fixed:** a clip whose description was damaged, for example by a power cut, was lost for the NVR. It is now recovered from the video.
+- **Fixed:** messages about changes told every user of the page in which part of the picture of a clip something was found, also of cameras that they may not see.
+- **Less load while playing**: the clock and the timeline are redrawn at most 20 times a second.
+- The whole code was gone through: settings are written the same safe way everywhere, repeated parts are shared and large ones divided. New tests find a function that is used but not loaded, and a request of the page that the server does not know.
+
+## [2.24.0] - 2026-12-29
+- **The evening does not disappear at midnight**: Recordings show the last 24 hours in the list and on the timeline instead of an empty new day. Older days are shown whole, as before.
+- **Fixed:** when loading the history again failed, for example right after coming back to the app, a day that was just being loaded stayed empty until the page was opened anew.
+
+## [2.23.0] - 2026-12-28
+- **Fixed:** playback stopped and the history was loaded from the beginning again and again, every minute while recognition was looking at older clips and after each return to the app. Now everything stays where it is and only what is different changes, also in Events.
+- **Fixed:** the card History and the last line of Settings were exchanged under the finger while the numbers were changing.
+- **The buttons of the cameras are tinted** softly with their colour instead of having a dot.
+
+## [2.22.0] - 2026-12-28
+- **Recognition is wrong much less often**, above all it does not take a person or a shelf for a vehicle. In 216 test pictures made of real scenes it made 2 mistakes instead of 13 and found nearly as much as before (71 instead of 75 of 108).
+- **A second look**: what it is not sure about it looks at once more from close up. That adds about a third to the time of a picture on average, and nothing when everything is clear.
+- **Vehicles only where they are expected**: a camera that has never clearly seen one does not believe a doubtful one. What is much taller than wide is no vehicle.
+- After this update the clips of the last day are looked at once more, slowly in the background, so wrong marks disappear.
+
+## [2.21.0] - 2026-12-28
+- **Vehicles by colour**: choose Vehicle in Playback or Events and the colours that were seen appear next to it.
+- **This is not a person** (or an animal, a vehicle) in the menu of a clip corrects a wrong mark with one tap, also in all clips that show the same thing in the same place. It is not marked again, and the tap can be taken back.
+- **It learns by itself**: what looks exactly the same in four pictures and for two hours is nobody, because people and animals move at least a little. Clips marked because of it are corrected, too.
+- This costs next to nothing: with every find the NVR keeps an imprint of 8 x 8 shades of grey and compares only these. No picture is looked at twice.
+- **Settings → Recognition** tells how many mistakes it has learned and can forget them.
+- After this update the clips of the last day are looked at once more, slowly in the background, to get their imprints.
+
+## [2.20.0] - 2026-12-28
+- **The numbers in Settings are live.** The processor, memory, clips, disk and what recognition does change every 3 seconds, the history every 15 seconds. Until now the last line changed once in 30 seconds and the rest only after the page was opened again.
+
+## [2.19.0] - 2026-12-28
+- **Recognition takes its time with older clips.** After an update or after it is turned on it looks at the clips of the last day. That took a whole core for minutes, now it takes about a tenth of one and lasts longer. The last line of Settings tells how many clips are left.
+- **Fixed:** new clips of Tapo cameras did not appear until it had finished.
+
+## [2.18.0] - 2026-12-28
+- **Settings show how much of the processor the NVR takes**, at the very bottom: now and on average since its start, as a part of one core. It counts only the NVR, not the rest of the computer.
+- **Fixed:** after a return to the app only `401: Unauthorized` was sometimes left of it. Home Assistant lets a page in for 15 minutes and after that has to do so again. The NVR now waits for it, stays where it was and loads what was refused, including pictures and the recording that plays.
+
+## [2.17.0] - 2026-12-28
+- **The timeline has the colours of the cameras.** Until now all bars were orange. Manual and continuous recordings stay red and blue.
+- **Live has the colours too**: on the buttons of the cameras, at their names and in the list of recordings.
+- **What a clip shows is an icon** instead of an orange dot: a person, a vehicle in its colour, an animal or motion.
+- **Recognition sees much more.** It looks at a finer picture when there is one, so a person far away in a garden is found (83 % instead of 10 %) and empty places are mistaken for a person less often. A picture of a camera in Full HD now takes about 0.2 s of one core instead of 0.1 s.
+- Things that are less sure count when something moved there. What looks like a person in every picture, for example a coat on a hook, does not.
+- Clips of the last day are looked at also for cameras that the NVR records itself, not only for Tapo cameras. After this update it looks at all of them again.
+- **Fixed:** the colour of a vehicle was missing at night although the camera sees colours under a street lamp.
+
+## [2.16.0] - 2026-12-28
+- **Recognition of people, animals and vehicles** (*Settings → Recognition*, off by default). The NVR looks at the thumbnail that every clip has anyway and marks the clip. *Playback* and *Events* get a filter for each. It is a small model inside the NVR, without a library, a graphics card or the internet. A picture takes about 0.1 s of one core of a Ryzen 5 7600 and 10 MB of memory for that moment, nothing between the clips. The add-on is 4 MB larger.
+- **The colour of a vehicle**, as far as the camera sees colours. At night the one seen by day stays.
+- **A parked vehicle** marks no clips. It is shown with the live picture, with the time since when it stands there. The pictures of the timelapse keep it up to date.
+- **Messages only about people**, vehicles or animals (*Settings → Notifications*).
+- **Look more closely**, off by default, goes through up to five pictures of a clip instead of one.
+- Every camera can have its own choice in its settings. Clips of Tapo cameras are recognized too, from the pictures that the integration stores with them.
+- **Explanations** are now below every setting of recording and cameras.
+
+## [2.15.0] - 2026-12-28
+- **A click on an event opens just its camera** in *Playback*. Until now all cameras stayed if they had been shown before. An event of several cameras shows those that took part in it.
+- **The button *Latest*** at the top of *Playback* is there only when it leads somewhere. It hides at the latest recording. When clips come while the page is open, it says how many, for example *New: 3*, and plays them from the first one.
+- **Recordings of Tapo cameras are motion**: they have the colour of motion on the timeline and are found with the filter *Motion*. The separate filter *Tapo* is gone.
+- **The colours of cameras** no longer look like the colours of the recordings next to them. A colour that you have chosen yourself stays.
+- **Fixed:** in the app of Home Assistant on Android, a camera without a recording showed a large grey play symbol.
+
 ## [2.14.0] - 2026-12-28
 - **Hold the picture of a recording** and it plays twice as fast until you let go. At 2× and more it doubles the speed, up to 16×.
 - **Move the picture aside** to go through time. From edge to edge it is one minute of recordings, and it goes on from clip to clip. The time is shown while you move. An enlarged picture is still moved instead.

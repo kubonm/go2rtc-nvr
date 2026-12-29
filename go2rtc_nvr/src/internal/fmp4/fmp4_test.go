@@ -3,8 +3,10 @@ package fmp4_test
 import (
 	"bytes"
 	"encoding/binary"
+	"math/rand/v2"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -128,5 +130,53 @@ func TestRingBufferKeyframes(t *testing.T) {
 	latest := rb.SnapshotFromLatestKeyframe()
 	if len(latest) != 2 || !latest[0].IsKeyframe {
 		t.Fatalf("expected 2 fragments from latest keyframe, got %d", len(latest))
+	}
+}
+
+// The buffer always holds the least that covers the wanted time from a keyframe.
+func TestRingBufferKeepsTheLeast(t *testing.T) {
+	t.Parallel()
+	const keep = 4 * time.Second
+	rnd := rand.New(rand.NewPCG(1, 2))
+	rb := fmp4.NewRingBuffer(keep)
+	at := time.Unix(1000, 0)
+	var all []*fmp4.Fragment
+	for range 3000 {
+		at = at.Add(time.Duration(rnd.IntN(100)) * time.Millisecond)
+		f := &fmp4.Fragment{IsVideo: rnd.IntN(2) == 0, WallTime: at}
+		f.IsKeyframe = !f.IsVideo || rnd.IntN(20) == 0 // every fragment of sound is one
+		all = append(all, f)
+		rb.Push(f)
+		from := -1
+		for i, f := range all {
+			if f.IsVideoKeyframe() && (from < 0 || !f.WallTime.After(at.Add(-keep))) {
+				from = i
+			}
+		}
+		if from < 0 {
+			continue
+		}
+		if got := rb.SnapshotFromFirstKeyframe(); !slices.Equal(got, all[from:]) {
+			t.Fatalf("after %d fragments: %d are kept, not %d", len(all), len(got), len(all)-from)
+		}
+	}
+}
+
+func TestReadBoxSizes(t *testing.T) {
+	t.Parallel()
+	box := func(size, really int) []byte {
+		b := binary.BigEndian.AppendUint32(nil, uint32(size))
+		return append(append(b, "mdat"...), bytes.Repeat([]byte{7}, really-8)...)
+	}
+	for _, size := range []int{8, 100, 2 << 20, 2<<20 + 1, 5 << 20} {
+		name, raw, err := fmp4.ReadBox(bytes.NewReader(box(size, size)))
+		if err != nil || name != "mdat" || !bytes.Equal(raw, box(size, size)) {
+			t.Errorf("a box of %d bytes: %d, %v", size, len(raw), err)
+		}
+	}
+	for _, size := range []int{7, 100, 5 << 20, 40 << 20} {
+		if _, _, err := fmp4.ReadBox(bytes.NewReader(box(size, 60))); err == nil {
+			t.Errorf("a torn box of %d bytes was accepted", size)
+		}
 	}
 }

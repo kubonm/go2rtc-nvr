@@ -6,6 +6,7 @@ import (
 	"image/color"
 	"image/jpeg"
 	"math"
+	"math/bits"
 
 	"go2rtc-nvr/internal/config"
 )
@@ -35,6 +36,33 @@ func (m *Map) Add(other Map) {
 	for y, row := range other {
 		(*m)[y] |= row
 	}
+}
+
+// Share says how much of a box, relative to the picture, something moved in.
+func (m Map) Share(x, y, w, h float64) float64 {
+	if len(m) != mapH {
+		return 0
+	}
+	column := func(v float64) int { return min(max(int(v*mapW), 0), mapW-1) }
+	row := func(v float64) int { return min(max(int(v*mapH), 0), mapH-1) }
+	moved, all := 0, 0
+	for cy := row(y); cy <= row(y+h); cy++ {
+		for cx := column(x); cx <= column(x+w); cx++ {
+			all++
+			moved += int(m[cy] >> cx & 1)
+		}
+	}
+	return float64(moved) / float64(all)
+}
+
+// Part says how much of the whole picture something moved in. Most of it changes
+// at once when a light is turned on.
+func (m Map) Part() float64 {
+	moved := 0
+	for _, row := range m {
+		moved += bits.OnesCount16(row)
+	}
+	return float64(moved) / (mapW * mapH)
 }
 
 // Scene is the brightness of a picture in a coarse grid.

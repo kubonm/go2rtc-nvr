@@ -147,7 +147,7 @@ func (s *Server) keepSection(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	s.mgr.Publish(nvr.Event{Type: nvr.EventRecordingSaved, Recording: &rec})
+	s.mgr.Publish(nvr.RecordingEvent(nvr.EventRecordingSaved, rec))
 	return ok(w, rec)
 }
 

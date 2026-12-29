@@ -1,7 +1,7 @@
 // Saves the settings into a file and takes them back.
-import { api, attempt, dateLong, h, toast, url } from './util.js';
+import { api, attempt, dateLong, h, reload, toast, url } from './util.js';
 import { t } from './i18n.js';
-import { openDialog, section, toggle } from './dialogs.js';
+import { button, openDialog, section, toggle } from './dialogs.js';
 
 export function backupCard() {
   const file = h('input', { type: 'file', accept: '.json,application/json', hidden: true });
@@ -10,10 +10,9 @@ export function backupCard() {
     file.value = '';
     if (chosen) restoreDialog(await chosen.text());
   });
-  const act = (label, onclick) => h('button', { type: 'button', class: 'btn plain', onclick }, label);
   return section('backup', 'download', t('backup'), '',
     h('p', { class: 'card-content muted' }, t('backup_hint')),
-    h('div', { class: 'card-actions' }, file, act(t('backup_restore') + '…', () => file.click()), act(t('backup_save') + '…', saveDialog)));
+    h('div', { class: 'card-actions' }, file, button(t('backup_restore') + '…', () => file.click(), 'plain'), button(t('backup_save') + '…', saveDialog, 'plain')));
 }
 
 function saveDialog() {
@@ -36,11 +35,10 @@ function restoreDialog(text) {
       h('p', { class: 'muted', style: 'padding-top:12px' }, t('backup_replaces')),
       !data.secrets && h('p', { class: 'muted', style: 'padding-top:12px' }, t('backup_no_secrets')),
     ],
-    onSubmit: () => attempt(async () => {
+    onSubmit: async () => {
       await api.post('api/backup', data);
       toast(t('backup_done'));
-      setTimeout(() => location.reload(), 1200);
-      return true;
-    }).then(done => done === true),
+      setTimeout(reload, 1200);
+    },
   });
 }

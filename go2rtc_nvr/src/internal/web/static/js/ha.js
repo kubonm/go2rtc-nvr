@@ -7,7 +7,7 @@
 const TOKENS = [
   'primary-color', 'text-primary-color', 'primary-background-color', 'secondary-background-color', 'card-background-color',
   'primary-text-color', 'secondary-text-color', 'disabled-text-color', 'disabled-color', 'divider-color', 'accent-color',
-  'error-color', 'warning-color', 'success-color', 'info-color', 'scrollbar-thumb-color', 'header-height',
+  'error-color', 'warning-color', 'success-color', 'scrollbar-thumb-color', 'header-height',
   'sidebar-background-color', 'sidebar-text-color', 'sidebar-icon-color',
   'ha-card-background', 'ha-card-border-radius', 'ha-card-border-width', 'ha-card-border-color', 'ha-card-box-shadow',
   'ha-font-family-body', 'ha-dialog-border-radius', 'ha-dialog-scrim-backdrop-filter', 'ha-picture-card-background-color',

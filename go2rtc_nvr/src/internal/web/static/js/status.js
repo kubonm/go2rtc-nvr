@@ -1,6 +1,6 @@
 // The state of a camera: follows the picture from the camera through go2rtc and
 // the NVR to this device, and says in one sentence where it got stuck.
-import { api, attempt, h, icon } from './util.js';
+import { api, attempt, cameraPath, h, icon } from './util.js';
 import { t } from './i18n.js';
 import { state } from './state.js';
 import { openDialog } from './dialogs.js';
@@ -47,7 +47,7 @@ const track = x => [x.codec, x.profile, x.rate && `${x.rate / 1000} kHz`, x.chan
 
 /** player() returns the LivePlayer of the camera on this page, if there is one. */
 export const openStatus = (cam, player = () => null) => attempt(async () => {
-  const path = `api/cameras/${encodeURIComponent(cam.id)}/stream`;
+  const path = cameraPath(cam.id, '/stream');
   const box = h('div', { class: 'status' });
   let flow = null, last = null, closed = false, timer = 0, info = null, own = null;
 
@@ -78,7 +78,7 @@ export const openStatus = (cam, player = () => null) => attempt(async () => {
 
   const draw = () => {
     if (closed || !info) return;
-    const c = state.cameras.find(x => x.id === cam.id) || cam, records = c.motion_mode !== 'live';
+    const c = info.camera || state.cameras.find(x => x.id === cam.id) || cam, records = c.motion_mode !== 'live';
     const [level, key, values] = verdict(c, info, flow, own), [main] = info.streams;
     const connected = main.sources?.some(x => x.connected), stuck = flow[main.name].still >= FROZEN;
     const reached = !info.error && main.found;

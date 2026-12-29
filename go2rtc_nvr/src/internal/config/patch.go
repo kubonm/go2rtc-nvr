@@ -52,6 +52,7 @@ type CameraPatch struct {
 	TimelapseMinutes   *int     `json:"timelapse_minutes"` // decides about Timelapse, too
 	TalkStream         *string  `json:"talk_stream"`
 	PTZ                *string  `json:"ptz"`
+	Recognize          *string  `json:"recognize"`
 }
 
 func (p CameraPatch) Apply(c *Camera) {
@@ -73,6 +74,7 @@ func (p CameraPatch) Apply(c *Camera) {
 	set(&c.Zones, p.Zones)
 	set(&c.TalkStream, p.TalkStream)
 	set(&c.PTZ, p.PTZ)
+	set(&c.Recognize, p.Recognize)
 	if p.Timelapse != nil {
 		c.Timelapse = p.Timelapse
 	}

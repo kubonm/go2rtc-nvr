@@ -37,6 +37,7 @@ func factoryDefaults() Defaults {
 		JPEGThreshold:      20,
 		JPEGAreaPercent:    1.0,
 		TimelapseMinutes:   60,
+		Recognition:        Recognition{People: true, Animals: true, Vehicles: true}, // off, as it costs the most
 	}
 }
 
@@ -159,6 +160,9 @@ func (c *Camera) normalize() {
 	}
 	if c.Sound != SoundOn && c.Sound != SoundOff {
 		c.Sound = ""
+	}
+	if c.Recognize != SoundOn && c.Recognize != SoundOff {
+		c.Recognize = ""
 	}
 	if c.BitrateSensitivity <= 1 {
 		c.BitrateSensitivity = 0

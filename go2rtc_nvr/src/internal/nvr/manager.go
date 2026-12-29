@@ -15,7 +15,10 @@ import (
 	"go2rtc-nvr/internal/go2rtc"
 )
 
-const retentionInterval = time.Minute // cheap: one look at the free space
+const (
+	retentionInterval = time.Minute // cheap: one look at the free space
+	statusAgain       = 30 * time.Second
+)
 
 // Manager runs one CameraWorker per configured camera.
 type Manager struct {
@@ -25,6 +28,7 @@ type Manager struct {
 	events  broker
 	history *History
 	notify  *Notifier
+	look    *recognizer
 	tapo    tapoArchive
 	fast    fastRuns
 
@@ -38,7 +42,8 @@ type Manager struct {
 	cancel  context.CancelFunc
 	cleanup chan struct{} // requests a retention run
 
-	talkCheck chan struct{} // requests a look for speakers
+	talkCheck   chan struct{} // requests a look for speakers
+	statusCheck chan struct{} // requests to tell the statuses at once
 
 	retention sync.Mutex // guards space and serializes retention runs
 	space     spaceGuard
@@ -53,6 +58,7 @@ func NewManager(cfg *config.Config, store *Store, client *go2rtc.Client) *Manage
 		client:  client,
 		history: history,
 		notify:  newNotifier(ctx, cfg, history),
+		look:    newRecognizer(cfg, store),
 		tapo:    tapoArchive{store: store},
 		fast:    fastRuns{stop: make(map[string]context.CancelFunc), now: make(map[string]*FastProgress)},
 		workers: make(map[string]*CameraWorker),
@@ -60,7 +66,8 @@ func NewManager(cfg *config.Config, store *Store, client *go2rtc.Client) *Manage
 		cancel:  cancel,
 		cleanup: make(chan struct{}, 1),
 
-		talkCheck: make(chan struct{}, 1),
+		talkCheck:   make(chan struct{}, 1),
+		statusCheck: make(chan struct{}, 1),
 	}
 }
 
@@ -96,7 +103,7 @@ func (m *Manager) Start() {
 	go m.statusLoop()
 	go func() {
 		if m.store.RecoverInterrupted() > 0 {
-			m.events.publish(Event{Type: EventRecordingSaved})
+			m.Publish(Event{Type: EventRecordingSaved})
 		}
 	}()
 }
@@ -148,8 +155,13 @@ func (m *Manager) SyncCameras() {
 	var wg sync.WaitGroup
 	for id, eff := range want {
 		if m.workers[id] == nil {
-			w := NewCameraWorker(eff, m.client, m.store, m.publish)
-			w.history, w.notify = m.history, m.notify
+			w := NewCameraWorker(eff, m.client, m.store)
+			w.history, w.notify, w.look = m.history, m.notify, m.look
+			w.changed = func() { request(m.statusCheck) }
+			w.saved = func(rec Recording) {
+				m.RequestRetention()
+				m.Publish(RecordingEvent(EventRecordingSaved, rec))
+			}
 			m.workers[id] = w
 			w.Start()
 		}
@@ -165,9 +177,14 @@ func (m *Manager) SyncCameras() {
 		go func() { defer wg.Done(); w.UpdateConfig(eff) }()
 	}
 	wg.Wait()
-	m.events.publish(Event{Type: EventCamerasChanged})
+	m.Publish(Event{Type: EventCamerasChanged})
+	request(m.talkCheck)
+}
+
+// request wakes a loop that has nothing to do; one request may be waiting already.
+func request(c chan<- struct{}) {
 	select {
-	case m.talkCheck <- struct{}{}:
+	case c <- struct{}{}:
 	default:
 	}
 }
@@ -249,14 +266,27 @@ func (m *Manager) list() []*CameraWorker {
 	return out
 }
 
+// Status returns everything that is known about a camera.
+func (m *Manager) Status(id string) (CameraStatus, error) {
+	w, err := m.Worker(id)
+	if err != nil {
+		return CameraStatus{}, err
+	}
+	return m.status(w), nil
+}
+
+func (m *Manager) status(w *CameraWorker) CameraStatus {
+	st := w.Status()
+	st.Fast, st.Vehicles = m.FastProgress(st.ID), m.look.parked(st.ID)
+	return st
+}
+
 // Statuses lists all cameras: enabled ones first, then in the order chosen by the
 // user, by server and name.
 func (m *Manager) Statuses() []CameraStatus {
 	out := []CameraStatus{}
 	for _, w := range m.list() {
-		st := w.Status()
-		st.Fast = m.FastProgress(st.ID)
-		out = append(out, st)
+		out = append(out, m.status(w))
 	}
 	sort.Slice(out, func(i, j int) bool {
 		a, b := out[i], out[j]
@@ -286,46 +316,52 @@ func (m *Manager) SubscribeEvents() (<-chan Event, func()) {
 	return m.events.subscribe()
 }
 
-func (m *Manager) publish(ev Event) {
-	if ev.Type == EventRecordingSaved {
-		m.RequestRetention()
-	}
-	m.events.publish(ev)
-}
-
+// statusLoop tells the statuses that have changed, at once or within a second.
+// From time to time it tells all of them, as a slow page may have missed some.
 func (m *Manager) statusLoop() {
 	ticker := time.NewTicker(time.Second)
 	defer ticker.Stop()
+	told, everything := make(map[string]CameraStatus), time.Time{}
 	for {
 		select {
 		case <-m.ctx.Done():
 			return
 		case <-ticker.C:
+		case <-m.statusCheck:
 		}
 		if !m.events.active() {
+			clear(told)
 			continue
 		}
+		if time.Since(everything) > statusAgain {
+			clear(told)
+			everything = time.Now()
+		}
 		for _, st := range m.Statuses() {
-			if st.Enabled {
-				m.events.publish(Event{Type: EventCameraStatus, CameraID: st.ID, Camera: &st})
+			if last, known := told[st.ID]; !known || !sameState(last, st) {
+				told[st.ID] = st
+				if !st.Enabled {
+					continue
+				}
+				m.Publish(Event{Type: EventCameraStatus, CameraID: st.ID, Camera: &st})
 			}
 		}
 	}
 }
 
 // RequestRetention schedules a cleanup without waiting for it.
-func (m *Manager) RequestRetention() {
-	select {
-	case m.cleanup <- struct{}{}:
-	default: // one is pending already
-	}
-}
+func (m *Manager) RequestRetention() { request(m.cleanup) }
 
 func (m *Manager) retentionLoop() {
 	ticker := time.NewTicker(retentionInterval)
 	defer ticker.Stop()
+	next := time.Now().Add(catalogEvery)
 	for {
 		m.RunRetention()
+		if now := time.Now(); now.After(next) {
+			m.store.RefreshCatalog()
+			next = now.Add(catalogEvery)
+		}
 		select {
 		case <-m.ctx.Done():
 			return
@@ -362,7 +398,7 @@ func (m *Manager) RunRetention() int {
 		}
 	}
 	m.history.deleted(reason, "", deleted, freed)
-	m.events.publish(Event{Type: EventRetentionRan})
+	m.Publish(Event{Type: EventRetentionRan})
 	return deleted
 }
 
@@ -391,7 +427,7 @@ func (m *Manager) ClearRecordings(user, cameraID string) (count int, freed int64
 		log.Printf("[store] the user deleted %d recording(s), %d MB", count, freed>>20)
 		m.history.deleted("user", user, count, freed)
 		m.checkSpace()
-		m.events.publish(Event{Type: EventRetentionRan})
+		m.Publish(Event{Type: EventRetentionRan})
 	}
 	return count, freed, err
 }

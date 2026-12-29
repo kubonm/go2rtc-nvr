@@ -18,6 +18,8 @@ import (
 
 	"go2rtc-nvr/internal/config"
 	"go2rtc-nvr/internal/motion"
+	"go2rtc-nvr/internal/safefile"
+	"go2rtc-nvr/internal/vision"
 )
 
 const (
@@ -55,6 +57,8 @@ type Recording struct {
 	MotionRatio float64    `json:"motion_ratio,omitempty"` // bitrate compared to a quiet scene
 	MotionMap   motion.Map `json:"motion_map,omitempty"`
 
+	Seen // what the pictures show, see recognize.go
+
 	Stem string `json:"-"` // slash separated, without extension
 
 	folder string // of external recordings
@@ -77,9 +81,9 @@ type RecordingFilter struct {
 	CameraIDs []string
 	Date      string // YYYY-MM-DD in local time, by clip start
 	From, To  time.Time
-	Trigger   string
-	Locked    bool // only locked clips
-	False     bool // only false alarms
+	Trigger   string // or a thing that was seen, also with its colour like "vehicle:red"; "motion" also finds the clips of Tapo cameras
+	Locked    bool   // only locked clips
+	False     bool   // only false alarms
 	Limit     int
 }
 
@@ -105,6 +109,7 @@ type Store struct {
 	foreignByID map[string]*Recording
 	kept        map[string]string // foreign clips with a copy in items, and its ID
 	keeping     sync.Mutex        // one copy at a time
+	seen        map[string]Seen   // what foreign clips show, by ID; an empty one was looked at, too
 
 	interrupted []string   // stems of clips cut off by a crash, found on start
 	indexing    sync.Mutex // serializes adding seek indexes to old clips
@@ -133,9 +138,13 @@ func (s *Store) open(dataDir string) (interrupted []string, err error) {
 	if err := os.MkdirAll(base, 0o755); err != nil {
 		return nil, err
 	}
-	items, interrupted, err := scan(base)
+	known := readCatalog(base)
+	items, interrupted, now, read, err := scan(base, known)
 	if err != nil {
 		return nil, err
+	}
+	if read > 0 || len(now.Days) != len(known.Days) {
+		now.save(base)
 	}
 	bin := openBin(base)
 	s.mu.Lock()
@@ -154,12 +163,20 @@ func (s *Store) open(dataDir string) (interrupted []string, err error) {
 	return interrupted, nil
 }
 
-// scan reads the metadata of all clips. It relies on directory listings instead
-// of one stat per file, which matters on network shares.
-func scan(base string) (items []*Recording, interrupted []string, err error) {
+// scan reads the metadata of all clips, as far as they are not in a catalog, and
+// returns a new catalog and how many had to be read. It relies on directory
+// listings instead of one stat per file, which matters on network shares.
+func scan(base string, old *catalog) (items []*Recording, interrupted []string, now *catalog, read int, err error) {
+	now = newCatalog()
 	var walk func(rel string) error
 	walk = func(rel string) error {
-		entries, err := os.ReadDir(filepath.Join(base, filepath.FromSlash(rel)))
+		dir := filepath.Join(base, filepath.FromSlash(rel))
+		var changed time.Time
+		if info, err := os.Stat(dir); err == nil { // before the listing, so that a later change shows
+			changed = info.ModTime()
+		}
+		known, clips := old.known(rel, changed), make(map[string]*Recording)
+		entries, err := os.ReadDir(dir)
 		if err != nil {
 			if rel == "" {
 				return err
@@ -180,7 +197,7 @@ func scan(base string) (items []*Recording, interrupted []string, err error) {
 				interrupted = append(interrupted, path.Join(rel, stem))
 				continue
 			}
-			if removeCopy(filepath.Join(base, filepath.FromSlash(rel), name)) {
+			if removeLeftover(filepath.Join(base, filepath.FromSlash(rel), name)) {
 				continue
 			}
 			stem, ok := strings.CutSuffix(name, extVideo)
@@ -192,7 +209,18 @@ func scan(base string) (items []*Recording, interrupted []string, err error) {
 				interrupted = append(interrupted, full)
 				continue
 			}
+			if rec := known[stem]; rec != nil {
+				rec.Stem, rec.ID, rec.HasThumb = full, encodeID(full), files[stem+extThumb] != nil
+				clips[stem] = rec
+				items = append(items, rec)
+				continue
+			}
+			read++
 			rec, err := readMeta(base, full)
+			if errors.Is(err, errDamaged) { // cut off by older versions, so begin again from the video
+				interrupted = append(interrupted, full)
+				continue
+			}
 			if err != nil {
 				log.Printf("[store] skipping %s: %v", full, err)
 				continue
@@ -201,16 +229,20 @@ func scan(base string) (items []*Recording, interrupted []string, err error) {
 				rec.SizeBytes = info.Size()
 			}
 			rec.HasThumb = files[stem+extThumb] != nil
+			clips[stem] = rec
 			items = append(items, rec)
 		}
+		now.add(rel, changed, clips)
 		return nil
 	}
 	if err := walk(""); err != nil {
-		return nil, nil, err
+		return nil, nil, nil, 0, err
 	}
 	sort.Slice(items, func(i, j int) bool { return items[i].StartTime.After(items[j].StartTime) })
-	return items, interrupted, nil
+	return items, interrupted, now, read, nil
 }
+
+var errDamaged = errors.New("damaged metadata")
 
 func readMeta(base, stem string) (*Recording, error) {
 	raw, err := os.ReadFile(stemPath(base, stem, extMeta))
@@ -219,7 +251,7 @@ func readMeta(base, stem string) (*Recording, error) {
 	}
 	rec := &Recording{}
 	if err := json.Unmarshal(raw, rec); err != nil {
-		return nil, err
+		return nil, fmt.Errorf("%w: %v", errDamaged, err)
 	}
 	rec.Stem, rec.ID = stem, encodeID(stem)
 	return rec, nil
@@ -230,7 +262,7 @@ func writeMeta(base string, rec *Recording) error {
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(stemPath(base, rec.Stem, extMeta), raw, 0o644)
+	return safefile.Write(stemPath(base, rec.Stem, extMeta), raw, 0o644)
 }
 
 func stemPath(base, stem, ext string) string {
@@ -366,17 +398,28 @@ func (s *Store) list(f RecordingFilter, match func(*Recording) bool) []Recording
 	for r := range s.everything() {
 		if !match(r) ||
 			(len(f.CameraIDs) > 0 && !slices.Contains(f.CameraIDs, r.CameraID)) ||
-			(f.Trigger != "" && r.Trigger != f.Trigger) ||
+			(f.Trigger != "" && r.Trigger != f.Trigger && (f.Trigger != triggerMotion || r.Trigger != triggerTapo) && !slices.Contains(r.kinds(), f.Trigger)) ||
 			(f.Locked && !r.Locked) ||
 			(f.False && !r.FalseAlarm) ||
 			(!f.To.IsZero() && !r.StartTime.Before(f.To)) ||
 			(!f.From.IsZero() && !r.end().After(f.From)) {
 			continue
 		}
-		out = append(out, *r)
+		rec := *r
+		rec.Marks = nil // nobody who lists clips needs them
+		out = append(out, rec)
 		if f.Limit > 0 && len(out) >= f.Limit {
 			break
 		}
+	}
+	return out
+}
+
+// kinds returns what the clip shows, a vehicle with a colour also as "vehicle:red".
+func (s *Seen) kinds() []string {
+	out := slices.Clone(s.Things)
+	if s.VehicleColor != "" {
+		out = append(out, vision.Vehicle+":"+s.VehicleColor)
 	}
 	return out
 }
@@ -407,7 +450,7 @@ type CameraRef struct {
 	Locked int    `json:"locked"`
 	// Recordings from Tapo folders, which the numbers above leave out.
 	External int `json:"external,omitempty"`
-	// What the recordings were started by, sorted.
+	// What the recordings were started by and what they show, sorted.
 	Kinds []string `json:"kinds"`
 }
 
@@ -423,8 +466,10 @@ func (s *Store) Cameras() []CameraRef {
 			index[r.CameraID] = i
 			out = append(out, CameraRef{ID: r.CameraID, Name: r.CameraName})
 		}
-		if at, known := slices.BinarySearch(out[i].Kinds, r.Trigger); !known {
-			out[i].Kinds = slices.Insert(out[i].Kinds, at, r.Trigger)
+		for _, kind := range append(r.kinds(), r.Trigger) {
+			if at, known := slices.BinarySearch(out[i].Kinds, kind); !known {
+				out[i].Kinds = slices.Insert(out[i].Kinds, at, kind)
+			}
 		}
 		if r.External {
 			out[i].External++
@@ -627,5 +672,5 @@ func CheckWritable(dataDir string) error {
 }
 
 func validTrigger(t string) bool {
-	return t == triggerMotion || t == triggerManual || t == config.ModeContinuous
+	return t == triggerMotion || t == triggerManual || t == triggerTapo || t == config.ModeContinuous
 }

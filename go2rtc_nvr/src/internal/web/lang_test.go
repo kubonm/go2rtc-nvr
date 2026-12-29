@@ -56,7 +56,7 @@ func TestTranslations(t *testing.T) {
 	}
 	guide := script(t, "help.js")
 	topics := regexp.MustCompile(`(?m)^  \{ id: '([a-z]+)'`).FindAllStringSubmatch(guide, -1)
-	if len(topics) != 13 {
+	if len(topics) != 14 {
 		t.Fatalf("%d topics of the guide", len(topics))
 	}
 	for _, lang := range []string{"cs", "de"} {

@@ -221,6 +221,31 @@ const TOPICS = [
       <li><b>Nastavenia → Záloha nastavení</b> uloží kamery, zóny a používateľov do súboru a vie ich z neho vrátiť.</li>
     </ul>`] },
 
+  { id: 'recognition', icon: 'person', show: admin, en: ['People, animals and vehicles', `
+    <ul>
+      <li><b>Settings → Recognition</b> marks clips by what they show. It is off by default, as it is the most demanding thing here, and every choice says what it costs.</li>
+      <li>Then <b>Playback</b> and <b>Events</b> have a filter for people, animals and vehicles, these also by colour.</li>
+      <li>A <b>parked vehicle</b> marks no clips. You see it with the live picture, with its colour and the time since when it stands there.</li>
+      <li>It cannot tell the colour in a black and white night picture. Small, distant or half hidden things can be missed.</li>
+      <li>A <b>wrong mark</b> is corrected in the menu of a clip: <b>This is not a person</b>. It disappears from similar clips, too, and what looks the same for hours it learns by itself.</li>
+      <li>A cat from behind looks like somebody far away. So where a camera sees hardly anything but animals, a small doubtful person is marked as an animal as well.</li>
+      <li>It goes on being wrong? <b>Access for debugging</b> in Settings lets one computer of your network read the clips, thumbnails and what was recognized for 7 days, so that whoever helps you can find the reason.</li>
+      <li>An <b>AI assistant</b> such as Claude can look for the reason itself: the NVR is also an MCP server, only for reading. The documentation says how to connect it.</li>
+      <li><b>Settings → Notifications</b> can send messages only about people, for example.</li>
+    </ul>`],
+  sk: ['Osoby, zvieratá a vozidlá', `
+    <ul>
+      <li><b>Nastavenia → Rozpoznávanie</b> označí klipy podľa toho, čo na nich je. Je predvolene vypnuté, lebo je to tu najnáročnejšia vec, a každá voľba hovorí, koľko stojí.</li>
+      <li><b>Záznamy</b> a <b>Udalosti</b> potom majú filter na osoby, zvieratá a vozidlá, tie aj podľa farby.</li>
+      <li><b>Zaparkované vozidlo</b> klipy neoznačuje. Vidíte ho pri živom obraze aj s farbou a časom, odkedy tam stojí.</li>
+      <li>V čiernobielom nočnom obraze farbu nepozná. Malé, vzdialené alebo napoly skryté veci môže prehliadnuť.</li>
+      <li><b>Zlú značku</b> opravíte v ponuke klipu: <b>Toto nie je osoba</b>. Zmizne aj z podobných klipov a čo celé hodiny vyzerá rovnako, to sa naučí samo.</li>
+      <li>Mačka odzadu vyzerá ako človek v diaľke. Kde kamera vidí takmer len zvieratá, označí preto ako zviera aj malú neistú osobu.</li>
+      <li>Mýli sa stále? <b>Prístup pre ladenie</b> v Nastaveniach dovolí jednému počítaču z vašej siete 7 dní čítať klipy, náhľady a čo sa rozpoznalo, aby ten, kto vám pomáha, našiel príčinu.</li>
+      <li>Príčinu môže hľadať aj <b>AI asistent</b>, napríklad Claude: NVR je aj MCP server, iba na čítanie. Ako ho pripojiť, je v dokumentácii.</li>
+      <li><b>Nastavenia → Upozornenia</b> môžu posielať správy napríklad iba o osobách.</li>
+    </ul>`] },
+
   { id: 'people', icon: 'account', show: admin, en: ['Other people and notifications', `
     <ul>
       <li><b>Settings → Users</b>: administrators of Home Assistant may do everything, the others nothing until you allow it. A single camera can have a level of its own.</li>

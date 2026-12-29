@@ -1,17 +1,30 @@
 package nvr
 
 import (
+	"reflect"
 	"sync"
 	"time"
 )
 
 const (
-	EventCameraStatus   = "camera_status"
-	EventRecordingSaved = "recording_saved"
-	EventRetentionRan   = "retention_ran"
-	EventCamerasChanged = "cameras_changed" // turned on or off, renamed, added or removed
-	EventSeen           = "seen"            // a user has looked at the events, only for that user
+	EventCameraStatus     = "camera_status"
+	EventRecordingSaved   = "recording_saved"
+	EventRecordingChanged = "recording_changed" // it shows something else than was thought
+	EventRetentionRan     = "retention_ran"
+	EventCamerasChanged   = "cameras_changed" // turned on or off, renamed, added or removed
+	EventSeen             = "seen"            // a user has looked at the events, only for that user
 )
+
+// sameState tells whether a user would see any difference between two states of a
+// camera. What is measured all the time does not count, as only the window with
+// the state of one camera shows it, which asks by itself.
+func sameState(a, b CameraStatus) bool {
+	for _, st := range []*CameraStatus{&a, &b} {
+		st.FPS, st.BitrateKbps, st.LastPBytes, st.BaselinePBytes, st.ThresholdPBytes = 0, 0, 0, 0, 0
+		st.MotionScore, st.RecordingSec, st.LastMotionAt = 0, 0, time.Time{}
+	}
+	return reflect.DeepEqual(a, b)
+}
 
 // Event is pushed to web clients.
 type Event struct {
@@ -21,6 +34,12 @@ type Event struct {
 	Recording *Recording    `json:"recording,omitempty"`
 	Seen      *time.Time    `json:"seen,omitempty"`
 	User      string        `json:"-"` // the ID, with EventSeen
+}
+
+// RecordingEvent tells about a clip. Its marks are only for the NVR itself.
+func RecordingEvent(kind string, rec Recording) Event {
+	rec.Marks = nil
+	return Event{Type: kind, CameraID: rec.CameraID, Recording: &rec}
 }
 
 // broker fans events out to subscribers and drops them for slow ones.

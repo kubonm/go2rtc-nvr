@@ -15,8 +15,9 @@ import (
 
 const stampLayout = "20060102_150405"
 
-// createTemp creates the temporary file of a new clip and returns its stem.
-func createTemp(base, cameraID, trigger string, start time.Time) (stem string, f *os.File, err error) {
+// createTemp creates the unfinished file of a new clip, which ends with ext, and
+// returns its stem.
+func createTemp(base, cameraID, trigger string, start time.Time, ext string) (stem string, f *os.File, err error) {
 	start = start.Local()
 	dir := path.Join(cameraID, start.Format(dateLayout))
 	if err := os.MkdirAll(stemPath(base, dir, ""), 0o755); err != nil {
@@ -31,7 +32,7 @@ func createTemp(base, cameraID, trigger string, start time.Time) (stem string, f
 		if _, err := os.Stat(stemPath(base, stem, extVideo)); err == nil {
 			continue
 		}
-		f, err := os.OpenFile(stemPath(base, stem, extTemp), os.O_CREATE|os.O_EXCL|os.O_RDWR, 0o644)
+		f, err := os.OpenFile(stemPath(base, stem, ext), os.O_CREATE|os.O_EXCL|os.O_RDWR, 0o644)
 		if errors.Is(err, os.ErrExist) {
 			continue
 		}

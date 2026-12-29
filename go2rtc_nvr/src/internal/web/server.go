@@ -24,6 +24,7 @@ type Server struct {
 	version string
 	login   *login // nil without a login
 	seen    *seenTimes
+	pairing pairing // for debugging
 
 	homeAssistant bool // ingress tells who the user is
 	direct        bool // the port is open also without ingress
@@ -115,6 +116,10 @@ func (s *Server) Handler() http.Handler {
 	mux.Handle("GET /api/recordings/{id}/video.mp4", s.clip(config.LevelView, http.HandlerFunc(s.recordingVideo)))
 	mux.Handle("GET /api/recordings/{id}/thumb.jpg", s.clip(config.LevelView, http.HandlerFunc(s.recordingThumb)))
 
+	user("POST /api/recognition/lessons", s.correct)
+	user("DELETE /api/recognition/lessons/{id}", s.forget)
+	admin("DELETE /api/recognition/lessons", s.forget)
+
 	user("GET /api/bin", s.listBin)
 	user("POST /api/bin/restore", s.restoreFromBin)
 	user("POST /api/bin/empty", s.emptyBin)
@@ -131,6 +136,8 @@ func (s *Server) Handler() http.Handler {
 	admin("GET /api/storage/locations", s.storageLocations)
 	admin("POST /api/storage/clear", s.clearStorage)
 	admin("GET /api/history", s.history)
+	admin("GET /api/debug", s.getDebug)
+	admin("PUT /api/debug", s.updateDebug)
 
 	mux.Handle("GET /", staticHandler())
 	if s.login != nil {

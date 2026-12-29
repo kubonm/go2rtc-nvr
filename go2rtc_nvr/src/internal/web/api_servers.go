@@ -128,10 +128,6 @@ func (s *Server) serverStreams(w http.ResponseWriter, r *http.Request) error {
 
 func (s *Server) discoverAll(w http.ResponseWriter, r *http.Request) error {
 	added, err := s.mgr.DiscoverAll(r.Context(), false)
-	return s.discovered(w, added, err)
-}
-
-func (s *Server) discovered(w http.ResponseWriter, added int, err error) error {
 	if err != nil {
 		return badGateway(err) // unknown IDs still map to 404
 	}

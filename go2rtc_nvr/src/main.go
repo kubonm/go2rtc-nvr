@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"runtime/debug"
 	"slices"
 	"strconv"
 	"syscall"
@@ -62,6 +63,11 @@ func envBool(name string) bool {
 }
 
 func main() {
+	if os.Getenv("GOGC") == "" {
+		// Most of the memory is video kept for the seconds before a motion, which
+		// costs the garbage collector nothing to look at.
+		debug.SetGCPercent(30)
+	}
 	f := parseFlags()
 	if f.health {
 		if err := checkHealth(f); err != nil {
@@ -130,6 +136,7 @@ func run(f flags) error {
 	if f.ingressOnly {
 		handler = web.IngressOnly(handler)
 	}
+	handler = server.WithDebug(handler)
 	srv := &http.Server{
 		Handler:           handler,
 		ReadHeaderTimeout: 10 * time.Second,

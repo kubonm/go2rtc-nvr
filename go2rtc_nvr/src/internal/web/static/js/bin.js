@@ -31,7 +31,7 @@ export async function restore(ids) {
   else toast(t('restored_n', { n: res.restored }));
 }
 
-export const openBin = () => attempt(async () => {
+const openBin = () => attempt(async () => {
   let list = (await api.get('api/bin')).recordings.map(toClip);
   if (!list.length) return toast(t('bin_empty'));
   hideToast(); // its button would change the list behind the dialog
@@ -56,12 +56,11 @@ export const openBin = () => attempt(async () => {
     title: t('bin'), subtitle: size, submit: t('bin_clear'), danger: true,
     body: [h('p', { class: 'muted' }, t('bin_hint')), box],
     extra: h('button', { type: 'button', class: 'btn tonal', onclick: () => bring(list.map(c => c.id)) }, icon('undo'), t('restore_all')),
-    onSubmit: () => attempt(async () => {
+    onSubmit: async () => {
       if (!await confirmDialog(t('bin_clear'), t('bin_clear_text'))) return false;
       const res = await api.post('api/bin/empty');
       toast(t('bin_cleared', { size: bytes(res.freed_bytes) }));
-      return true;
-    }).then(done => done === true),
+    },
   });
 });
 

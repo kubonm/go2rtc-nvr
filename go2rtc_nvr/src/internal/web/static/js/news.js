@@ -6,6 +6,65 @@ import { openDialog } from './dialogs.js';
 
 // The newest first. A third item says who can use it.
 const NEWS = {
+  '2.29.0': [
+    ['<b>People right at the camera are recognized</b>, and many more cats in the dark.', '<b>Spozná aj ľudí tesne pri kamere</b> a oveľa viac mačiek v tme.', 'admin'],
+    ['<b>A cat from behind is a person less often.</b> Every camera learns whether it mostly sees animals.', '<b>Mačka odzadu je menej často osobou.</b> Každá kamera sa učí, či vidí hlavne zvieratá.', 'admin'],
+  ],
+  '2.28.0': [
+    ['<b>Many more animals are recognized in the dark.</b> What is hard to tell counts when it is the thing that moved.', '<b>V tme spozná oveľa viac zvierat.</b> Čo sa ťažko rozoznáva, sa ráta vtedy, keď sa pohlo práve to.', 'admin'],
+    ['<b>Access for debugging</b> is a normal card in Settings with a button.', '<b>Prístup pre ladenie</b> je normálna karta v Nastaveniach s tlačidlom.', 'admin'],
+  ],
+  '2.27.0': [
+    ['<b>The app opens almost twice as fast</b> and playing costs a phone much less.', '<b>Appka sa otvára takmer dvakrát rýchlejšie</b> a prehrávanie telefón zaťaží oveľa menej.'],
+    ['<b>Less load for the NVR:</b> a quick start with many recordings and less memory.', '<b>Menej záťaže pre NVR:</b> rýchly štart aj s množstvom nahrávok a menej pamäte.', 'admin'],
+  ],
+  '2.26.0': [
+    ['<b>An AI assistant can help with debugging.</b> The access for debugging is now also an MCP server, which only reads.', '<b>Pri hľadaní chýb pomôže AI asistent.</b> Prístup pre ladenie je teraz aj MCP server, ktorý iba číta.', 'admin'],
+  ],
+  '2.25.0': [
+    ['<b>Cats are taken for people less often</b>, and a chair that looks like somebody counts only when something moved there.', '<b>Mačka sa menej často označí ako osoba</b> a stolička, ktorá sa na niekoho podobá, sa ráta iba vtedy, keď sa na nej niečo pohlo.', 'admin'],
+    ['<b>The arrows for single frames</b> work on every phone and show the exact time.', '<b>Šípky po jednom obrázku</b> fungujú na každom telefóne a ukážu presný čas.', 'view'],
+    ['<b>Cameras are told apart by a very light background</b> instead of dots.', '<b>Kamery rozlišuje veľmi jemné podfarbenie</b> namiesto bodiek.', 'view'],
+    ['<b>Access for debugging</b> appears after three taps on the version in Settings and lets one computer read clips and what was recognized when something is wrong.', '<b>Prístup pre ladenie</b> sa ukáže po troch ťuknutiach na verziu v Nastaveniach a dovolí jednému počítaču čítať klipy a čo sa rozpoznalo, keď je niečo zle.', 'admin'],
+  ],
+  '2.24.0': [
+    ['<b>Recordings show the last 24 hours</b>, so the evening does not disappear at midnight.', '<b>Záznamy ukazujú posledných 24 hodín</b>, takže večer po polnoci nezmizne.', 'view'],
+  ],
+  '2.23.0': [
+    ['<b>The history does not load again and again</b> and playback does not stop because of it.', '<b>História sa nenačítava stále dokola</b> a prehrávanie sa pre ňu nezastaví.', 'view'],
+  ],
+  '2.22.0': [
+    ['<b>Recognition is wrong much less often</b> and does not take a person for a vehicle. It looks once more from close up at what it is not sure about.', '<b>Rozpoznávanie sa mýli oveľa menej</b> a nepovie na osobu, že je vozidlo. Na čo si nie je isté, to si pozrie ešte raz zblízka.', 'admin'],
+  ],
+  '2.21.0': [
+    ['<b>Vehicles by colour</b>: choose Vehicle in the filter and the colours appear next to it.', '<b>Vozidlá podľa farby</b>: vo filtri zvoľte Vozidlo a vedľa sa ukážu farby.', 'view'],
+    ['<b>This is not a person</b> in the menu of a clip corrects a wrong mark, also in similar clips.', '<b>Toto nie je osoba</b> v ponuke klipu opraví zlú značku, aj v podobných klipoch.', 'control'],
+    ['<b>Recognition learns by itself</b> what always looks the same and is nobody.', '<b>Rozpoznávanie sa samo učí</b>, čo vyzerá stále rovnako a nikto to nie je.', 'admin'],
+  ],
+  '2.20.0': [
+    ['<b>Settings are live.</b> The processor, memory, clips and disk change in front of you.', '<b>Nastavenia sú naživo.</b> Procesor, pamäť, klipy aj disk sa menia priamo pred vami.', 'admin'],
+  ],
+  '2.19.0': [
+    ['<b>Recognition does not hurry</b> with older clips. It takes about a tenth of a core instead of a whole one.', '<b>Rozpoznávanie sa pri starších klipoch neponáhľa</b>. Namiesto celého jadra berie asi desatinu.', 'admin'],
+  ],
+  '2.18.0': [
+    ['<b>No more error 401</b> after a return to the app. The NVR waits until Home Assistant lets it in again and stays where you were.', '<b>Koniec chyby 401</b> po návrate do appky. NVR počká, kým ho Home Assistant znova pustí, a ostane tam, kde ste boli.'],
+    ['<b>Settings show the load of the processor</b> at the very bottom, of the NVR alone.', '<b>Nastavenia ukazujú vyťaženie procesora</b> úplne dole, iba samotným NVR.', 'admin'],
+  ],
+  '2.17.0': [
+    ['<b>The timeline has the colours of the cameras</b>, and so does Live. What a clip shows is an icon: a person, a vehicle, an animal or motion.', '<b>Časová os má farby kamier</b> a rovnako aj Naživo. Čo je na klipe, ukáže ikona: osoba, vozidlo, zviera alebo pohyb.', 'view'],
+    ['<b>Recognition sees much more</b>, above all people far away. After the update it looks at the clips of the last day again.', '<b>Rozpoznávanie vidí oveľa viac</b>, hlavne ľudí v diaľke. Po aktualizácii sa znova pozrie na klipy za posledný deň.', 'admin'],
+  ],
+  '2.16.0': [
+    ['<b>Recognition</b> tells whether a clip shows a person, an animal or a vehicle and its colour, with a filter for each. It is off, turn it on in Settings → Recognition.', '<b>Rozpoznávanie</b> povie, či je na klipe osoba, zviera alebo vozidlo a akej je farby, a dá sa podľa toho filtrovať. Je vypnuté, zapnete ho v Nastaveniach → Rozpoznávanie.', 'admin'],
+    ['<b>A parked vehicle</b> is shown with the live picture, with the time since when it stands there. It does not mark clips again and again.', '<b>Zaparkované vozidlo</b> vidíte pri živom obraze aj s časom, odkedy tam stojí. Klipy kvôli nemu značku nedostávajú.', 'view'],
+    ['<b>Messages only about people</b>, vehicles or animals can be chosen in Settings → Notifications.', '<b>Upozornenia iba na osoby</b>, vozidlá alebo zvieratá si zvolíte v Nastaveniach → Upozornenia.', 'admin'],
+    ['<b>Explanations</b> are now below every setting of recording and cameras.', '<b>Vysvetlivky</b> sú teraz pri každej voľbe nahrávania aj kamery.', 'admin'],
+  ],
+  '2.15.0': [
+    ['<b>A click on an event</b> opens just its camera, whatever was shown before.', '<b>Kliknutie na udalosť</b> otvorí iba jej kameru, nech ste predtým pozerali čokoľvek.', 'view'],
+    ['<b>The button at the top of Playback</b> is there only when it leads somewhere. When new clips come, it says how many and plays them from the first one.', '<b>Tlačidlo hore v Záznamoch</b> vidíte, iba keď má kam viesť. Keď pribudnú klipy, povie koľko a pustí ich od prvého.', 'view'],
+  ],
   '2.14.0': [
     ['<b>Hold the picture</b> of a recording and it plays twice as fast. <b>Move it aside</b> and you go through time, also from clip to clip.', '<b>Podržte obraz</b> záznamu a pôjde dvojnásobne rýchlo. <b>Potiahnite po ňom</b> do strany a posuniete sa v čase, aj cez viac klipov.', 'view'],
     ['<b>Fast playback waits less</b> when you are away from home, and there is a new speed 1.5×.', '<b>Rýchle prehrávanie menej čaká</b>, keď ste mimo domu, a pribudla rýchlosť 1,5×.', 'view'],

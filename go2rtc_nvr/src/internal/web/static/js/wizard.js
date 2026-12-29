@@ -1,11 +1,9 @@
 // First start: the address of go2rtc, then the cameras to record.
-import { $, api, attempt, bytes, h, toast } from './util.js';
+import { api, below, bytes, cameraPath, h, toast } from './util.js';
 import { t } from './i18n.js';
+import { openView } from './back.js';
 import { state, loadCameras, loadHealth } from './state.js';
-import { field, openDialog, select, toggle } from './dialogs.js';
-
-const text = (value, props = {}) => h('input', { type: 'text', value: value || '', autocomplete: 'off', spellcheck: false, ...props });
-const path = (kind, id, rest = '') => `api/${kind}/${encodeURIComponent(id)}${rest}`;
+import { field, openDialog, select, text, toggle } from './dialogs.js';
 
 export async function openWizard() {
   const config = await api.get('api/config');
@@ -20,9 +18,9 @@ export async function openWizard() {
 
   const connect = async () => {
     const data = { url: url.value.trim(), username: username.value.trim(), password: password.value, insecure_tls: tls.firstChild.checked };
-    if (id) await api.put(path('servers', id), data); else ({ id } = await api.post('api/servers', data)); // kept for another attempt
-    await api.post(path('servers', id, '/test'));
-    await api.post(path('servers', id, '/discover'));
+    if (id) await api.put(below('servers', id), data); else ({ id } = await api.post('api/servers', data)); // kept for another attempt
+    await api.post(below('servers', id, '/test'));
+    await api.post('api/go2rtc/discover');
     await loadCameras();
     if (!state.available.length) throw new Error(t('wizard_no_streams'));
     const boxes = state.available.map(c => [c, toggle('', { checked: c.enabled || state.available.length <= 8, 'aria-label': c.name })]);
@@ -40,7 +38,7 @@ export async function openWizard() {
     await api.put('api/config', { defaults: { motion_mode: choice.mode.value } });
     for (const [camera, box] of choice.boxes) {
       const enabled = box.firstChild.checked;
-      if (enabled !== camera.enabled) await api.post(path('cameras', camera.id, '/enable'), { enabled });
+      if (enabled !== camera.enabled) await api.post(cameraPath(camera.id, '/enable'), { enabled });
     }
     await Promise.all([loadCameras(), loadHealth()]);
     toast(t('wizard_done'));
@@ -49,10 +47,10 @@ export async function openWizard() {
 
   const dialog = openDialog({
     title: t('wizard'), submit: t('wizard_next'), body,
-    onSubmit: () => attempt(async () => {
-      if (choice) { await finish(); return true; }
+    onSubmit: async () => {
+      if (choice) return finish();
       await connect();
-      return false;
-    }).then(done => done === true),
+      return false; // the second step comes
+    },
   });
 }

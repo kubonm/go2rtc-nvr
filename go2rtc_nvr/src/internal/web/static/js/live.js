@@ -4,18 +4,20 @@
 // Cards are kept between updates, so a changed filter or a started recording
 // never interrupts the running video.
 import {
-  $, api, attempt, clock, clockShort, dayName, dayStart, debounce, duration, h, icon, iconButton, keepAwake, outdated, pref, pressed, redraw, saveBlob, saving, setIcon, stamp, thumbURL, toast, toClip, url,
+  $, api, attempt, cameraPath, clock, clockShort, dayName, dayStart, debounce, duration, h, icon, iconButton, keepAwake, outdated, pref, pressed, redraw, request, saveBlob, saving, setIcon, stamp, toast, toClip,
 } from './util.js';
+import { PAINT, shot, tagOf, vehicleName } from './kinds.js';
 import { t } from './i18n.js';
 import { can, onlyUsed, state, loadCameras, updateCamera } from './state.js';
-import { dot } from './colors.js';
+import { allColors, cameraChip, colorOf, tint } from './colors.js';
 import { LivePlayer } from './liveplayer.js';
 import { openMenu } from './menu.js';
 import { openRecording, sides } from './playback.js';
 import { touchRows } from './rowtouch.js';
-import { editCamera, showNotAdded } from './settings.js';
+import { editCamera } from './camera.js';
+import { showNotAdded } from './settings.js';
 import { openWizard } from './wizard.js';
-import { cover, groupEvents } from './clips.js';
+import { groupEvents } from './clips.js';
 import { openOrder } from './order.js';
 import { Stage, arrange, oneColumn, phone, scrollerOf } from './stage.js';
 import { Zoom } from './zoom.js';
@@ -52,7 +54,7 @@ let target = null; // what turns the camera shown alone
 let follow = pref.get('live.follow', false); // the camera with motion gets large
 let spot = ''; // the one that is large because of motion
 
-const path = (cam, rest) => `api/cameras/${encodeURIComponent(cam.id)}/${rest}`;
+const path = (cam, rest) => cameraPath(cam.id, `/${rest}`);
 const hasSD = cam => !!cam.detect_stream && cam.detect_stream !== cam.stream;
 const soloCam = () => state.cameras.find(c => c.id === solo);
 const soloCard = () => cards.get(solo);
@@ -66,13 +68,13 @@ const record = cam => can('control', cam.id) && attempt(async () => {
 
 /** Turns recording off, and with it the stream that is open all the time, or on again. */
 const liveOnly = (cam, on = true) => attempt(async () => {
-  await api.put(`api/cameras/${encodeURIComponent(cam.id)}`, { enabled: true, live_only: on });
+  await api.put(cameraPath(cam.id), { enabled: true, live_only: on });
   await loadCameras();
 });
 
 const snapshot = cam => attempt(async () => {
   buzz();
-  const res = await fetch(url(path(cam, 'snapshot.jpg?quality=hd')));
+  const res = await request(path(cam, 'snapshot.jpg?quality=hd'));
   if (!res.ok) throw new Error(t('zones_no_image'));
   saveBlob(await res.blob(), `${cam.id}_${stamp(Date.now())}.jpg`);
 });
@@ -192,7 +194,7 @@ function savePosition(aim) {
   const name = h('input', { type: 'text', required: true, maxLength: 32, autocomplete: 'off' });
   openDialog({
     title: t('ptz_save'), submit: t('save'), cls: 'confirm', body: field(t('ptz_name'), name, t('ptz_save_hint')),
-    onSubmit: () => attempt(async () => { await ptz.savePosition(aim, name.value.trim()); toast(t('saved')); return true; }).then(done => done === true),
+    onSubmit: async () => { await ptz.savePosition(aim, name.value.trim()); toast(t('saved')); },
   });
 }
 
@@ -216,6 +218,7 @@ const onScreen = new IntersectionObserver(entries => {
 class Card {
   player = null; forcedHD = false; near = true; leaving = 0;
   taken = 0; // when the picture was that is shown until the stream plays
+  asked = false; // for the one that the NVR has
 
   constructor(cam) {
     this.cam = cam;
@@ -277,7 +280,7 @@ class Card {
     if (this.asked || this.taken || !can('view', this.cam.id)) return;
     this.asked = true;
     try {
-      const res = await fetch(url(path(this.cam, 'last.jpg')));
+      const res = await request(path(this.cam, 'last.jpg'));
       if (!res.ok) return;
       const picture = await createImageBitmap(await res.blob());
       if (this.taken) return;
@@ -330,19 +333,29 @@ class Card {
   update(cam) {
     const was = this.cam;
     this.cam = cam;
-    this.name.textContent = this.view.ariaLabel = cam.name;
+    this.view.ariaLabel = cam.name;
+    if (outdated(this.name, cam.name, colorOf(cam.id))) { this.name.textContent = cam.name; this.name.style.setProperty('--c', colorOf(cam.id)); }
     // Like Home Assistant, say something only when it is not as expected.
     const wrong = !!cam.last_error; // only administrators get to know it
     (wrong ? this.why : this.sub).textContent = this.problem;
     this.why.hidden = !wrong;
     this.sub.hidden = wrong;
-    const badges = [cam.recording && ['rec', duration(cam.recording_sec)], cam.motion_active && ['motion', t('motion')]].filter(Boolean);
-    this.marks.replaceChildren(...badges.map(([cls, text]) => h('span', { class: 'badge ' + cls }, text)));
+    const badges = [cam.recording && ['rec', this.recorded], cam.motion_active && ['motion', t('motion')]].filter(Boolean);
+    this.marks.replaceChildren(...badges.map(([cls, text]) => h('span', { class: 'badge ' + cls }, text)), ...(cam.vehicles || []).map(v => {
+      const since = Date.parse(v.since), text = t('stands_since', { what: vehicleName(v.color), when: `${dayStart(since) === dayStart(Date.now()) ? '' : dayName(since) + ' '}${clockShort(since)}` });
+      // Next to other cameras there is no room for words.
+      return h('span', { class: 'badge vehicle', title: text, style: v.color && `--c:${PAINT[v.color]}` }, icon('car'), solo === cam.id && text);
+    }));
     this.fast.hidden = !soon(cam.fast) || !can('view', cam.id);
     if (cam.fast) this.fast.textContent = cam.fast.planned ? t('fast_at', { time: clockShort(Date.parse(cam.fast.from)) }) : `${t('timelapse')} ${cam.fast.pictures}/${fastTotal(cam.fast)}${cam.fast.failing ? ' !' : ''}`;
     this.recBtn.hidden = !cam.manual_hold || !can('control', cam.id);
     if (was.stream !== cam.stream || was.detect_stream !== cam.detect_stream) this.sync();
   }
+
+  get recorded() { return duration((Date.now() - this.cam.recording_from) / 1000); }
+
+  /** Counts the seconds of a recording. */
+  tick() { if (this.cam.recording) this.marks.querySelector('.rec').textContent = this.recorded; }
 
   get problem() {
     const { cam } = this;
@@ -405,7 +418,7 @@ function swipes(box) {
   const drop = () => { if (start) { start = null; if (el()) el().style.translate = ''; } };
   box.addEventListener('pointerdown', e => {
     if (e.pointerType === 'mouse' || start || !solo || soloCard().zoom.scale > 1 || e.target.closest('button')) return drop(); // the second finger zooms
-    if (neighbours().length > 1) start = { x: e.clientX, y: e.clientY, id: e.pointerId, across: false };
+    if (state.cameras.length > 1) start = { x: e.clientX, y: e.clientY, id: e.pointerId, across: false };
   });
   box.addEventListener('pointermove', e => {
     if (start?.id !== e.pointerId) return;
@@ -418,13 +431,11 @@ function swipes(box) {
     const dx = e.clientX - start.x, go = start.across && Math.abs(dx) > SWIPE;
     drop();
     if (!go) return;
-    const all = neighbours(), at = all.findIndex(c => c.id === solo);
+    const all = state.cameras, at = all.findIndex(c => c.id === solo);
     show(all[(at + (dx < 0 ? 1 : -1) + all.length) % all.length].id);
   });
   for (const name of ['pointercancel', 'pointerleave']) box.addEventListener(name, drop);
 }
-const neighbours = () => state.cameras;
-
 
 /** Fits all cameras into the window, unless they would be too small or the user chose the columns. */
 function layout() {
@@ -485,13 +496,12 @@ function render() {
   const usable = state.cameras;
   const many = usable.length >= SEARCH_FROM;
   $('live-search').parentElement.hidden = !many && !query;
-  const chip = (label, on, onclick) => h('button', { type: 'button', class: 'chip', 'aria-pressed': String(on), onclick }, on && icon('check'), label);
   $('live-servers').hidden = !!solo || state.servers.length < 2;
-  $('live-servers').replaceChildren(...[['', t('all')], ...state.servers.map(s => [s.id, s.name])].map(([id, name]) => chip(name, server === id, () => { server = id; render(); })));
+  $('live-servers').replaceChildren(...[['', t('all')], ...state.servers.map(s => [s.id, s.name])].map(([id, name]) => cameraChip(name, server === id, () => { server = id; render(); })));
   $('live-cams').hidden = usable.length < 2;
   const shown = solo && !query ? usable : found;
-  if (outdated($('live-cams'), solo, shown.map(c => [c.id, c.name]))) {
-    $('live-cams').replaceChildren(chip(t('all'), !solo, () => show('')), ...shown.map(c => chip(c.name, c.id === solo, () => show(c.id))));
+  if (outdated($('live-cams'), solo, shown.map(c => [c.id, c.name]), t('all'), allColors())) {
+    $('live-cams').replaceChildren(cameraChip(t('all'), !solo, () => show('')), ...shown.map(c => cameraChip(c.name, c.id === solo, () => show(c.id), c.id)));
   }
   renderPlayer();
   keepAwake(active && (!!solo || view.full));
@@ -543,33 +553,24 @@ const discover = () => attempt(async () => {
   showNotAdded(); // where they can be turned on
 });
 
-/** picture is the clip that lends its thumbnail. */
-export const clipCard = (clip, onclick, picture = clip) => h('button', { type: 'button', class: 'clip-card', onclick },
-  h('span', { class: 'shot' + (clip.count > 1 ? ' stack' : '') }, picture.has_thumb && h('img', { src: thumbURL(picture), loading: 'lazy', alt: '' }), h('span', { class: 'len' }, duration(clip.duration_sec))),
-  h('span', { class: 'text' },
-    h('span', { class: 'name' }, clip.cameras?.map(dot), clip.camera_name),
-    h('span', { class: 'row' }, h('span', {}, clock(clip.start)),
-      h('span', { class: `tag t-${clip.trigger}`, title: t(clip.trigger) }, clip.count > 1 ? t('clips_n', { n: clip.count }) : t(clip.trigger)))));
-
-let request = 0;
+let asked = 0;
 const shownAs = new WeakMap(); // row of the list -> its clips
 const loadRecent = debounce(async () => {
   if (!active || !can('view', solo || undefined)) return;
-  const id = ++request;
+  const id = ++asked;
   const { recordings } = await api.get('api/recordings?' + (solo ? new URLSearchParams({ limit: 60, camera: solo }) : onlyUsed(new URLSearchParams({ limit: 60 })))).catch(() => ({ recordings: [] }));
-  if (id !== request) return;
+  if (id !== asked) return;
   const names = new Map(state.cameras.map(c => [c.id, c.name]));
   const nodes = [];
   let day = null;
   for (const event of groupEvents(recordings.map(toClip))) {
-    const [first] = event, picture = cover(event), cams = [...new Set(event.map(c => c.camera_id))];
+    const [first] = event, cams = [...new Set(event.map(c => c.camera_id))];
     if (dayStart(first.start) !== day) { day = dayStart(first.start); nodes.push(h('div', { class: 'hour' }, dayName(day))); }
-    const row = h('button', { type: 'button', class: 'clip' + (solo ? '' : ' named'), data: { clip: first.id }, onclick: () => openRecording(cams, first.start) },
-      h('span', { class: 'shot' + (event.length > 1 ? ' stack' : '') }, picture.has_thumb && h('img', { src: thumbURL(picture), loading: 'lazy', alt: '' }),
-        h('span', { class: 'len' }, duration((Math.max(...event.map(c => c.end)) - first.start) / 1000))),
+    const row = h('button', { type: 'button', class: 'clip' + (solo ? '' : ' named tinted'), style: !solo && tint(cams), data: { clip: first.id }, onclick: () => openRecording(cams, first.start) },
+      shot(event),
       h('span', { class: 'clip-info' }, h('strong', {}, clock(first.start)),
         !solo && h('div', {}, cams.map(c => names.get(c) || first.camera_name).join(', ')),
-        h('span', { class: `tag t-${first.trigger}` }, event.length > 1 ? t('clips_n', { n: event.length }) : t(first.trigger))),
+        tagOf(event)),
       event.some(c => c.locked) && h('span', { class: 'lock-mark', title: t('locked') }, icon('lock')));
     shownAs.set(row, event);
     nodes.push(row);
@@ -643,7 +644,11 @@ export function initLive() {
   new ResizeObserver(() => requestAnimationFrame(layout)).observe($('live-grid'));
   new ResizeObserver(() => arrows.place()).observe($('ptz').parentElement);
   phone.addEventListener('change', () => { if (active) renderPlayer(); });
-  setInterval(() => { if (active) $('live-time').textContent = clock(Date.now()); }, 1000);
+  setInterval(() => {
+    if (!active || document.hidden) return;
+    $('live-time').textContent = clock(Date.now());
+    cards.forEach(card => card.tick());
+  }, 1000);
 
   // Do not stream into a hidden tab or a locked phone.
   let timer;
@@ -694,6 +699,7 @@ export const liveView = {
   relabel() { for (const card of cards.values()) { card.el.remove(); card.play(null); } cards.clear(); if (active) { render(); loadRecent(); } },
   camerasChanged() { if (active) render(); },
   recordingSaved() { loadRecent(); },
+  recordingChanged(rec) { if (active && [...$('recent-list').children].some(row => shownAs.get(row)?.some(c => c.id === rec.id))) loadRecent(); },
   recordingsChanged() { loadRecent(); },
   reload() { loadRecent(); },
 };

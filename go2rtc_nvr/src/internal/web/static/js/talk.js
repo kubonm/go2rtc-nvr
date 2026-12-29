@@ -1,6 +1,6 @@
 // Talking through the speaker of a camera while a button is held. The sound goes
 // from the microphone straight to go2rtc by WebRTC, which hands it to the camera.
-import { wsURL } from './util.js';
+import { cameraPath, wsURL } from './util.js';
 import { t } from './i18n.js';
 
 const TIMEOUT = 15e3;
@@ -91,7 +91,7 @@ export class Talk extends EventTarget {
     await new Promise((done, fail) => {
       const failed = () => { if (alive()) fail(new Error(t('talk_failed'))); else done(); };
       this.#timer = setTimeout(failed, TIMEOUT);
-      const ws = this.#ws = new WebSocket(wsURL(`api/cameras/${encodeURIComponent(this.camera)}/talk`));
+      const ws = this.#ws = new WebSocket(wsURL(cameraPath(this.camera, '/talk')));
       const pc = this.#pc = new RTCPeerConnection({ bundlePolicy: 'max-bundle' });
       const send = (type, value) => { if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type, value })); };
       for (const track of mic.getAudioTracks()) pc.addTransceiver(track, { direction: 'sendonly' });

@@ -1,19 +1,13 @@
 // Saves the chosen pictures of a timelapse as a video, a GIF or one picture. The
 // browser makes the file, so the NVR only hands over the pictures.
-import { attempt, bytes, clock, clockShort, dayKey, duration, h, pref, saveBlob, stamp, toast } from './util.js';
+import { attempt, bytes, dayKey, duration, h, pref, saveBlob, stamp, toast } from './util.js';
 import { lang, t } from './i18n.js';
 import { field, openDialog, select, toggle } from './dialogs.js';
+import { clockOf, time } from './frames.js';
 import { gifFrame, makeGif } from './gif.js';
 import { makeVideo } from './video.js';
 
 const AHEAD = 4, TOO_LARGE = 400 * 2 ** 20;
-/** Names of pictures are 2026-12-24T10, 2026-12-24T10-30 between the hours, or 2026-12-24T10-30-05 of a fast one. */
-export const time = name => {
-  const [hour, minute = '00', second = '00'] = name.slice(11).split('-');
-  return new Date(`${name.slice(0, 10)}T${hour}:${minute}:${second}`).getTime();
-};
-/** Seconds are shown only where pictures are seconds apart. */
-export const clockOf = name => (name.length > 16 ? clock : clockShort)(time(name));
 const label = name => `${new Date(time(name)).toLocaleDateString(lang())} ${clockOf(name)}`;
 export const SPEEDS = [1, 2, 4, 10, 25, 50]; // pictures a second
 /** How many frames a picture gets when the pictures melt into each other. The eye does not see it in fast ones. */

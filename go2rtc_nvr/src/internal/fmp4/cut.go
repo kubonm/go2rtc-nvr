@@ -246,8 +246,8 @@ func (c *Cut) show(at, length, end float64) {
 
 // Add appends the part of a clip between two times, given in seconds from its
 // start. The media begins at the keyframe before from, since decoding cannot
-// start anywhere else, but players show it exactly from there. The media of the part is Ranges()[i], where i counts the calls
-// that returned true.
+// start anywhere else, but players show it exactly from there. The media of the
+// part is Ranges()[i], where i counts the calls that returned true.
 func (c *Cut) Add(clip *Index, from, to float64) (added bool, err error) {
 	vid := clip.init.VideoTrackID
 	video, scale := clip.tracks[vid], float64(clip.timescale(vid))

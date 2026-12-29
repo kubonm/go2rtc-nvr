@@ -14,6 +14,7 @@ type Notify struct {
 	Token   string   `json:"token,omitempty"` // access token, or "user:password"
 	Pause   int      `json:"pause_minutes"`   // between two messages about one camera
 	Muted   []string `json:"muted,omitempty"` // cameras without messages
+	Only    []string `json:"only,omitempty"`  // things that a message is sent for, see vision; none = every motion
 	Link    string   `json:"link,omitempty"`  // address of this NVR, opened by a tap
 	Lang    string   `json:"lang,omitempty"`
 }
@@ -31,7 +32,7 @@ func (c *Config) Notify() Notify {
 }
 
 func (n Notify) clone() Notify {
-	n.Muted = slices.Clone(n.Muted)
+	n.Muted, n.Only = slices.Clone(n.Muted), slices.Clone(n.Only)
 	return n
 }
 
@@ -39,6 +40,7 @@ func (n Notify) clone() Notify {
 func (n *Notify) Validate() error {
 	n.URL, n.Token, n.Link = strings.TrimSpace(n.URL), strings.TrimSpace(n.Token), strings.TrimSpace(n.Link)
 	n.Pause = min(max(n.Pause, 0), maxNotifyPause)
+	n.Only = slices.DeleteFunc(n.Only, func(s string) bool { return s != "person" && s != "animal" && s != "vehicle" })
 	if n.URL == "" && !n.Enabled {
 		return nil
 	}

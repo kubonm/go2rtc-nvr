@@ -88,11 +88,10 @@ func (s *Server) patchCamera(w http.ResponseWriter, r *http.Request, patch confi
 		return err
 	}
 	s.mgr.SyncCameras()
-	worker, err := s.mgr.Worker(id)
+	st, err := s.mgr.Status(id)
 	if err != nil {
 		return err
 	}
-	st := worker.Status()
 	what := "camera"
 	if patch.Enabled != nil && *patch.Enabled != before.Enabled {
 		what = "camera_off"
@@ -137,8 +136,10 @@ func (s *Server) recordCamera(w http.ResponseWriter, r *http.Request) error {
 	if err := worker.SetManualRecording(in.Recording); err != nil {
 		return statusError{http.StatusConflict, err}
 	}
-	st := worker.Status()
-	st.Fast = s.mgr.FastProgress(st.ID)
+	st, err := s.mgr.Status(r.PathValue("id"))
+	if err != nil {
+		return err
+	}
 	return ok(w, from(r).status(st))
 }
 
@@ -210,9 +211,17 @@ func (s *Server) timelapsePicture(w http.ResponseWriter, r *http.Request) {
 
 // cameraStream tells where the picture of a camera gets stuck.
 func (s *Server) cameraStream(w http.ResponseWriter, r *http.Request) error {
-	st, err := s.mgr.StreamState(r.Context(), r.PathValue("id"))
+	id := r.PathValue("id")
+	st, err := s.mgr.StreamState(r.Context(), id)
 	if err != nil {
 		return err
 	}
-	return ok(w, st)
+	cam, err := s.mgr.Status(id)
+	if err != nil {
+		return err
+	}
+	return ok(w, struct {
+		nvr.StreamState
+		Camera nvr.CameraStatus `json:"camera"`
+	}{st, cam})
 }

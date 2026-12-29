@@ -8,6 +8,7 @@
 
 const open = []; // [{key, close}], the latest last
 let moving = 0; // a timer while the page itself goes back
+let late = false; // that took too long, but it still may happen: never go back twice
 let next = null; // a view to open after that
 
 const depth = () => history.state?.layer || 0;
@@ -17,8 +18,8 @@ function sync() {
   if (moving) return;
   for (let n = depth(); n < open.length;) history.pushState({ layer: ++n }, '');
   const extra = depth() - open.length;
-  if (extra <= 0) return;
-  moving = setTimeout(arrived, 1000); // in case the browser does not go anywhere
+  if (extra <= 0 || late) return;
+  moving = setTimeout(() => { late = true; arrived(); }, 1000); // in case the browser does not go anywhere
   history.go(-extra);
 }
 
@@ -65,7 +66,7 @@ history.scrollRestoration = 'manual'; // closing a window must not scroll the pa
 if (history.state?.layer) history.replaceState({ layer: 0 }, ''); // reloaded with something open
 
 addEventListener('popstate', e => {
-  if (moving) return arrived();
+  if (moving || late) { late = false; return arrived(); }
   if (typeof e.state?.layer !== 'number') return void setTimeout(sync); // an address typed by hand or a link
   routed(); // the view first: it knows what was open in it
   while (open.length > depth()) open.pop().close();

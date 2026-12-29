@@ -3,6 +3,7 @@ package nvr
 import (
 	"bytes"
 	"cmp"
+	"context"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -177,13 +178,14 @@ func (m *Manager) timelapseLoop() {
 	}
 }
 
-// takePictures adds the picture of this hour, or part of it, for all cameras that miss it, one
-// after another, because go2rtc starts ffmpeg for each of them.
+// takePictures adds the picture of this hour, or part of it, for all cameras that
+// miss it, one after another, because go2rtc starts ffmpeg for each of them.
 func (m *Manager) takePictures(t *timelapse, now time.Time) {
 	if today := now.Format(dateLayout); t.thinned != today {
 		m.store.thinTimelapse(now)
 		t.thinned = today
 	}
+	looked := false
 	snap := m.cfg.Snapshot()
 	for _, cam := range snap.Cameras {
 		eff := snap.Effective(cam)
@@ -199,16 +201,29 @@ func (m *Manager) takePictures(t *timelapse, now time.Time) {
 			continue
 		}
 		t.tried[cam.ID] = now
-		jpeg, err := m.client.Snapshot(m.ctx, eff.Server, cam.Stream, timelapseWidth)
-		if err == nil && !bytes.HasPrefix(jpeg, []byte{0xFF, 0xD8}) {
-			err = errors.New("not a JPEG picture")
-		}
+		jpeg, err := m.picture(m.ctx, eff)
 		if err == nil {
 			err = m.store.addTimelapse(cam.ID, picture, jpeg)
+		}
+		if watch := m.cfg.Recognition(cam.ID); err == nil && watch.Enabled && watch.Vehicles { // whether it still stands there
+			m.look.look(cam.ID, now, jpeg, nil, true)
+			looked = true
 		}
 		if err != nil && !t.failing[cam.ID] && m.ctx.Err() == nil {
 			log.Printf("[cam:%s] no picture for the timelapse: %v", cam.ID, err)
 		}
 		t.failing[cam.ID] = err != nil
 	}
+	if looked {
+		m.look.rest()
+	}
+}
+
+// picture asks go2rtc for one of the size that a timelapse has.
+func (m *Manager) picture(ctx context.Context, cam config.EffectiveCamera) ([]byte, error) {
+	jpeg, err := m.client.Snapshot(ctx, cam.Server, cam.Stream, timelapseWidth)
+	if err == nil && !bytes.HasPrefix(jpeg, []byte{0xFF, 0xD8}) {
+		err = errors.New("not a JPEG picture")
+	}
+	return jpeg, err
 }

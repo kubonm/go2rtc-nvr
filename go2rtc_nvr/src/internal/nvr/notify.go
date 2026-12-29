@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"go2rtc-nvr/internal/config"
+	"go2rtc-nvr/internal/vision"
 )
 
 const notifyTimeout = 20 * time.Second
@@ -44,8 +45,21 @@ type message struct {
 	picture               []byte // JPEG, may be missing
 }
 
+// Only lists the things that messages about a camera wait for, nil when they are
+// sent for every motion or not at all.
+func (n *Notifier) Only(cameraID string) []string {
+	if n == nil {
+		return nil
+	}
+	if c := n.cfg.Notify(); c.Enabled && !slices.Contains(c.Muted, cameraID) && n.cfg.Recognition(cameraID).Enabled {
+		return c.Only
+	}
+	return nil
+}
+
 // Motion sends a message in the background, unless there was one a while ago.
-func (n *Notifier) Motion(cameraID, name string, at time.Time, picture []byte) {
+// seen is what the picture shows, as far as it is known.
+func (n *Notifier) Motion(cameraID, name string, at time.Time, picture []byte, seen Seen) {
 	if n == nil {
 		return
 	}
@@ -62,7 +76,7 @@ func (n *Notifier) Motion(cameraID, name string, at time.Time, picture []byte) {
 	n.last[cameraID] = at
 	n.mu.Unlock()
 
-	msg := message{cameraID: cameraID, title: name, text: notifyText(c.Lang).motion + " " + at.Local().Format("15:04:05"), at: at, picture: picture}
+	msg := message{cameraID: cameraID, title: name, text: notifyText(c.Lang).about(seen) + " " + at.Local().Format("15:04:05"), at: at, picture: picture}
 	go func() {
 		err := n.send(n.ctx, c, msg)
 		if err != nil && n.ctx.Err() == nil {
@@ -80,19 +94,28 @@ func (n *Notifier) Motion(cameraID, name string, at time.Time, picture []byte) {
 	}()
 }
 
-type notifyTexts struct{ motion, test string }
+type notifyTexts struct{ motion, test, person, animal, vehicle string }
+
+func (t notifyTexts) about(seen Seen) string {
+	for _, thing := range []struct{ name, text string }{{vision.Person, t.person}, {vision.Vehicle, t.vehicle}, {vision.Animal, t.animal}} {
+		if slices.Contains(seen.Things, thing.name) {
+			return thing.text
+		}
+	}
+	return t.motion
+}
 
 // notifyText is in the language that the administrator had when they saved the settings.
 func notifyText(lang string) notifyTexts {
 	switch lang {
 	case "sk":
-		return notifyTexts{"Pohyb o", "Upozornenia fungujú"}
+		return notifyTexts{"Pohyb o", "Upozornenia fungujú", "Osoba o", "Zviera o", "Vozidlo o"}
 	case "cs":
-		return notifyTexts{"Pohyb v", "Upozornění fungují"}
+		return notifyTexts{"Pohyb v", "Upozornění fungují", "Osoba v", "Zvíře v", "Vozidlo v"}
 	case "de":
-		return notifyTexts{"Bewegung um", "Benachrichtigungen funktionieren"}
+		return notifyTexts{"Bewegung um", "Benachrichtigungen funktionieren", "Person um", "Tier um", "Fahrzeug um"}
 	}
-	return notifyTexts{"Motion at", "Notifications work"}
+	return notifyTexts{"Motion at", "Notifications work", "Person at", "Animal at", "Vehicle at"}
 }
 
 // Test sends a message with the given settings and waits for the answer.

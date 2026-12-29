@@ -1,12 +1,12 @@
 // Gallery of all recordings, newest first.
-import { $, api, attempt, clock, dayKey, dayName, dayStart, h, icon, iconButton, outdated, parseDay, pref, redraw, toClip, videoURL } from './util.js';
+import { $, api, attempt, clock, dayKey, dayName, dayStart, h, icon, iconButton, kindOf, outdated, parseDay, pref, redraw, toClip, videoURL } from './util.js';
 import { t } from './i18n.js';
 import { can, inUse, onlyUsed, state } from './state.js';
-import { drawKinds } from './kinds.js';
+import { tint } from './colors.js';
+import { corrections, drawKinds, shot, tagOf } from './kinds.js';
 import { openMenu } from './menu.js';
 import { openCalendar } from './calendar.js';
-import { clipCard } from './live.js';
-import { clips, cover, groupEvents } from './clips.js';
+import { clips, groupEvents } from './clips.js';
 import { deleteList, openRecording, sides, toggleLock } from './playback.js';
 import { touchRows } from './rowtouch.js';
 import { binItem } from './bin.js';
@@ -103,6 +103,7 @@ function clipMenu(anchor, event) {
       render();
     } },
     motion.length > 0 && all('control') && { icon: 'false-alarm', label: t('false_alarm'), checked: marked, run: async () => { await markFalse(motion, !marked); render(); } },
+    ...corrections(event),
     '-',
     all('delete') && !foreign && { icon: 'delete', label: t('delete'), danger: true, disabled: locked, run: () => deleteList(event) },
   ]);
@@ -116,10 +117,12 @@ function render() {
 
   const card = event => {
     const [first] = event, many = event.length > 1, cams = [...new Set(event.map(c => c.camera_id))];
-    const shown = !many ? first : { ...first, count: event.length, duration_sec: (Math.max(...event.map(c => c.end)) - first.start) / 1000 };
     const more = iconButton('dots', t('more'), () => clipMenu(more, event));
-    const picture = clipCard({ ...shown, cameras: cams, camera_name: [...new Set(event.map(name))].join(', ') }, () => openRecording(cams, first.start), cover(event));
-    peek(picture, picture.querySelector('.shot'), event);
+    const image = shot(event);
+    const picture = h('button', { type: 'button', class: 'clip-card tinted', style: tint(cams), onclick: () => openRecording(cams, first.start) }, image,
+      h('span', { class: 'text' }, h('span', { class: 'name' }, [...new Set(event.map(name))].join(', ')),
+        h('span', { class: 'row' }, h('span', {}, clock(first.start)), tagOf(event))));
+    peek(picture, image, event);
     const el = h('div', { class: 'event', data: { clip: (many ? 'event ' : '') + first.id } },
       picture,
       h('div', { class: 'marks' },
@@ -195,7 +198,13 @@ export const eventsView = {
   recordingSaved(rec) {
     if (active) refresh();
     else if (!rec) countFresh().catch(() => {});
-    else if (rec.trigger === 'motion') setFresh(fresh + 1);
+    else if (kindOf(rec.trigger) === 'motion') setFresh(fresh + 1);
+  },
+  recordingChanged(rec) {
+    const at = list.findIndex(c => c.id === rec.id);
+    if (at < 0) return;
+    list[at] = toClip(rec);
+    if (active) render();
   },
   recordingsChanged: refresh,
   reload: refresh,

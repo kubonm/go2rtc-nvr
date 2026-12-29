@@ -25,33 +25,34 @@ const (
 )
 
 type CameraStatus struct {
-	ID                 string    `json:"id"`
-	ServerID           string    `json:"server_id"`
-	ServerName         string    `json:"server_name"`
-	Name               string    `json:"name"`
-	Stream             string    `json:"stream"`
-	DetectStream       string    `json:"detect_stream"`
-	Enabled            bool      `json:"enabled"`
-	Order              int       `json:"order"`
-	Color              string    `json:"color,omitempty"`
-	MotionMode         string    `json:"motion_mode"`
-	PreBufferSeconds   int       `json:"pre_buffer_seconds"`
-	PostRecordSeconds  int       `json:"post_record_seconds"`
-	BitrateSensitivity float64   `json:"bitrate_sensitivity"`
-	MinMotionPercent   float64   `json:"min_motion_percent"`
-	Connected          bool      `json:"connected"`
-	LastError          string    `json:"last_error,omitempty"`
-	Codecs             string    `json:"codecs,omitempty"`
-	FPS                float64   `json:"fps"`
-	BitrateKbps        float64   `json:"bitrate_kbps"`
-	LastPBytes         int       `json:"last_p_bytes"`
-	BaselinePBytes     float64   `json:"baseline_p_bytes"`
-	ThresholdPBytes    float64   `json:"threshold_p_bytes"`
-	MotionScore        float64   `json:"motion_score"`
-	MotionActive       bool      `json:"motion_active"`
-	Recording          bool      `json:"recording"`
-	RecordingTrigger   string    `json:"recording_trigger,omitempty"`
-	RecordingSec       float64   `json:"recording_sec,omitempty"`
+	ID                 string  `json:"id"`
+	ServerID           string  `json:"server_id"`
+	ServerName         string  `json:"server_name"`
+	Name               string  `json:"name"`
+	Stream             string  `json:"stream"`
+	DetectStream       string  `json:"detect_stream"`
+	Enabled            bool    `json:"enabled"`
+	Order              int     `json:"order"`
+	Color              string  `json:"color,omitempty"`
+	MotionMode         string  `json:"motion_mode"`
+	PreBufferSeconds   int     `json:"pre_buffer_seconds"`
+	PostRecordSeconds  int     `json:"post_record_seconds"`
+	BitrateSensitivity float64 `json:"bitrate_sensitivity"`
+	MinMotionPercent   float64 `json:"min_motion_percent"`
+	Connected          bool    `json:"connected"`
+	LastError          string  `json:"last_error,omitempty"`
+	Codecs             string  `json:"codecs,omitempty"`
+	FPS                float64 `json:"fps"`
+	BitrateKbps        float64 `json:"bitrate_kbps"`
+	LastPBytes         int     `json:"last_p_bytes"`
+	BaselinePBytes     float64 `json:"baseline_p_bytes"`
+	ThresholdPBytes    float64 `json:"threshold_p_bytes"`
+	MotionScore        float64 `json:"motion_score"`
+	MotionActive       bool    `json:"motion_active"`
+	Recording          bool    `json:"recording"`
+	RecordingTrigger   string  `json:"recording_trigger,omitempty"`
+	RecordingSec       float64 `json:"recording_sec,omitempty"`
+	recordingSince     time.Time
 	ManualHold         bool      `json:"manual_hold"`
 	LastMotionAt       time.Time `json:"last_motion_at,omitzero"`
 	Timelapse          bool      `json:"timelapse"` // takes a picture every hour
@@ -59,15 +60,20 @@ type CameraStatus struct {
 	PTZ                string    `json:"ptz,omitempty"`
 
 	Fast *FastProgress `json:"fast,omitempty"` // while one is running
+
+	Vehicles []Parked `json:"vehicles,omitempty"` // that stand there
 }
 
 // CameraWorker keeps one camera connected, detects motion and records clips.
 type CameraWorker struct {
 	client  *go2rtc.Client
 	store   *Store
-	emit    func(Event)
-	history *History  // may be nil
-	notify  *Notifier // may be nil
+	changed func()          // the status is another one; must not wait
+	saved   func(Recording) // a clip is finished
+	history *History        // may be nil
+	notify  *Notifier       // may be nil
+	look    *recognizer     // may be nil
+	told    *announcer      // of the clip that is being recorded
 
 	mu  sync.Mutex
 	cfg config.EffectiveCamera
@@ -111,14 +117,12 @@ type CameraWorker struct {
 	fps, kbps float64
 }
 
-func NewCameraWorker(cfg config.EffectiveCamera, client *go2rtc.Client, store *Store, emit func(Event)) *CameraWorker {
-	if emit == nil {
-		emit = func(Event) {}
-	}
+func NewCameraWorker(cfg config.EffectiveCamera, client *go2rtc.Client, store *Store) *CameraWorker {
 	return &CameraWorker{
 		client:  client,
 		store:   store,
-		emit:    emit,
+		changed: func() {},
+		saved:   func(Recording) {},
 		cfg:     cfg,
 		ring:    fmp4.NewRingBuffer(seconds(cfg.PreBufferSeconds)),
 		subs:    make(map[*LiveSub]struct{}),
@@ -263,13 +267,9 @@ func (w *CameraWorker) statusLocked() CameraStatus {
 		st.Recording = true
 		st.RecordingTrigger = w.recorder.rec.Trigger
 		st.RecordingSec = w.recorder.Duration()
+		st.recordingSince = w.recorder.rec.StartTime
 	}
 	return st
-}
-
-func (w *CameraWorker) emitStatusLocked() {
-	st := w.statusLocked()
-	w.emit(Event{Type: EventCameraStatus, CameraID: st.ID, Camera: &st})
 }
 
 // --- Streaming ---
@@ -288,7 +288,7 @@ func (w *CameraWorker) streamLoop(ctx context.Context) {
 
 		w.mu.Lock()
 		w.disconnectLocked(err.Error())
-		w.emitStatusLocked()
+		w.changed()
 		id := w.cfg.ID
 		w.history.begin(HistoryOffline, id, w.cfg.Name, err.Error())
 		w.mu.Unlock()
@@ -319,7 +319,7 @@ func (w *CameraWorker) consumeStream(ctx context.Context) error {
 	w.init, w.codecs, w.streamErr = ms.Init, ms.Codecs, ""
 	w.winStart, w.winBytes, w.winFrames = time.Now(), 0, 0
 	w.bitrate.Reset()
-	w.emitStatusLocked()
+	w.changed()
 	w.mu.Unlock()
 	w.history.end(HistoryOffline, cfg.ID)
 	log.Printf("[cam:%s] connected to %s (%s)", cfg.ID, cfg.Server.Name, ms.Codecs)
@@ -383,7 +383,7 @@ func (w *CameraWorker) recordLocked(f *fmp4.Fragment) {
 			w.recordErr = err.Error()
 			w.recordRetry = f.WallTime.Add(recordRetryDelay)
 			w.finishClipLocked()
-			w.emitStatusLocked()
+			w.changed()
 		}
 		return
 	}
@@ -407,8 +407,15 @@ func (w *CameraWorker) startClipLocked(trigger string, score float64, thumb []by
 		return errors.New("waiting for keyframe")
 	}
 	id := w.cfg.ID
+	tell := w.announcer(trigger)
+	extra := 0
+	if w.look != nil && w.look.cfg.Recognition(id).Thorough {
+		extra = extraPictures
+	}
 	w.saving.Add(1)
 	cr, err := startClip(w.store, w.init, clipParams{
+		look:       func(rec *Recording, pictures [][]byte) { w.recognize(rec, pictures, tell) },
+		extra:      extra,
 		cameraID:   id,
 		cameraName: w.cfg.Name,
 		trigger:    trigger,
@@ -426,25 +433,20 @@ func (w *CameraWorker) startClipLocked(trigger string, score float64, thumb []by
 		}
 		return err
 	}
-	w.recorder = cr
+	w.recorder, w.told = cr, tell
 	log.Printf("[cam:%s] recording started (%s)", id, trigger)
-	announce := func(picture []byte) {}
-	if trigger == triggerMotion {
-		name, now := w.cfg.Name, time.Now()
-		announce = func(picture []byte) { w.notify.Motion(id, name, now, picture) }
-	}
 	if thumb == nil {
 		w.goLocked(func(ctx context.Context) {
 			data, err := w.fetchJPEG(ctx)
 			if err == nil {
 				cr.SetThumb(data, 0)
 			}
-			announce(data)
+			tell.picture(data)
 		})
 	} else {
-		announce(thumb)
+		w.goLocked(func(context.Context) { tell.picture(thumb) })
 	}
-	w.emitStatusLocked()
+	w.changed()
 	return nil
 }
 
@@ -473,7 +475,7 @@ func (w *CameraWorker) clipDone(rec Recording, err error) {
 	}
 	if rec.ID != "" {
 		log.Printf("[cam:%s] recording saved: %s (%.1fs, %d KB)", id, rec.ID, rec.DurationSec, rec.SizeBytes/1024)
-		w.emit(Event{Type: EventRecordingSaved, CameraID: id, Recording: &rec})
+		w.saved(rec)
 	}
 }
 
@@ -493,7 +495,7 @@ func (w *CameraWorker) SetManualRecording(active bool) error {
 	if !active && w.recorder != nil && w.recorder.rec.Trigger == triggerManual {
 		w.finishClipLocked()
 	}
-	w.emitStatusLocked()
+	w.changed()
 	return nil
 }
 

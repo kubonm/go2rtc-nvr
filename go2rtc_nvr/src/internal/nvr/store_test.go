@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"go2rtc-nvr/internal/safefile"
 	"go2rtc-nvr/internal/testmedia"
 )
 
@@ -313,5 +314,33 @@ func TestClearKeepsLocked(t *testing.T) {
 	}
 	if _, err := os.Stat(foreign); err != nil {
 		t.Errorf("a file that is not a recording was deleted: %v", err)
+	}
+}
+
+// A clip whose metadata were cut off by a full disk must not disappear.
+func TestDamagedMetadata(t *testing.T) {
+	t.Parallel()
+	s := newStore(t)
+	rec := addVideo(t, s, time.Now().Add(-time.Hour).Truncate(time.Second), 4)
+	meta := stemPath(s.BaseDir(), rec.Stem, extMeta)
+	if err := os.WriteFile(meta, []byte(`{"id": "yard`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(meta+safefile.Temp, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	again, err := NewStore(filepath.Dir(s.BaseDir()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := again.RecoverInterrupted(); n != 1 {
+		t.Fatalf("recovered %d clips, want 1", n)
+	}
+	list := again.List(RecordingFilter{})
+	if len(list) != 1 || list[0].ID != rec.ID || list[0].DurationSec <= 0 || list[0].SizeBytes == 0 {
+		t.Errorf("clips = %+v", list)
+	}
+	if _, err := readMeta(s.BaseDir(), rec.Stem); err != nil {
+		t.Errorf("the metadata were not written again: %v", err)
 	}
 }

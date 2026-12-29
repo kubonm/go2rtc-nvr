@@ -194,3 +194,16 @@ func BenchmarkBitrateDetector(b *testing.B) {
 		d.Observe(3000 + i%3*500)
 	}
 }
+
+func TestPartOfThePicture(t *testing.T) {
+	m := make(Map, mapH)
+	if m.Part() != 0 || Map(nil).Part() != 0 {
+		t.Error("nothing moved")
+	}
+	for i := range m {
+		m[i] = 0x00ff
+	}
+	if m.Part() != 0.5 {
+		t.Errorf("half of the picture is %v", m.Part())
+	}
+}

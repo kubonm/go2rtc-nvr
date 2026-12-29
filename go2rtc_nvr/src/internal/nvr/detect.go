@@ -89,6 +89,10 @@ func (w *CameraWorker) triggerMotionLocked(hit motionHit) {
 		w.recorder.note(hit.ratio, hit.change)
 		if hit.thumb != nil {
 			w.recorder.SetThumb(hit.thumb, w.newInLocked(hit.change.Scene))
+			if w.told.waiting() {
+				tell, picture := w.told, hit.thumb
+				w.goLocked(func(context.Context) { tell.picture(picture) })
+			}
 		}
 		return
 	}
@@ -120,7 +124,7 @@ func (w *CameraWorker) endMotionClipLocked(now time.Time) {
 	if !w.lastMotionAt.IsZero() && now.Sub(w.lastMotionAt) >= seconds(w.cfg.PostRecordSeconds) {
 		w.motionActive = false
 		w.finishClipLocked()
-		w.emitStatusLocked()
+		w.changed()
 	}
 }
 

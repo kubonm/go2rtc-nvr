@@ -16,7 +16,7 @@ import (
 // addVideo records a real clip of n frames with 25 of them a second.
 func addVideo(t *testing.T, s *Store, start time.Time, n int) Recording {
 	t.Helper()
-	stem, f, err := createTemp(s.BaseDir(), "yard", triggerMotion, start)
+	stem, f, err := createTemp(s.BaseDir(), "yard", triggerMotion, start, extTemp)
 	if err != nil {
 		t.Fatal(err)
 	}

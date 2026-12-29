@@ -1,5 +1,5 @@
 // The order in which all users see the cameras, in the live view and in playback.
-import { api, attempt, h, icon, toast } from './util.js';
+import { api, h, icon, toast } from './util.js';
 import { t } from './i18n.js';
 import { loadCameras, state } from './state.js';
 import { openDialog } from './dialogs.js';
@@ -49,11 +49,10 @@ export function openOrder() {
     title: t('order'), submit: t('save'),
     extra: h('button', { type: 'button', class: 'btn plain', onclick: byName }, t('order_name')),
     body: [h('p', { class: 'muted', style: 'padding-bottom:8px' }, t('order_hint')), list],
-    onSubmit: () => attempt(async () => {
+    onSubmit: async () => {
       await api.post('api/cameras/order', { ids: [...[...list.children].map(el => el.dataset.id), ...off.map(c => c.id)] });
       await loadCameras();
       toast(t('saved'));
-      return true;
-    }).then(done => done === true),
+    },
   });
 }

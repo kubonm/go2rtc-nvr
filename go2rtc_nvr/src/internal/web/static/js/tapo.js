@@ -1,13 +1,12 @@
 // Recordings that the Home Assistant integration "Tapo: Cameras Control" copies
 // from SD cards. Each folder is mapped to a camera of go2rtc for the live view.
-import { api, attempt, bytes, clockShort, copyText, dateShort, h, icon, iconButton, toast } from './util.js';
+import { api, attempt, below, bytes, clockShort, copyText, dateShort, h, icon, iconButton, toast } from './util.js';
 import { t } from './i18n.js';
 import { openMenu } from './menu.js';
 import { state } from './state.js';
-import { confirmDialog, field, openDialog, select, section } from './dialogs.js';
+import { button, confirmDialog, field, openDialog, select, section } from './dialogs.js';
 
-const button = (label, onclick, cls = '') => h('button', { type: 'button', class: 'btn ' + cls, onclick }, label);
-const path = id => 'api/folders/' + encodeURIComponent(id);
+const path = id => below('folders', id);
 const when = time => { const ms = Date.parse(time); return `${dateShort(ms)} ${clockShort(ms)}`; };
 const base = dir => dir.split(/[\\/]/).filter(Boolean).pop() || dir;
 
@@ -103,15 +102,14 @@ export async function tapoCard(onChange) {
       body: h('div', { class: 'form' },
         h('div', { class: 'full' }, field(t('tapo_path'), dir, t('tapo_path_hint'))),
         h('div', { class: 'full' }, field(t('tapo_camera'), cam, t('tapo_camera_hint'))), named),
-      onSubmit: () => attempt(async () => {
+      onSubmit: async () => {
         const own = folder && !state.available.some(c => c.id === folder.id) ? folder.id : '';
         const id = await chosen(cam, cameras);
         const body = { id: id || own, name: id ? '' : name.value, path: dir.value, child: folder?.child || '' };
         if (folder) await api.put(path(folder.id), body); else await api.post('api/folders', body);
         toast(t('saved'));
         await onChange();
-        return true;
-      }).then(done => done === true),
+      },
     });
   });
 
@@ -125,12 +123,13 @@ export async function tapoCard(onChange) {
       body: [nothing && h('p', { style: 'padding-bottom:12px' }, t('tapo_none')),
         h('ol', { class: 'steps' }, [1, 2, 3].map(n => h('li', {}, t('tapo_step' + n)))),
         h('div', { style: 'padding-top:16px' }, field(t('tapo_make_name'), name, t('tapo_make_hint'))), made],
-      onSubmit: () => attempt(async () => {
+      onSubmit: async () => {
         const { path: dir } = await api.post('api/folders/make', { name: plain(name.value) });
         const copy = () => attempt(async () => { await copyText(dir); toast(t('tapo_copied')); });
         made.prepend(h('div', { class: 'list-row' }, icon('check'), h('button', { type: 'button', class: 'list-main', onclick: copy }, h('strong', {}, dir), h('small', {}, t('tapo_copy')))));
         name.value = '';
-      }).then(() => false), // stays open for the next camera
+        return false; // stays open for the next camera
+      },
     });
   };
 
@@ -153,7 +152,7 @@ export async function tapoCard(onChange) {
         ...rows.map(({ f, on, cam }) => h('div', { class: 'tapo-row' },
           h('label', {}, on, h('span', {}, h('strong', {}, base(f.path)), h('small', {}, [f.path, f.child, f.clips ? t('clips_n', { n: f.clips }) : t('tapo_empty'), f.clips > 0 && when(f.newest)].filter(Boolean).join(' · ')))),
           field(t('tapo_camera'), cam)))],
-      onSubmit: () => attempt(async () => {
+      onSubmit: async () => {
         const picked = rows.filter(r => r.on.checked), cams = picked.map(r => r.cam.value).filter(Boolean);
         if (new Set(cams).size < cams.length) throw new Error(t('tapo_twice'));
         for (const { f, on, cam } of picked) {
@@ -163,8 +162,7 @@ export async function tapoCard(onChange) {
         }
         toast(t('saved'));
         await onChange();
-        return true;
-      }).then(done => done === true),
+      },
     });
   });
 

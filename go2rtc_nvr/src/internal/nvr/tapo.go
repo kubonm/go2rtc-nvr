@@ -199,6 +199,11 @@ func (s *Store) setForeign(items []*Recording) {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	for id, seen := range s.seen {
+		if rec := byID[id]; rec != nil {
+			rec.Seen = seen
+		}
+	}
 	s.foreign, s.foreignByID = items, byID
 }
 
@@ -230,11 +235,11 @@ func (s *Store) everything() iter.Seq[*Recording] {
 func (m *Manager) ScanFolders() {
 	added := m.tapo.scan(m.cfg.Snapshot())
 	if len(added) > tapoAnnounce {
-		m.events.publish(Event{Type: EventRecordingSaved})
+		m.Publish(Event{Type: EventRecordingSaved})
 		return
 	}
 	for _, rec := range added {
-		m.events.publish(Event{Type: EventRecordingSaved, CameraID: rec.CameraID, Recording: &rec})
+		m.Publish(RecordingEvent(EventRecordingSaved, rec))
 	}
 }
 
@@ -245,6 +250,18 @@ func (m *Manager) folderLoop() {
 	defer ticker.Stop()
 	for {
 		m.ScanFolders()
+		ctx, cancel := context.WithTimeout(m.ctx, tapoInterval) // new clips must not wait for the old ones
+		lessons := m.Lessons()
+		more := m.look.catchUp(ctx, func(rec Recording) {
+			m.Publish(RecordingEvent(EventRecordingChanged, rec))
+		})
+		cancel()
+		if m.Lessons() != lessons {
+			m.Publish(Event{Type: EventRecordingSaved}) // older clips were corrected, too
+		}
+		if more && m.ctx.Err() == nil {
+			continue
+		}
 		select {
 		case <-m.ctx.Done():
 			return

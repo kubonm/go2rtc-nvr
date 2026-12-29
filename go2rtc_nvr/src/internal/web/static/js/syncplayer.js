@@ -4,25 +4,28 @@
 // slow network holds the clock instead of tearing the cameras apart. The other
 // tiles are nudged to it. Without any clip the clock runs by itself or jumps to
 // the next recording.
-import { clockShort, h, icon, iconButton, videoURL } from './util.js';
+import { again, clockShort, h, icon, iconButton, setIcon, videoURL } from './util.js';
 import { t } from './i18n.js';
 import { arrange } from './stage.js';
 import { Zoom } from './zoom.js';
 import { gestures } from './gestures.js';
-import { dot } from './colors.js';
+import { colorOf } from './colors.js';
 import { sound, unlock } from './sound.js';
 import { ClipCache, fast, upcoming } from './ahead.js';
 
 const MAX_WAIT = 4000; // a broken clip must not block the other cameras forever
 const LOOK_AHEAD = 300; // ms between looks at what comes next
+const TELL = 50; // ms between changes of the clock and the timeline; a wall tablet has better things to do
 const STEP = 1000 / 15; // a frame of a usual camera, where the browser does not tell
 
 /** Goes to a moment of a video and returns the time of the frame that is shown then, or null when it is not known. */
+let told = false; // not every phone tells about frames while the video stands still
 const present = (video, at) => new Promise(resolve => {
   let timer = setTimeout(() => done(null), 2000);
   const call = video.requestVideoFrameCallback((_, { mediaTime }) => done(mediaTime));
   const seeked = () => { clearTimeout(timer); timer = setTimeout(() => done(null), 150); }; // the same frame may not be told again
   function done(time) {
+    told ||= time !== null;
     clearTimeout(timer);
     video.cancelVideoFrameCallback(call);
     video.removeEventListener('seeked', seeked);
@@ -76,7 +79,15 @@ class Tile {
     this.zoom = new Zoom(this.el, [this.video, this.spare]);
     gestures(this.el, { zoomed: () => this.zoom.scale > 1, hold: on => player.hold(on, this), drag: (part, done) => player.onDrag(part, done, this) });
     for (const v of [this.video, this.spare]) {
-      v.addEventListener('error', () => { if (v === this.video && this.clip && v.getAttribute('src')) { this.failed = true; this.#overlay(); } });
+      v.addEventListener('error', async () => {
+        const src = v.getAttribute('src'), shown = v === this.video && this.clip;
+        if (!src) return;
+        if (shown) { this.failed = true; this.#overlay(); }
+        if (!await again(v, src) || v !== this.video || this.clip !== shown) return;
+        release(v);
+        this.clip = null; // the next refresh opens it again at the same place
+        player.refresh();
+      });
       for (const name of ['canplay', 'seeked', 'seeking', 'waiting']) v.addEventListener(name, () => { if (v === this.video) this.#overlay(); });
     }
   }
@@ -160,16 +171,18 @@ class Tile {
   /** Shows the next or previous frame of the clip. Returns false when there is none. */
   async step(direction) {
     const v = this.video;
-    if (!v.requestVideoFrameCallback) {
+    const blind = async () => {
       const at = v.currentTime + direction * STEP / 1000;
       if (at < 0 || at > v.duration) return false;
-      v.currentTime = at;
+      if (v.requestVideoFrameCallback) await present(v, at); else v.currentTime = at;
       return true;
-    }
+    };
+    if (!v.requestVideoFrameCallback) return blind();
     const known = this.#shown?.video === v && this.#shown.src === v.src && this.#shown.at === v.currentTime;
     // The browser tells the frame only after a move, however small.
     const beside = v.currentTime + (v.currentTime + .001 < v.duration ? .001 : -.001);
     const now = known ? this.#shown.frame : await present(v, beside) ?? v.currentTime;
+    if (!told) return blind();
     let frame = null;
     if (direction < 0) {
       if (now < .004) return false;
@@ -249,7 +262,7 @@ export class SyncPlayer extends EventTarget {
   controlsHidden = () => false;
   onFullscreen = () => {};
   onDrag = () => {}; // (part of the width, done, tile) while a picture is moved aside
-  #frame = 0; #last = 0; #waited = 0; #looked = 0;
+  #frame = 0; #last = 0; #waited = 0; #looked = 0; #told = 0;
 
   constructor(stage, clips) {
     super();
@@ -275,7 +288,8 @@ export class SyncPlayer extends EventTarget {
     this.tiles = cams.map(cam => {
       const tile = old.get(cam.id) || new Tile(this, cam);
       old.delete(cam.id);
-      tile.name.replaceChildren(dot(cam.id), cam.name);
+      tile.name.textContent = cam.name;
+      tile.name.style.setProperty('--c', colorOf(cam.id));
       return tile;
     });
     for (const tile of old.values()) tile.destroy();
@@ -301,7 +315,7 @@ export class SyncPlayer extends EventTarget {
       tile.focusBtn.hidden = !many;
       tile.name.hidden = this.visible.length === 1; // shown next to the clock
       tile.focusBtn.title = t(this.focus ? 'unfocus' : 'focus');
-      tile.focusBtn.querySelector('use').setAttribute('href', this.focus ? '#i-collapse' : '#i-expand');
+      setIcon(tile.focusBtn, this.focus ? 'collapse' : 'expand');
     }
     this.layout();
     this.refresh();
@@ -417,6 +431,7 @@ export class SyncPlayer extends EventTarget {
     if (this.playing || tile !== this.#master || tile.clip !== clip) return; // something else was chosen meanwhile
     if (moved) {
       this.cursor = tile.time;
+      this.#emit('step');
       return this.refresh();
     }
     const beside = direction < 0 ? clip.start - STEP : clip.end + STEP;
@@ -465,6 +480,8 @@ export class SyncPlayer extends EventTarget {
       if (this.cursor >= Date.now()) return this.pause();
     }
     for (const tile of this.visible) tile.sync(this.cursor, { play: true, rate: this.rate, master: tile === master });
+    if (now - this.#told < TELL) return;
+    this.#told = now;
     this.#applySound();
     this.#emit('time');
   }

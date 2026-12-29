@@ -2,7 +2,7 @@
 //
 // At 16× a clip of half a minute is over in two seconds, too soon to open the
 // next one. So the faster it plays, the more clips are loaded ahead.
-import { saving, videoURL } from './util.js';
+import { request, saving, videoURL } from './util.js';
 
 const AHEAD = 20000, FAST_AHEAD = 45000; // of real time, enough to bridge some seconds of a bad network
 const PER_CAMERA = 40;
@@ -75,7 +75,7 @@ export class ClipCache {
   #load(clip) {
     const item = { blob: null, failed: false, stop: new AbortController(), done: null };
     this.#items.set(clip.id, item);
-    item.done = fetch(videoURL(clip), { signal: item.stop.signal })
+    item.done = request(videoURL(clip), { signal: item.stop.signal })
       .then(res => (res.ok ? res.blob() : Promise.reject(new Error(res.status))))
       .then(blob => { item.blob = blob; })
       .catch(() => { item.failed = true; }); // the video element tries it again and tells why

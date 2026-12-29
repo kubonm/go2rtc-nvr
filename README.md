@@ -21,7 +21,7 @@
 
 ![Playback of all cameras at the same moment](docs/screenshots/playback-light.png)
 
-- **Next to no load.** Streams are copied to the disk as they come. Six cameras with motion detection take about 3 % of one desktop CPU core and 40 MB of RAM.
+- **Next to no load.** Streams are copied to the disk as they come. Eight cameras with motion detection, 4 Mbit/s and sound take about 2 % of one core of a Ryzen 5 7600 and 60 MB of RAM, most of it video kept for the seconds before a motion.
 - **All cameras at the same moment.** Play them together against one clock, or one by one, on a timeline with a lane for each camera.
 - **At home in Home Assistant.** Its header, menus, font, language and your theme, on a computer and on a phone.
 
@@ -84,6 +84,8 @@ The NVR keeps one connection per camera and shares it between recording, motion 
 - Talk through cameras with two-way audio in go2rtc, and turn Tapo cameras, with saved positions.
 - Follow motion on a tablet on the wall: the camera with motion gets large.
 - A card for the dashboards of Home Assistant with a live camera and its latest events.
+- Recognizes people, animals and vehicles with their colour, and shows since when a car is parked. A small model inside the NVR looks at one picture per clip: no graphics card, no cloud, off by default. When it is wrong, one tap corrects it, and it learns by itself.
+- An access for debugging, off by default and only for reading, also as an MCP server for an AI assistant.
 - Messages with a picture to your phone through [ntfy](https://ntfy.sh), also without Home Assistant.
 - Less data on a mobile connection: the live view switches to the smaller stream.
 - Manual recording, sound, snapshots, picture in picture, a camera wall and your own order of cameras.

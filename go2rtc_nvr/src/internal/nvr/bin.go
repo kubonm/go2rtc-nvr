@@ -28,7 +28,7 @@ func openBin(base string) []*Recording {
 	if !exists(dir) {
 		return nil
 	}
-	items, _, err := scan(dir)
+	items, _, _, _, err := scan(dir, newCatalog())
 	if err != nil {
 		log.Printf("[store] cannot read the bin: %v", err)
 	}

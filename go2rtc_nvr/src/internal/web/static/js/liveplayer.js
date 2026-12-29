@@ -2,7 +2,7 @@
 // starts at once with fMP4 packets from a WebSocket (Media Source Extensions).
 // At the same time WebRTC is tried, which goes straight from go2rtc to the
 // browser and has the smallest delay. When it works, it takes over.
-import { wsURL } from './util.js';
+import { cameraPath, wsURL } from './util.js';
 import { t } from './i18n.js';
 import { problem } from './problems.js';
 import { sound } from './sound.js';
@@ -37,7 +37,7 @@ export class LivePlayer {
     this.onState('connecting');
     const session = ++this.#session;
     const alive = () => !this.#stopped && session === this.#session;
-    const ws = this.#ws = new WebSocket(wsURL(`api/cameras/${encodeURIComponent(this.cameraId)}/ws?quality=${this.quality}`));
+    const ws = this.#ws = new WebSocket(wsURL(cameraPath(this.cameraId, `/ws?quality=${this.quality}`)));
     ws.binaryType = 'arraybuffer';
     const video = this.video;
     let buffer = null, queue = [], message = '', fatal = false, playing = false, unsupported = '';

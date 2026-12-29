@@ -44,11 +44,12 @@ export function cover(event) {
   return shown.reduce((best, c) => ((c.motion_size || 0) > (best.motion_size || 0) ? c : best), shown[0] || event[0]);
 }
 
+const fetchDays = (from, to) => api.get('api/recordings?' + new URLSearchParams({ from: new Date(from).toISOString(), to: new Date(to).toISOString(), limit: 0 }));
+
 export class ClipIndex extends EventTarget {
-  #days = new Map(); // day key -> promise of its request
+  #days = new Map(); // day key -> { day, request }
   #cams = new Map(); // camera id -> clips sorted by start
   #ids = new Map();
-  generation = 0;
 
   /** Loads all days touching [from, to]. */
   async ensure(from, to) {
@@ -63,25 +64,79 @@ export class ClipIndex extends EventTarget {
         missing = null;
       }
       if (day > to) break;
-      if (this.#days.has(dayKey(day))) waits.push(this.#days.get(dayKey(day)));
+      if (this.#days.has(dayKey(day))) waits.push(this.#days.get(dayKey(day)).request);
     }
     await Promise.all(waits);
   }
 
   #load(from, to) {
-    const keys = [];
-    for (let day = from; day < to; day = addDays(day, 1)) keys.push(dayKey(day));
-    const generation = this.generation;
-    const query = new URLSearchParams({ from: new Date(from).toISOString(), to: new Date(to).toISOString(), limit: 0 });
-    const request = api.get('api/recordings?' + query).then(data => {
-      if (generation !== this.generation) return; // cleared meanwhile
+    const days = [];
+    for (let day = from; day < to; day = addDays(day, 1)) days.push(day);
+    const request = fetchDays(from, to).then(data => {
       for (const rec of data.recordings) this.#insert(toClip(rec));
       this.#changed();
     });
-    for (const key of keys) this.#days.set(key, request);
-    request.catch(() => keys.forEach(key => this.#days.delete(key))); // retry later
+    for (const day of days) this.#days.set(dayKey(day), { day, request });
+    request.catch(() => days.forEach(day => this.#days.delete(dayKey(day)))); // retry later
     return request;
   }
+
+  #refreshing = null; #again = false;
+
+  /**
+   * Loads everything again that is there. Until it comes nothing disappears, and
+   * then only what is different changes, so lists stay under the finger.
+   */
+  refresh() {
+    if (this.#refreshing) { this.#again = true; return this.#refreshing; }
+    this.#refreshing = this.#renew().finally(() => {
+      this.#refreshing = null;
+      if (this.#again) { this.#again = false; this.refresh().catch(() => {}); }
+    });
+    return this.#refreshing;
+  }
+
+  async #renew() {
+    // What is on its way comes first, so that nothing older arrives afterwards.
+    await Promise.allSettled([...this.#days.values()].map(d => d.request));
+    const before = [...this.#ids.keys()]; // a clip saved meanwhile may be missing in the answer
+    const days = [...this.#days.values()].map(d => d.day).sort((a, b) => a - b), loads = [];
+    for (let i = 0; i < days.length;) {
+      const from = days[i];
+      let to = from;
+      while (days[i] === to) { to = addDays(to, 1); i++; }
+      loads.push(fetchDays(from, to));
+    }
+    const recordings = (await Promise.all(loads)).flatMap(data => data.recordings);
+    const fresh = new Set(recordings.map(rec => rec.id)), keys = new Set(days.map(dayKey));
+    for (const id of before) {
+      const clip = this.#ids.get(id);
+      if (clip && !fresh.has(id) && keys.has(dayKey(clip.start))) this.#forget(id);
+    }
+    for (const rec of recordings) if (!this.#replace(rec)) this.#insert(toClip(rec));
+    this.#changed();
+  }
+
+  /** The clip stays the same object, because a player may be showing it. */
+  #replace(rec) {
+    const clip = this.#ids.get(rec.id);
+    if (!clip) return false;
+    const now = toClip(rec);
+    for (const key of Object.keys(clip)) if (!(key in now)) delete clip[key];
+    Object.assign(clip, now);
+    return true;
+  }
+
+  #forget(id) {
+    const clip = this.#ids.get(id);
+    if (!clip) return;
+    this.#ids.delete(id);
+    const list = this.#cams.get(clip.camera_id);
+    list.splice(list.indexOf(clip), 1);
+  }
+
+  /** Something else was found out about a clip. */
+  change(rec) { if (this.#replace(rec)) this.#changed(); }
 
   #insert(clip) {
     if (this.#ids.has(clip.id)) return;
@@ -113,19 +168,8 @@ export class ClipIndex extends EventTarget {
   get(id) { return this.#ids.get(id); }
 
   remove(ids) {
-    for (const id of ids) {
-      const clip = this.#ids.get(id);
-      if (!clip) continue;
-      this.#ids.delete(id);
-      const list = this.#cams.get(clip.camera_id);
-      list.splice(list.indexOf(clip), 1);
-    }
+    for (const id of ids) this.#forget(id);
     this.#changed();
-  }
-
-  clear() {
-    this.generation++;
-    this.#days.clear(); this.#cams.clear(); this.#ids.clear();
   }
 
   of(cameraId) { return this.#cams.get(cameraId) || []; }

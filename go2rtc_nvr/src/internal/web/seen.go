@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"go2rtc-nvr/internal/nvr"
+	"go2rtc-nvr/internal/safefile"
 )
 
 // seenTimes remembers when each user looked at the events the last time, so that
@@ -62,10 +63,7 @@ func (s *seenTimes) save() error {
 	if err != nil {
 		return err
 	}
-	if err := os.WriteFile(s.path+".tmp", raw, 0o600); err != nil {
-		return err
-	}
-	return os.Rename(s.path+".tmp", s.path)
+	return safefile.Write(s.path, raw, 0o600)
 }
 
 // markSeen notes that the user has seen the events up to now, or up to an
