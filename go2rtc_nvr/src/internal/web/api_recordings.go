@@ -3,6 +3,7 @@ package web
 import (
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -11,6 +12,7 @@ import (
 	"time"
 
 	"go2rtc-nvr/internal/config"
+	"go2rtc-nvr/internal/fmp4"
 	"go2rtc-nvr/internal/nvr"
 )
 
@@ -92,7 +94,17 @@ func (s *Server) recordingVideo(w http.ResponseWriter, r *http.Request) {
 	} else if header := r.Header.Get("Range"); header != "" {
 		r.Header.Set("Range", chunkRange(header))
 	}
-	http.ServeContent(w, r, "", info.ModTime(), f)
+	var clip io.ReadSeeker = f
+	at := info.ModTime()
+	if quick, err := fmp4.FastStart(f); err == nil {
+		// Browsers may still have pieces of the file as it lies on the disk, and must
+		// not put them together with these.
+		clip, at = quick, at.Add(time.Second)
+	} else if _, err := f.Seek(0, io.SeekStart); err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	http.ServeContent(w, r, "", at, clip)
 }
 
 func (s *Server) recordingThumb(w http.ResponseWriter, r *http.Request) {

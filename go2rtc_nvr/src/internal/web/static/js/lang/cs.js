@@ -201,6 +201,17 @@ export const texts = {
   tl_step_30: 'Jeden za 30 minut',
   tl_step_60: 'Jeden za hodinu',
   tl_step_180: 'Jeden za 3 hodiny',
+  tl_origin: 'Obrázky',
+  tl_regular: 'Pravidelné obrázky',
+  tl_of_clips: 'Časosběr z klipů',
+  tl_every_s: 'Jeden za {n} s',
+  tl_one_each: 'Jeden z každého klipu',
+  tl_looking: 'Vybírám obrázky z klipů…',
+  tl_some_clips: 'příliš mnoho klipů, vybrané jsou jen některé',
+  tl_left_out: 'vynechané klipy: {n}',
+  tl_unplayable: 'Tento prohlížeč neumí ukázat obrázky z těchto klipů. Šipkou nahoře je uložíte jako video.',
+  tl_as_copy: 'Video přímo z klipů',
+  tl_copy_hint: 'V plné kvalitě a hned, protože se nic nepřekóduje. Bez data a přechodů, tmavé záběry v něm zůstanou.',
   tl_none: 'Zatím tu nejsou žádné obrázky. Přibývá jeden za hodinu.',
   tl_nothing: 'Pro tento výběr nejsou obrázky',
   tl_when: 'Okamžik',
@@ -664,6 +675,9 @@ export const texts = {
   detect_stream: 'Stream pro detekci a mřížku (SD)',
   cam_enabled: 'Kamera zapnutá',
   cam_color: 'Barva na časové ose a v seznamech',
+  color_other: 'Jiná barva',
+  colors: 'Barvy kamer',
+  colors_hint: 'Na časové ose, v seznamech a na tlačítkách kamer. Všichni vidí stejné.',
   zones: 'Zóny a velikost pohybu',
   min_size: 'Ignorovat malý pohyb',
   min_size_off: 'vypnuto',
@@ -701,6 +715,17 @@ export const texts = {
 };
 
 export const news = {
+  '2.36.0': [
+    '<b>Časosběr z klipů:</b> Záznamy → ⋮ poskládá, co se nahrálo při pohybu, například ptáky na balkoně.',
+    '<b>Po přepnutí kamery</b> se v Záznamech hned přehraje její poslední záznam.',
+  ],
+  '2.35.0': [
+    '<b>Více kamer najednou hraje plynule,</b> i když má jedna z nich kratší video nebo špatné připojení.',
+    '<b>Barvy kamer</b> jsou na jednom místě: Nastavení → Kamery → Barvy kamer. Vybrat lze jakoukoli barvu.',
+  ],
+  '2.34.0': [
+    '<b>Záznamy na sebe plynule navazují.</b> Další se načte předem při každé rychlosti, takže krátký výpadek připojení není vidět.',
+  ],
   '2.33.0': [
     '<b>Návod vysvětluje víc:</b> špatné značky, chybějící snímky a disk, který zaplňuje něco jiného. V dokumentaci přibyla všechna nastavení nahrávání.',
   ],
@@ -876,6 +901,7 @@ export const help = {
   timelapse: ['Časosběr a karta na dashboard', `
     <ul>
       <li><b>⋮ nahoře → Časosběr</b> v Živě a Záznamech, nebo ⋮ u kamery, přehraje obrázky ukládané každou hodinu, nebo po 15 či 30 minutách podle nastavení kamery. Zvolte období, hodiny, dny a rychlost, jednu kameru nebo všechny. Stejná hodina každý den je klidnější než celý den.</li>
+      <li><b>Záznamy → ⋮ → Časosběr z klipů</b> poskládá to, co se nahrálo, například den ptáků na krmítku. Místo pohybu může brát jen klipy se zvířaty, osobami nebo vozidly, pokud je zapnuté rozpoznávání. Interval mezi obrázky je v <b>Další možnosti</b>. Obrázky mají kvalitu záznamů a NVR je z klipů jen vybere.</li>
       <li><b>Šipka nahoře</b> v časosběru ho uloží jako video, GIF nebo obrázek. Vytvoří ho prohlížeč, takže to NVR nezatíží.</li>
       <li><b>Další možnosti → Plynulé přechody</b>: obrázky se jemně prolínají místo toho, aby přeskakovaly. Platí to i pro uložené video a GIF.</li>
       <li><b>Rychlý časosběr</b> dole v tomtéž okně ukládá obrázek každých pár sekund na několik hodin, například za bouřky, a skončí sám. Začít může i později, například před východem slunce. Dokud běží, na živém obrazu vidíte štítek s počtem obrázků; ťuknutím na něj uvidíte nejnovější a kolik ještě zbývá. Záběry, na kterých není nic vidět, se vynechají.</li>

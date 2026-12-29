@@ -53,6 +53,10 @@ export class Frames {
     }));
   }
 
+  /** Images that nobody needs any more, and all of them. */
+  release() {}
+  close() {}
+
   /** Size of the whole picture; several cameras have 640 × 360 each. */
   size(images) {
     const n = this.cams.length, [image] = images.filter(Boolean);

@@ -12,6 +12,7 @@ import { storageCard } from './storage.js';
 import { historyCard } from './history.js';
 import { debugCard, tapVersion } from './debug.js';
 import { openTuning } from './tuning.js';
+import { openColors } from './colors.js';
 import { usersCard } from './users.js';
 import { notifyCard } from './notify.js';
 import { openStatus } from './status.js';
@@ -238,6 +239,7 @@ function camerasCard() {
     off.length > 0 && h('details', { class: 'more-cameras', open: moreCameras || !on.length, ontoggle: e => { moreCameras = e.target.open; } },
       h('summary', {}, t('cameras_off', { n: off.length })), h('div', { class: 'list' }, off.map(cameraRow))),
     h('div', { class: 'card-actions' },
+      on.length > 0 && button(t('colors'), () => openColors(reload), 'plain'),
       button(t('discover_cams'), discover, 'plain'),
       button(t('add_camera'), () => attempt(() => editCamera(null, reload)), 'plain')));
 }

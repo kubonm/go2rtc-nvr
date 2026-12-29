@@ -6,6 +6,17 @@ import { openDialog } from './dialogs.js';
 
 // The newest first. A third item says who can use it.
 const NEWS = {
+  '2.36.0': [
+    ['<b>Timelapse of clips:</b> Playback → ⋮ puts together what was recorded on motion, for example birds on a balcony.', '<b>Časozber z klipov:</b> Záznamy → ⋮ poskladá, čo sa nahralo pri pohybe, napríklad vtáky na balkóne.'],
+    ['<b>After changing the camera</b>, Playback plays its latest recording at once.', '<b>Po prepnutí kamery</b> sa v Záznamoch hneď prehrá jej posledný záznam.'],
+  ],
+  '2.35.0': [
+    ['<b>Several cameras together play smoothly,</b> also when one of them has a shorter video or a bad connection.', '<b>Viac kamier naraz hrá plynulo,</b> aj keď má jedna z nich kratšie video alebo zlé pripojenie.'],
+    ['<b>Colours of cameras</b> are now in one place: Settings → Cameras → Colours of cameras. Any colour can be chosen.', '<b>Farby kamier</b> sú na jednom mieste: Nastavenia → Kamery → Farby kamier. Vybrať možno akúkoľvek farbu.', 'admin'],
+  ],
+  '2.34.0': [
+    ['<b>Recordings follow each other smoothly.</b> The next one is loaded ahead at every speed, so a connection that falters is not seen.', '<b>Záznamy na seba plynulo nadväzujú.</b> Ďalší sa načíta vopred pri každej rýchlosti, takže výpadok pripojenia na chvíľu nevidno.'],
+  ],
   '2.33.0': [
     ['<b>The guide explains more:</b> wrong marks, missing snapshots and a disk that something else fills. The documentation now has all settings of recording.', '<b>Návod vysvetľuje viac:</b> zlé značky, chýbajúce snímky a disk, ktorý plní niečo iné. V dokumentácii pribudli všetky nastavenia nahrávania.', 'admin'],
   ],

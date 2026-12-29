@@ -2,6 +2,28 @@
 
 All notable changes to **NVR (go2rtc)** are documented in this file.
 
+## [2.36.0] - 2026-12-29
+- **Timelapse of clips**: **Playback → ⋮ → Timelapse of clips** plays what was recorded on motion as a timelapse, for example a day of birds on a balcony. It can also take only clips with animals, people or vehicles, one picture in 2 to 60 seconds or one of each clip, and be saved like any other timelapse. The usual one, with a picture every hour, stays as it is.
+  - The NVR only picks keyframes out of the clips. Nothing is decoded, encoded or stored, and the pictures have the full quality of the recordings.
+  - **Video straight from the clips** is a new format for saving it: ready at once, also for cameras with H.265 that the browser cannot play.
+- **Changing the camera in Playback plays its latest recording.** Until now the moment stayed, and most of the time the other camera had nothing recorded then. **All** cameras together, and choosing a section to export, keep the moment.
+
+## [2.35.0] - 2026-12-29
+- **One camera does not hold up the others any more** when several play together. A video that is over sooner than its clip says, as Tapo cameras save them, was asked for its end again and again, and all cameras waited each time. It now stays at its last picture while the others go on, and the clock follows one that still plays.
+- **A camera that is behind catches up by playing a little faster.** Until now it jumped, which made it load anew and fall behind once more.
+- The next clips of all cameras are loaded ahead even while one of them waits for the network.
+- **Less work for phones**: the next clip of a camera waits in memory and is opened just 5 seconds before it is needed, so fewer videos are open at once.
+- **Colours of cameras in one place**: **Settings → Cameras → Colours of cameras**. Any colour can be chosen, not only the seven offered ones.
+
+## [2.34.0] - 2026-12-29
+Playback of recordings one after another, for all cameras and Tapo clips, too.
+
+- **The change from clip to clip cannot be seen any more** when one camera plays. The next clip begins to play behind the current one just before that ends, and takes its place with the first picture ready. Until now the picture stood still for about 150 ms.
+- **The next clip is loaded as a whole ahead of time at every speed**, not only from 4× on, up to 45 seconds of watching. It comes in pieces that give way to what plays now. A connection that stops for a moment, for example a VPN, is then not seen.
+- **Clips open faster over a slow connection**, about 0.3 instead of 0.5 seconds with a delay of 80 ms. The NVR sends the index of a clip first, wherever it lies in the file. Files on the disk stay as they are, and nothing is encoded.
+- **Fewer stops at 16×**: in a test the longest was 0.2 instead of 0.9 seconds.
+- Clips that overlap, which Tapo cameras sometimes save, change at the right moment.
+
 ## [2.33.0] - 2026-12-29
 The documentation was compared with what the app does.
 

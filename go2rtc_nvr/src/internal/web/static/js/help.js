@@ -136,6 +136,7 @@ const TOPICS = [
   { id: 'timelapse', icon: 'timelapse', show: records, en: ['Timelapse and dashboard card', `
     <ul>
       <li><b>⋮ at the top → Timelapse</b> in Live or Playback, or ⋮ of a camera, plays the pictures taken every hour, or every 15 or 30 minutes as set for the camera. Choose the period, hours, days and speed, one camera or all. The same time of day is calmer than the whole day.</li>
+      <li><b>Playback → ⋮ → Timelapse of clips</b> puts together what was recorded, for example a day of birds at a feeder. Instead of motion it can take only clips with animals, people or vehicles, when recognition is on. The interval between pictures is under <b>More options</b>. The pictures are in the quality of the recordings, and the NVR only picks them out of the clips.</li>
       <li>The <b>arrow at the top</b> of the timelapse saves it as a video, a GIF or a picture. The browser makes it, so the NVR has no work with it.</li>
       <li><b>More options → Smooth transitions</b> makes the pictures melt into each other instead of jumping, also in a saved video or GIF.</li>
       <li><b>Fast timelapse</b> at the bottom of the same window takes a picture every few seconds for some hours, for example of a storm, and ends by itself. It can also begin later, such as before sunrise. While it runs, a badge on the live picture says how many pictures there are; tap it to see the latest one and the time left. Pictures on which nothing can be seen are left out.</li>
@@ -147,6 +148,7 @@ const TOPICS = [
   sk: ['Časozber a karta na dashboard', `
     <ul>
       <li><b>⋮ hore → Časozber</b> v Naživo a Záznamoch, alebo ⋮ pri kamere, prehrá obrázky odkladané každú hodinu, alebo po 15 či 30 minútach podľa nastavenia kamery. Zvoľte obdobie, hodiny, dni a rýchlosť, jednu kameru alebo všetky. Rovnaká hodina každý deň je pokojnejšia než celý deň.</li>
+      <li><b>Záznamy → ⋮ → Časozber z klipov</b> poskladá to, čo sa nahralo, napríklad deň vtákov na kŕmidle. Namiesto pohybu môže brať iba klipy so zvieratami, osobami alebo vozidlami, ak je zapnuté rozpoznávanie. Interval medzi obrázkami je v <b>Ďalšie možnosti</b>. Obrázky majú kvalitu záznamov a NVR ich z klipov iba vyberie.</li>
       <li><b>Šípka hore</b> v časozbere ho uloží ako video, GIF alebo obrázok. Vytvorí ho prehliadač, takže NVR to nezaťaží.</li>
       <li><b>Ďalšie možnosti → Plynulé prechody</b>: obrázky sa jemne prelínajú, namiesto toho, aby preskakovali. Platí to aj pre uložené video a GIF.</li>
       <li><b>Rýchly časozber</b> dole v tom istom okne odkladá obrázok každých pár sekúnd na niekoľko hodín, napríklad počas búrky, a skončí sa sám. Začať sa môže aj neskôr, napríklad pred východom slnka. Kým beží, na živom obraze vidíte štítok s počtom obrázkov; ťuknutím naň uvidíte najnovší a koľko ešte zostáva. Zábery, na ktorých nič nevidno, sa vynechajú.</li>

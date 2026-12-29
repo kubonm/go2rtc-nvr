@@ -31,6 +31,7 @@ type Manager struct {
 	look    *recognizer
 	tapo    tapoArchive
 	fast    fastRuns
+	reels   reels
 
 	searched atomic.Int64 // directories, see FindFolders
 

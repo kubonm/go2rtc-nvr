@@ -3,7 +3,7 @@
 import { api, below, cameraPath, h, toast } from './util.js';
 import { t } from './i18n.js';
 import { loadCameras } from './state.js';
-import { COLORS } from './colors.js';
+import { colorChoice } from './colors.js';
 import { field, number, openDialog, select, text, toggle, values } from './dialogs.js';
 import { zoneEditor } from './zones.js';
 import { turnable, turnables } from './ptz.js';
@@ -46,8 +46,7 @@ export async function editCamera(id, onSaved = loadCameras) {
     inputs.ptz = select([['', found ? `${t('auto')} (${found.name})` : t('auto')], ['off', t('ptz_none')], ...motors.map(m => [m.key, m.name])], c.ptz || '');
   }
   const enabled = toggle(t('cam_enabled'), { checked: c.enabled });
-  const colors = h('div', { class: 'swatches', role: 'radiogroup', 'aria-label': t('cam_color') }, [...new Set(['', ...COLORS, c.color || ''])].map(value =>
-    h('label', { class: value ? 'chip swatch' : 'chip', style: value && `--c:${value}` }, h('input', { type: 'radio', name: 'color', value, checked: value === (c.color || ''), 'aria-label': value || t('auto') }), !value && t('auto'))));
+  const colors = colorChoice(c);
   const talking = field(t('talk_stream'), inputs.talk_stream, t('talk_stream_hint'));
   const listStreams = () => api.get(below('servers', inputs.server_id.value, '/streams'))
     .then(res => res.streams, () => [])
@@ -89,7 +88,7 @@ export async function editCamera(id, onSaved = loadCameras) {
       h('div', { class: 'full' }, enabled),
       field(t('name'), inputs.name), config.servers.length > 1 && field(t('server'), inputs.server_id),
       field(t('main_stream'), inputs.stream, t('main_stream_hint')), field(t('detect_stream'), inputs.detect_stream, t('detect_stream_hint')),
-      h('div', { class: 'full' }, h('span', { class: 'swatches-name' }, t('cam_color')), colors),
+      h('div', { class: 'full' }, h('span', { class: 'swatches-name' }, t('cam_color')), colors.el),
       h('div', { class: 'full' }, field(t('mode'), inputs.motion_mode, t('mode_hint'))),
       h('div', { class: 'full' }, field(t('sound_rec'), inputs.sound))),
     zoneDetails,
@@ -100,7 +99,7 @@ export async function editCamera(id, onSaved = loadCameras) {
       inputs.ptz && field(t('ptz_from'), inputs.ptz))),
     fine],
     onSubmit: async () => {
-      const body = { ...values(inputs), enabled: enabled.firstChild.checked, color: colors.querySelector(':checked').value };
+      const body = { ...values(inputs), enabled: enabled.firstChild.checked, color: colors.value() };
       // What nobody touched keeps following the way the camera is used.
       body.timelapse_minutes = Number(pictures.value);
       if (zones) Object.assign(body, { zones: zones.value(), min_motion_percent: zones.size() });

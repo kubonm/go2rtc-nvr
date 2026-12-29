@@ -201,6 +201,17 @@ export const texts = {
   tl_step_30: 'Eines in 30 Minuten',
   tl_step_60: 'Eines pro Stunde',
   tl_step_180: 'Eines in 3 Stunden',
+  tl_origin: 'Bilder',
+  tl_regular: 'Regelmäßige Bilder',
+  tl_of_clips: 'Zeitraffer aus Clips',
+  tl_every_s: 'Eines in {n} s',
+  tl_one_each: 'Eines aus jedem Clip',
+  tl_looking: 'Bilder werden aus den Clips gewählt …',
+  tl_some_clips: 'zu viele Clips, nur einige wurden genommen',
+  tl_left_out: 'ausgelassene Clips: {n}',
+  tl_unplayable: 'Dieser Browser kann Bilder aus diesen Clips nicht zeigen. Der Pfeil oben speichert sie als Video.',
+  tl_as_copy: 'Video direkt aus den Clips',
+  tl_copy_hint: 'In voller Qualität und sofort, da nichts umgewandelt wird. Ohne Datum und Übergänge, dunkle Bilder bleiben darin.',
   tl_none: 'Noch keine Bilder. Jede Stunde kommt eines dazu.',
   tl_nothing: 'Keine Bilder für diese Auswahl',
   tl_when: 'Zeitpunkt',
@@ -664,6 +675,9 @@ export const texts = {
   detect_stream: 'Stream für Erkennung und Raster (SD)',
   cam_enabled: 'Kamera eingeschaltet',
   cam_color: 'Farbe auf der Zeitleiste und in Listen',
+  color_other: 'Andere Farbe',
+  colors: 'Farben der Kameras',
+  colors_hint: 'Auf der Zeitleiste, in Listen und auf den Schaltflächen der Kameras. Alle sehen dieselben.',
   zones: 'Zonen und Größe der Bewegung',
   min_size: 'Kleine Bewegung ignorieren',
   min_size_off: 'aus',
@@ -701,6 +715,17 @@ export const texts = {
 };
 
 export const news = {
+  '2.36.0': [
+    '<b>Zeitraffer aus Clips:</b> Aufnahmen → ⋮ setzt zusammen, was bei Bewegung aufgenommen wurde, zum Beispiel Vögel auf dem Balkon.',
+    '<b>Nach dem Wechsel der Kamera</b> spielt bei den Aufnahmen gleich ihre letzte Aufnahme.',
+  ],
+  '2.35.0': [
+    '<b>Mehrere Kameras zusammen laufen flüssig,</b> auch wenn eine davon ein kürzeres Video oder eine schlechte Verbindung hat.',
+    '<b>Farben der Kameras</b> an einem Ort: Einstellungen → Kameras → Farben der Kameras. Jede Farbe ist möglich.',
+  ],
+  '2.34.0': [
+    '<b>Aufnahmen gehen nahtlos ineinander über.</b> Die nächste wird bei jeder Geschwindigkeit im Voraus geladen, ein kurzer Aussetzer der Verbindung fällt nicht auf.',
+  ],
   '2.33.0': [
     '<b>Die Anleitung erklärt mehr:</b> falsche Markierungen, fehlende Bilder und eine Festplatte, die etwas anderes füllt. In der Dokumentation stehen jetzt alle Einstellungen der Aufnahme.',
   ],
@@ -876,6 +901,7 @@ export const help = {
   timelapse: ['Zeitraffer und Dashboard-Karte', `
     <ul>
       <li><b>⋮ oben → Zeitraffer</b> bei Live oder Aufnahmen, oder ⋮ einer Kamera, spielt die Bilder ab, die jede Stunde oder je nach Einstellung alle 15 oder 30 Minuten entstehen. Wählen Sie Zeitraum, Stunden, Tage und Geschwindigkeit, eine Kamera oder alle. Dieselbe Tageszeit ist ruhiger als der ganze Tag.</li>
+      <li><b>Aufnahmen → ⋮ → Zeitraffer aus Clips</b> setzt zusammen, was aufgenommen wurde, zum Beispiel einen Tag mit Vögeln am Futterhaus. Statt Bewegung kann er nur Clips mit Tieren, Personen oder Fahrzeugen nehmen, wenn die Erkennung eingeschaltet ist. Der Abstand der Bilder steht unter <b>Weitere Optionen</b>. Die Bilder haben die Qualität der Aufnahmen, und das NVR sucht sie nur aus den Clips heraus.</li>
       <li>Der <b>Pfeil oben</b> im Zeitraffer speichert ihn als Video, GIF oder Bild. Das macht der Browser, das NVR hat damit keine Arbeit.</li>
       <li><b>Weitere Optionen → Weiche Übergänge</b>: Die Bilder gehen sanft ineinander über, statt zu springen. Das gilt auch für ein gespeichertes Video oder GIF.</li>
       <li><b>Schneller Zeitraffer</b> unten im selben Fenster macht einige Stunden lang alle paar Sekunden ein Bild, zum Beispiel von einem Gewitter, und endet von selbst. Er kann auch später beginnen, etwa vor Sonnenaufgang. Solange er läuft, zeigt ein Schild auf dem Livebild die Zahl der Bilder; tippen Sie darauf, um das neueste und die verbleibende Zeit zu sehen. Bilder, auf denen nichts zu sehen ist, werden ausgelassen.</li>

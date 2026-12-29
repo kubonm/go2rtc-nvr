@@ -1,7 +1,7 @@
 // Recordings view: day navigation, camera choice, synchronized player,
 // timeline and clip list.
 import { hold, openView } from './back.js';
-import { fastItem, hasTimelapse, openTimelapse, timelapseItem } from './timelapse.js';
+import { clipsItem, fastItem, hasTimelapse, openTimelapse, timelapseItem } from './timelapse.js';
 import {
   $, addDays, api, attempt, bytes, clipPath, clock, copyText, dateShort, dayName, dayStart, debounce, duration, h, icon, iconButton, keepAwake, outdated, pref, pressed, redraw, saveBlob, setIcon, stamp, toast, toClip, videoURL,
 } from './util.js';
@@ -181,15 +181,19 @@ async function openDay(ms) {
   if (!first.length) player.pause();
 }
 
-async function openLatest() {
-  const query = new URLSearchParams({ limit: 1 });
+/** The latest clip of the shown cameras, with "listed" of the kind that is shown. */
+async function openLatest({ listed = false } = {}) {
+  const query = new URLSearchParams({ limit: 1 }), shown = shownKey(), only = listed ? kind : '';
   for (const cam of current()) query.append('camera', cam.id);
+  if (only) query.set('trigger', only);
   const { recordings } = await api.get('api/recordings?' + query);
+  if (shown !== shownKey()) return; // another camera was chosen meanwhile
   const start = recordings.length ? Date.parse(recordings[0].start_time) : Date.now();
-  newestOf.set(shownKey(), start);
+  if (!only) newestOf.set(shown, start);
   // The last 24 hours, or the last day on which something was recorded.
   const recent = Date.now() - 23 * 3600e3, from = start > recent ? recent : dayStart(start);
   await clips.ensure(from, start);
+  if (shown !== shownKey()) return;
   timeline.setView(from, 24 * 3600e3);
   coverTime(start);
   renderList();
@@ -284,11 +288,17 @@ function renderToolbar() {
     ...all.map(cam => cameraChip(cam.name, !every && shown.has(cam.id), e => (e.ctrlKey || e.metaKey ? add(cam.id) : choose(cam.id)), cam.id)));
 }
 
-/** Shows one camera, or all of them for null. */
+/**
+ * Shows one camera, or all of them for null. Another camera starts with its latest clip,
+ * as it rarely has one of the moment that was shown. All cameras keep that moment,
+ * and so does choosing a section, which often goes over several of them.
+ */
 function choose(id) {
+  const other = id !== null && shownKey() !== id;
   if (id === null) { mode = 'together'; chosen.clear(); } else { mode = 'single'; single = id; }
   saveChoice();
   applyCameras();
+  if (other && !timeline.range) attempt(() => openLatest({ listed: true }));
 }
 /** Shows several cameras; one of them alone is the same as choosing it. */
 function chooseSome(ids) {
@@ -591,6 +601,7 @@ function showMenu() {
     { icon: 'link', label: t('copy_link'), run: copyLink },
     { icon: 'cut', label: t('export_range') + '…', run: exportRange },
     player.visible.length === 1 && hasTimelapse(player.visible[0].cam) && { icon: 'timelapse', label: t('timelapse'), run: () => openTimelapse(player.visible[0].cam) },
+    player.visible.length === 1 && clipsItem(player.visible[0].cam, kind),
     document.pictureInPictureEnabled && player.visible.length === 1 && { icon: 'pip', label: t('pip'), disabled: !picture, run: () => player.visible[0].video.requestPictureInPicture().catch(() => toast(t('pip_failed'), true)) },
     '-',
     { icon: 'jump', label: t('skip_gaps'), checked: player.skipGaps, run: () => { player.skipGaps = !player.skipGaps; pref.set('pb.gaps', player.skipGaps); } },

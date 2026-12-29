@@ -16,6 +16,9 @@ import { ClipCache, fast, upcoming } from './ahead.js';
 const MAX_WAIT = 4000; // a broken clip must not block the other cameras forever
 const LOOK_AHEAD = 300; // ms between looks at what comes next
 const TELL = 50; // ms between changes of the clock and the timeline; a wall tablet has better things to do
+const LATE = 5000; // ms before the end of a clip from which the next one is opened, loaded or not
+const SOON = 15000; // ms of watching: a clip that begins within them is loaded even while a camera waits
+const BEHIND = 1.5, CATCH_UP = 5000; // seconds a camera may be off before it jumps, and ms until it may do that again
 const STEP = 1000 / 15; // a frame of a usual camera, where the browser does not tell
 
 /** Goes to a moment of a video and returns the time of the frame that is shown then, or null when it is not known. */
@@ -35,9 +38,12 @@ const present = (video, at) => new Promise(resolve => {
   video.currentTime = at;
 });
 
+let lead = 150; // ms from the start of a video to its first picture on this device
+
 class Tile {
   clip = null; failed = false; stepping = false;
-  #ms = 0; #shown = null; #length = 0;
+  #begun = null; // the clip that already plays behind the current one, see begin
+  #ms = 0; #shown = null; #length = 0; #jumped = 0;
 
   constructor(player, cam) {
     this.player = player; this.cam = cam;
@@ -111,24 +117,31 @@ class Tile {
     this.el.append(mark);
   }
 
+  /** The video is over. That may be sooner than the clip says: Tapo cameras name files by the event. */
+  get over() { return !!this.clip && this.video.ended; }
   get ready() { return !this.clip || this.failed || (!this.video.seeking && this.video.readyState >= 3) || this.video.ended; }
   /** Wall-clock position of the video. */
   get time() { return this.video.ended ? this.clip.end : this.clip.start + this.video.currentTime * 1000; }
 
   /** Brings the tile to the moment ms. */
   sync(ms, { play, rate, exact, master }) {
+    if (exact || !play) this.#takeBack();
     const clip = this.player.clips.at(this.cam.id, ms);
     const changed = clip?.id !== this.clip?.id;
     if (changed) this.#show(clip);
     this.#ms = ms;
     if (!clip) return this.#overlay();
 
-    const v = this.video, want = (ms - clip.start) / 1000, drift = v.currentTime - want;
-    if (exact || changed || (!master && !v.seeking && Math.abs(drift) > .4 * Math.max(1, rate))) {
-      // At a high speed a jump costs more than the few pictures it would save.
-      if (Math.abs(drift) > (exact ? .02 : .02 * Math.max(1, rate))) v.currentTime = want;
+    const v = this.video, want = Math.min((ms - clip.start) / 1000, v.duration || Infinity), drift = v.currentTime - want;
+    // A jump makes the camera load anew, and all others wait for it. So a small
+    // difference goes away by playing faster or slower, and a jump is not repeated soon.
+    const now = performance.now();
+    const far = !master && !v.seeking && !v.ended && Math.abs(drift) > BEHIND * Math.max(1, rate) && now - this.#jumped > CATCH_UP;
+    if ((exact || changed || far) && Math.abs(drift) > (exact ? .02 : .5)) {
+      v.currentTime = want;
+      if (far) this.#jumped = now;
     }
-    const speed = master ? rate : rate * Math.min(1.2, Math.max(.8, 1 - drift));
+    const speed = master ? rate : rate * Math.min(1.3, Math.max(.7, 1 - drift));
     if (Math.abs(v.playbackRate - speed) > .01) v.playbackRate = Math.min(16, speed);
     if (play && v.paused && !v.ended && !this.failed) sound.play(v);
     else if (!play && !v.paused) v.pause();
@@ -140,6 +153,9 @@ class Tile {
     this.#length = 0;
     this.clip = clip;
     this.video.pause();
+    const begun = this.#begun?.id === clip?.id;
+    if (!begun) this.#takeBack();
+    this.#begun = null;
     if (!clip) return;
     if (this.spare.dataset.clip === clip.id) { // already preloaded: seamless change
       [this.video, this.spare] = [this.spare, this.video];
@@ -151,7 +167,39 @@ class Tile {
       if (fast(rate) && cache.loading(clip.id)) this.#await(clip);
       else load(this.video, clip, cache.get(clip.id));
     }
-    if (this.video.currentTime) this.video.currentTime = 0;
+    if (this.video.currentTime && !begun) this.video.currentTime = 0;
+  }
+
+  /**
+   * A video needs a moment until it shows its first picture. So the next clip begins
+   * to play behind the current one just before that ends, and changes places with it
+   * once it has a picture. Returns the time to go on from when that has happened.
+   */
+  begin(next, rate) {
+    const { video: v, spare } = this;
+    if (this.#begun) {
+      if (this.#begun.id !== next.id || (!this.#begun.shown && !v.ended)) return null;
+      return next.start + spare.currentTime * 1000;
+    }
+    // Where two overlap the later one wins, see ClipIndex.at.
+    const length = Math.min(v.duration || Infinity, (Math.min(this.clip.end, next.start) - this.clip.start) / 1000);
+    if (spare.dataset.clip !== next.id || spare.readyState < 3 || spare.seeking || (length - v.currentTime) * 1000 / rate > lead) return null;
+    const begun = this.#begun = { id: next.id, shown: false }, start = performance.now();
+    const shown = () => {
+      begun.shown = true;
+      lead = Math.min(400, Math.max(50, lead * .6 + (performance.now() - start) * .4));
+    };
+    if (spare.requestVideoFrameCallback) spare.requestVideoFrameCallback(shown); else spare.addEventListener('playing', shown, { once: true });
+    spare.playbackRate = Math.min(16, rate);
+    sound.play(spare);
+    return null;
+  }
+
+  #takeBack() {
+    if (!this.#begun) return;
+    this.#begun = null;
+    this.spare.pause();
+    this.spare.currentTime = 0;
   }
 
   /** Whether the clip that should play is still being loaded into memory. */
@@ -207,9 +255,12 @@ class Tile {
   /** Opens the clip that follows, so that the change to it is not visible. */
   prepare(clip, rate) {
     if (this.spare.dataset.clip === clip.id || clip.id === this.clip?.id) return;
-    // Soon there as a whole, unless it is needed right now.
-    if (this.player.cache.loading(clip.id) && (fast(rate) || (this.clip && this.clip.end - this.#ms > 700 * rate))) return;
-    load(this.spare, clip, this.player.cache.get(clip.id));
+    const { cache } = this.player, blob = cache.get(clip.id);
+    // It comes into memory as a whole, unless it is needed right now.
+    const early = this.clip && Math.min(this.clip.end, clip.start) - this.#ms > LATE * rate;
+    // Even then it is opened late: every open video takes a decoder, and phones have few.
+    if (early ? blob || cache.takes(clip) : !blob && fast(rate) && cache.loading(clip.id)) return;
+    load(this.spare, clip, blob);
   }
 
   #overlay() {
@@ -279,7 +330,11 @@ export class SyncPlayer extends EventTarget {
 
   #emit(name) { this.dispatchEvent(new Event(name)); }
   get visible() { return this.focus ? this.tiles.filter(x => x.cam.id === this.focus) : this.tiles; }
-  get #master() { return this.visible.find(x => x.clip && !x.failed); }
+  // A video that is over cannot lead while others play on.
+  get #master() {
+    const all = this.visible.filter(x => x.clip && !x.failed);
+    return all.find(x => !x.over) || all[0];
+  }
   /** The clip the per-clip actions refer to, if it is unambiguous. */
   get currentClip() { return this.visible.length === 1 ? this.visible[0].clip : null; }
 
@@ -385,15 +440,12 @@ export class SyncPlayer extends EventTarget {
     this.#looked = now;
     const next = upcoming(this.clips, this.visible.map(x => x.cam.id), this.cursor, this);
     const opened = new Set(this.visible.map(x => x.spare.dataset.clip));
-    const first = new Set();
-    const more = next.filter(clip => {
-      const later = first.has(clip.camera_id);
-      first.add(clip.camera_id);
-      // The first one plays from its address, unless it has been loaded before.
-      return !opened.has(clip.id) && (later || fast(this.rate) || this.cache.get(clip.id) || this.cache.loading(clip.id));
-    });
+    // What the player has opened from its address needs no second copy.
+    const more = next.filter(clip => !opened.has(clip.id) || this.cache.get(clip.id));
     const awaited = this.visible.filter(x => x.awaited).map(x => x.clip);
-    this.cache.want([...awaited, ...more], this.visible.every(x => x.supplied(this.rate)), this.rate);
+    // One camera on a bad connection must not leave the others without their next clip.
+    const soon = more.length > 0 && more[0].start - this.cursor < SOON * this.rate;
+    this.cache.want([...awaited, ...more], soon || this.visible.every(x => x.supplied(this.rate)), this.rate);
     for (const tile of this.visible) {
       const clip = next.find(c => c.camera_id === tile.cam.id);
       if (clip) tile.prepare(clip, this.rate);
@@ -462,8 +514,12 @@ export class SyncPlayer extends EventTarget {
     }
     if (this.visible.every(x => x.ready)) this.#waited = 0;
 
-    const master = this.#master;
-    if (master) {
+    const master = this.#master, alone = master && this.visible.length === 1;
+    const next = alone && this.clips.next(master.cam.id, master.clip.start);
+    const changed = next && (this.skipGaps || next.start - master.clip.end < 100) ? master.begin(next, this.rate) : null; // the moment in it
+    if (changed) {
+      this.cursor = changed;
+    } else if (master) {
       const time = master.time;
       // Another tile may take over as master with a slightly different position.
       if (time > this.cursor || this.cursor - time > 1000) this.cursor = time;
