@@ -87,7 +87,9 @@ func TestDebugReadsOnlyWhatIsAllowed(t *testing.T) {
 	expect("a change", get("DELETE", me, nvr, clips+"/clip_yard", key), 404)
 	expect("the settings", get("GET", me, nvr, "/api/config", key), 403)
 	expect("a video", get("GET", me, nvr, clips+"/clip_yard/video.mp4", key), 404)
-	expect("a way around", get("GET", me, nvr, "/debug/../api/config", key), 301)
+	if code := get("GET", me, nvr, "/debug/../api/config", key).Code; code/100 != 3 { // 301 or 307, depending on the version of Go
+		t.Errorf("a way around: %d instead of a redirect to the settings, which are refused above", code)
+	}
 	if strings.Contains(i.want("boss", users+",system-admin", "GET", "/api/debug", "", 200), i.cfg.Snapshot().Debug.Key) {
 		t.Error("the page gets the key")
 	}
