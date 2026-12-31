@@ -9,9 +9,11 @@ import (
 	"net/url"
 	"strings"
 
+	"go2rtc-nvr/internal/certs"
 	"go2rtc-nvr/internal/config"
 	"go2rtc-nvr/internal/go2rtc"
 	"go2rtc-nvr/internal/nvr"
+	"go2rtc-nvr/internal/recent"
 )
 
 const maxBody = 1 << 20
@@ -25,19 +27,39 @@ type Server struct {
 	login   *login // nil without a login
 	seen    *seenTimes
 	pairing pairing // for debugging
+	played  playedList
+	exports *nvr.Exports
+	log     *recent.Log // may be nil
+
+	pageErrors pageErrorList
+	taught     taught
 
 	homeAssistant bool // ingress tells who the user is
 	direct        bool // the port is open also without ingress
 }
 
 func NewServer(cfg *config.Config, store *nvr.Store, mgr *nvr.Manager, client *go2rtc.Client, version string) *Server {
-	return &Server{cfg: cfg, store: store, mgr: mgr, client: client, version: version, seen: openSeen(cfg.Sibling("seen.json"))}
+	return &Server{cfg: cfg, store: store, mgr: mgr, client: client, version: version, seen: openSeen(cfg.Sibling("seen.json")), exports: nvr.NewExports(store)}
 }
 
 // WithLogin asks visitors for a password. Inside Home Assistant this is not
 // needed, because its ingress lets in only its own users.
 func (s *Server) WithLogin() *Server {
 	s.login = &login{cfg: s.cfg}
+	return s
+}
+
+// WithLog lets a computer that may read see the last lines of the log.
+func (s *Server) WithLog(l *recent.Log) *Server {
+	s.log = l
+	return s
+}
+
+// WithHTTPS lets the owner see how the certificate is doing.
+func (s *Server) WithHTTPS(c *certs.Certs) *Server {
+	if s.login != nil && c != nil {
+		s.login.https = c.State
+	}
 	return s
 }
 
@@ -115,12 +137,18 @@ func (s *Server) Handler() http.Handler {
 	clip(config.LevelControl, "PUT /api/recordings/{id}", s.updateRecording)
 	clip(config.LevelControl, "POST /api/recordings/{id}/section", s.keepSection)
 	clip(config.LevelDelete, "DELETE /api/recordings/{id}", s.deleteRecording)
+	clip(config.LevelView, "GET /api/recordings/{id}/similar", s.similar)
 	mux.Handle("GET /api/recordings/{id}/video.mp4", s.clip(config.LevelView, http.HandlerFunc(s.recordingVideo)))
 	mux.Handle("GET /api/recordings/{id}/thumb.jpg", s.clip(config.LevelView, http.HandlerFunc(s.recordingThumb)))
 
 	user("POST /api/recognition/lessons", s.correct)
 	user("DELETE /api/recognition/lessons/{id}", s.forget)
+	user("PUT /api/recognition/marks", s.addMark)
 	admin("DELETE /api/recognition/lessons", s.forget)
+	admin("GET /api/recognition/learning", s.learning)
+
+	user("POST /api/playback", s.reportPlayback)
+	user("POST /api/page-errors", s.reportPageError)
 
 	user("GET /api/bin", s.listBin)
 	user("POST /api/bin/restore", s.restoreFromBin)
@@ -129,6 +157,15 @@ func (s *Server) Handler() http.Handler {
 
 	user("GET /api/export", s.exportInfo)
 	user("GET /api/export/video.mp4", s.exportVideo)
+	user("GET /api/exports", s.listExports)
+	user("POST /api/exports", s.beginExport)
+	user("POST /api/exports/make", s.makeExport)
+	user("POST /api/exports/original", s.copyExport)
+	user("POST /api/exports/{id}/title", s.renameExport)
+	user("PUT /api/exports/{id}", s.appendExport)
+	user("DELETE /api/exports/{id}", s.deleteExport)
+	mux.Handle("GET /api/exports/{id}", s.anyCamera(http.HandlerFunc(s.exportFile)))
+	mux.Handle("GET /api/exports/{id}/thumb.jpg", s.anyCamera(http.HandlerFunc(s.exportThumb)))
 
 	admin("GET /api/config", s.getConfig)
 	admin("PUT /api/config", s.updateConfig)
@@ -143,9 +180,19 @@ func (s *Server) Handler() http.Handler {
 
 	mux.Handle("GET /", staticHandler())
 	if s.login != nil {
-		return rejectCrossSite(s.login.protect(mux))
+		return harden(rejectCrossSite(s.login.protect(mux)))
 	}
-	return rejectCrossSite(mux)
+	return harden(rejectCrossSite(mux))
+}
+
+// harden keeps browsers from taking a file for something else than it is said to be,
+// such as an exported one for a page, and from telling other sites the addresses here.
+func harden(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		w.Header().Set("Referrer-Policy", "same-origin")
+		next.ServeHTTP(w, r)
+	})
 }
 
 // did remembers in the history what the sender of the request changed.
@@ -178,7 +225,7 @@ func (fn apiFunc) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case errors.Is(err, config.ErrNotFound):
 		code = http.StatusNotFound
-	case errors.Is(err, config.ErrConflict), errors.Is(err, nvr.ErrLocked), errors.Is(err, nvr.ErrReadOnly), errors.Is(err, nvr.ErrDiskFull):
+	case errors.Is(err, config.ErrConflict), errors.Is(err, nvr.ErrLocked), errors.Is(err, nvr.ErrReadOnly), errors.Is(err, nvr.ErrDiskFull), errors.Is(err, nvr.ErrExportsFull):
 		code = http.StatusConflict
 	case errors.Is(err, config.ErrInvalid):
 		code = http.StatusBadRequest

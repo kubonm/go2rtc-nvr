@@ -6,12 +6,12 @@ import { embedded } from './ha.js';
 import { button, field, form, number, openDialog, section, select, text } from './dialogs.js';
 
 /** What fills the disk, like in the storage settings of Home Assistant. */
-function diskUsage(health) {
+function diskUsage(health, exports) {
   const locked = health.stats.locked_bytes, bin = health.stats.bin_bytes, recordings = health.stats.total_bytes - locked;
   const total = health.total_bytes, free = health.free_bytes;
   const parts = [
-    ['bar_rec', recordings, 'var(--primary-color)'], ['bar_locked', locked, 'var(--accent-color)'], ['bin', bin, 'var(--warning-color)'],
-    ['bar_other', Math.max(0, total - free - recordings - locked - bin), 'var(--secondary-text-color)'],
+    ['bar_rec', recordings, 'var(--primary-color)'], ['bar_locked', locked, 'var(--accent-color)'], ['bin', bin, 'var(--warning-color)'], ['exports', exports, 'var(--success-color)'],
+    ['bar_other', Math.max(0, total - free - recordings - locked - bin - exports), 'var(--secondary-text-color)'],
   ].filter(([, size]) => size > 0);
   return [
     total > 0 && h('div', { class: 'bar' }, parts.map(([, size, color]) => h('i', { style: `width:${size / total * 100}%;--c:${color}` }))),
@@ -51,12 +51,14 @@ export async function storageCard(onChange, config) {
   const line = now => low(now) || [t('storage_line', { used: bytes(now.stats.total_bytes), free: bytes(now.free_bytes) }), usage?.days > 0 && usage.days < 1000 && t('lasts_short', { n: Math.floor(usage.days) })].filter(Boolean).join(' · ');
   const disk = h('div', {});
   const fill = now => {
-    if (outdated(disk, low(now), now.stats, now.free_bytes)) disk.replaceChildren(...[low(now) && h('div', { class: 'alert' }, icon('alert'), h('span', {}, low(now))), diskUsage(now)].flat().filter(Boolean));
+    if (outdated(disk, low(now), now.stats, now.free_bytes)) disk.replaceChildren(...[low(now) && h('div', { class: 'alert' }, icon('alert'), h('span', {}, low(now))), diskUsage(now, usage?.exports.bytes || 0)].flat().filter(Boolean));
   };
   fill(health);
   const card = section('storage', 'harddisk', t('storage'), line(health), form([
     disk,
     lasting(usage, def.retention_days),
+    usage && h('div', { class: 'setting' }, h('span', {}, t('exports'), h('small', {}, t('exports_used', { used: bytes(usage.exports.bytes), max: bytes(usage.exports.max_bytes) }))),
+      button(t('open'), () => document.dispatchEvent(new Event('exports')), 'plain')),
     h('div', { class: 'form' },
       field(t('quota'), quota, max > 0 && t('quota_line', { used: bytes(health.stats.total_bytes - health.stats.locked_bytes), max: bytes(max) })), field(t('retention'), days)),
     h('details', {}, h('summary', {}, t('storage_path')), h('div', { class: 'form' },

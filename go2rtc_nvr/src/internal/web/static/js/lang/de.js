@@ -92,16 +92,48 @@ export const texts = {
   rec_animals_hint: 'Katzen, Hunde, Vögel und Nutztiere. Kleine werden nachts oft übersehen.',
   rec_vehicles: 'Fahrzeuge und ihre Farbe',
   not_person: 'Das ist keine Person',
+  similar: 'Ähnliche finden',
+  similar_none: 'Unter den Clips ist kein ähnliches Tier',
+  similar_hint: 'Tiere, die ähnlich dunkel oder hell sind wie dieses, die ähnlichsten zuerst. Es kann auch ein anderes dabei sein, das gleich aussieht.',
   not_animal: 'Das ist kein Tier',
   not_vehicle: 'Das ist kein Fahrzeug',
   corrected: 'Korrigiert',
   corrected_n: 'Korrigiert, auch in ähnlichen Clips: {n}',
+  mark_add: 'Fehlende Markierung ergänzen',
+  mark_added: 'Markierung ergänzt',
+  statistics: 'Statistik',
+  person_is_animal: 'Das ist ein Tier, keine Person',
+  animal_is_person: 'Das ist eine Person, kein Tier',
+  learn_title: 'Was die Erkennung gelernt hat',
+  learn_sum: 'Markierungen insgesamt: {n}. Falsch und korrigiert: {wrong} ({percent} %).',
+  learn_chart: 'Markierte Clips nach Tagen',
+  learn_day: '{n} markiert, {wrong} falsch',
+  learn_marked: 'Markiert',
+  learn_corrected: 'Falsch, korrigiert',
+  learn_wrong: '{n} von {all} falsch',
+  learn_by_user: 'Von Menschen korrigiert: {n}',
+  learn_by_assistant: 'vom KI-Assistenten: {n}',
+  learn_by_itself: 'selbst gelernt: {n}',
+  learn_hits: 'auf Bildern wiedererkannt: {n}, zuletzt {date}',
+  learn_missed: 'Übersehen und von Hand ergänzt: {n}',
+  learn_list: 'Gelernte Fehler: {n}',
+  learn_by: 'korrigiert: {who}',
+  learn_who_user: 'Benutzer',
+  learn_who_assistant: 'KI-Assistent',
+  learn_who_itself: 'das NVR selbst',
+  learn_again: 'wiedererkannt: {n}',
+  learn_hint: 'Gezählt werden Clips, die Sie noch haben. Eine falsche Markierung zählt erst, wenn sie jemand korrigiert oder das NVR sie selbst gelernt hat. Je mehr Sie korrigieren, desto genauer wird es. Wie oft etwas wiedererkannt wurde, wird seit Version 2.54 gezählt.',
+  learn_none: 'Bisher wurde nichts markiert oder gelernt.',
   rec_learned: 'Gelernte Irrtümer: {n}',
   rec_learned_hint: 'Was Sie korrigiert haben und was stundenlang genau gleich aussieht. Es markiert keine Clips mehr.',
   forget: 'Vergessen',
   rec_vehicles_hint: 'Ein Clip wird nur markiert, wenn ein Fahrzeug kam, wegfuhr oder sich bewegt. Ein geparktes steht stattdessen beim Livebild, mit der Zeit seit wann. Ein schwarz-weißes Nachtbild hat keine Farben, deshalb bleibt die zuletzt bekannte.',
   rec_thorough: 'Genauer hinsehen',
-  rec_thorough_hint: 'Sieht sich bis zu fünf Bilder eines Clips statt eines an und übersieht weniger, bei bis zu fünffacher Arbeit. Clips von Tapo-Kameras haben nur ein Bild.',
+  rec_inside: 'Auch in Clips hineinsehen',
+  rec_inside_hint: 'Zeigt keines der Bilder eines Clips jemanden, werden noch bis zu vier Bilder direkt aus dem Video angesehen. Bei Clips von Tapo-Kameras ist das fast immer nötig, weil ihre Vorschaubilder entstehen, bevor jemand kommt. Dafür ist ffmpeg nötig, das im Add-on und im Docker-Image enthalten ist, und ein langsamer Computer lässt es aus.',
+  rec_shorten: 'Leere Clips kürzen',
+  rec_shorten_hint: 'Ein Clip, in dem nichts erkannt wird, behält nur 10 s nach der letzten Bewegung und braucht so weniger Platz. Bewegt sich wieder etwas, wird es in jedem Fall aufgenommen.',
+  rec_thorough_hint: 'Sieht sich immer bis zu fünf Bilder eines Clips an, auch wenn schon das erste jemanden zeigt. So findet sie auch die Katze neben einer Person, bei bis zu fünffacher Arbeit. Clips von Tapo-Kameras haben nur ein Bild.',
   rec_differs: 'Eigene Auswahl: {names}',
   rec_own: 'Wonach gesucht wird, wählen Sie für alle Kameras in Einstellungen → Erkennung. Schalten Sie es dort aus, wo es niemand braucht, etwa in einem Flur mit ständiger Bewegung.',
   notify_only: 'Nur benachrichtigen über',
@@ -115,6 +147,10 @@ export const texts = {
   jpeg_interval_hint: 'Wie oft im Schnappschuss-Modus Bilder verglichen werden. Öfter kostet go2rtc mehr, da es für jedes ffmpeg startet.',
   jpeg_threshold_hint: 'Wie viel heller oder dunkler eine Stelle werden muss, um als verändert zu gelten. Höher übergeht mehr Rauschen.',
   jpeg_area_hint: 'Wie viel vom Bild sich ändern muss, um Bewegung zu sein. Höher übergeht Kleines.',
+  light_motion: 'Reine Lichtänderung',
+  light_off: 'Nicht aufnehmen',
+  light_on: 'Als Bewegung aufnehmen',
+  light_motion_hint: 'Die Sonne kommt heraus, eine Lampe geht an oder die Kamera passt sich der Dunkelheit an, und sonst ändert sich nichts im Bild. Einschalten, wo Scheinwerfer oder eine Taschenlampe wichtig sind.',
   main_stream_hint: 'Was aufgenommen und in HD abgespielt wird, mit dem Namen aus go2rtc.',
   detect_stream_hint: 'Ein kleinerer Stream derselben Kamera spart Daten und Arbeit. Leer bedeutet den aufgenommenen.',
   nvr_name_hint: 'Steht oben auf der Seite und in Nachrichten.',
@@ -152,15 +188,16 @@ export const texts = {
   false_marked: 'Als Fehlalarm markiert',
   false_unmarked: 'Markierung entfernt',
   show_suggestion: 'Vorschlag anzeigen',
-  tuning: 'Vorschläge aus Fehlalarmen',
+  tuning: 'Vorgeschlagene Einstellungen',
   tune_intro: 'Berechnet aus den Aufnahmen der letzten 60 Tage. Nichts ändert sich, bis Sie den Vorschlag anwenden.',
   tune_size: 'Bewegung unter {n} % des Bildes ignorieren',
   tune_sensitivity: 'Bitraten-Schwelle auf {n}× erhöhen',
   tune_zone: 'Nur diesen Teil des Bildes überwachen',
   tune_effect: 'Vermeidet {removes} von {marked} Fehlalarmen und verliert {loses} von {others} anderen Clips.',
+  tune_effect_empty: 'Vermeidet {removes} von {empty} Clips, in denen nichts erkannt wurde, und verliert {loses} von {shown}, die jemanden oder etwas zeigen. In einigen leeren wurde vielleicht jemand übersehen.',
   tune_none: 'Die markierten Fehlalarme sehen wie echte Bewegung aus. Jede Einstellung, die sie vermeidet, würde auch echte Aufnahmen kosten, daher gibt es keinen Vorschlag.',
   tune_old: 'Die markierten Aufnahmen stammen aus der Zeit vor Version 2.0 und enthalten keine Messwerte. Markieren Sie neuere.',
-  tune_empty: 'Noch keine Fehlalarme zum Lernen. Markieren Sie eine unnötige Aufnahme in ihrem Menü als Fehlalarm.',
+  tune_empty: 'Noch kein Vorschlag. Markieren Sie eine unnötige Aufnahme in ihrem Menü als Fehlalarm. Mit eingeschalteter Erkennung lernt das NVR auch aus Clips, in denen nichts erkannt wurde, sobald es genug davon gibt.',
   apply: 'Anwenden',
   seek_bar: 'Position in der Aufnahme',
   play_pause: 'Wiedergabe / Pause (Leertaste)',
@@ -354,13 +391,75 @@ export const texts = {
   range_to: 'Ende hier',
   export_none: 'Keine Aufnahmen in diesem Abschnitt',
   export_hint: 'Eine Datei pro Kamera, genau von – bis, ohne die Lücken zwischen den Clips und ohne Qualitätsverlust.',
-  section_keep: 'Dauerhaft im NVR behalten',
+  section_keep: 'Im NVR behalten',
   section_rest: 'Die ursprünglichen längeren Clips in den Papierkorb legen',
   section_kept: 'Dauerhaft gespeichert. Clips: {n}',
   export_range: 'Von – bis exportieren',
+  export_go: 'Exportieren',
+  save_layout: 'Anordnung',
+  save_row: 'Nebeneinander',
+  save_column: 'Untereinander',
+  save_grid: 'Raster',
+  save_order: 'Tippen Sie im Bild auf zwei Kameras, und sie tauschen die Plätze.',
+  export_as_original: 'Original',
+  export_as_video: 'Video',
+  done: 'Fertig',
+  edit_picture: 'Ausschnitt und Abdecken',
+  edit_crop: 'Ausschnitt',
+  edit_cover: 'Teil abdecken',
+  edit_crop_hint: 'Nur der helle Teil kommt in den Export. Ziehen Sie ihn an die gewünschte Stelle.',
+  edit_cover_hint: 'Zeichnen Sie ein Rechteck über ein Gesicht oder ein Fenster der Nachbarn. Es bleiben nur wenige große Quadrate. Es bleibt an seiner Stelle und folgt keiner Bewegung.',
+  edit_zoom: 'Vergrößerung',
+  edit_whole: 'ganzes Bild',
+  edit_reset: 'Ganzes Bild',
+  sound_all: 'Alle Kameras zusammen',
+  sound_none: 'Ohne Ton',
+  export_max: 'Das Video wäre länger als eine Stunde. Wählen Sie einen kürzeren Abschnitt oder eine höhere Geschwindigkeit.',
+  export_as_gif: 'GIF',
+  export_files: 'Dateien: {n}',
+  export_get: 'Herunterladen',
+  export_make: 'Erstellen',
+  section_keep_go: 'Behalten',
+  section_keep_text: 'Der Abschnitt bleibt als gesperrter Clip im NVR und wird nie von selbst gelöscht.',
+  job_waits: 'Wartet',
+  job_runs: 'Das NVR erstellt es, {n} %',
+  job_hint_nvr: 'Das NVR erstellt es. Sie können die App schließen und es später hier finden.',
+  job_done: 'Fertig',
+  job_remove: 'Stoppen oder entfernen',
+  job_hint: 'Sie können dieses Fenster schließen. Es geht weiter, solange diese Seite offen ist.',
+  exports: 'Exporte',
+  exports_none: 'Hier finden Sie die Videos und GIFs, die Sie erstellen.',
+  export_newer: 'Neuer',
+  export_older: 'Älter',
+  export_cannot: 'Dieser Browser kann die Datei nicht abspielen. Laden Sie sie herunter.',
+  side_hide: 'Seitenleiste ausblenden',
+  side_show: 'Seitenleiste einblenden',
+  just_now: 'gerade eben',
+  open: 'Öffnen',
+  exports_used: '{used} von {max}. Sie zählen nicht zur Grenze der Aufnahmen.',
+  find_setting: 'Einstellung suchen',
+  find_none: 'Nichts gefunden. Die Einstellungen einer Kamera öffnen sich mit einem Tipp auf sie.',
+  search: 'Suchen',
+  search_hint: 'Eine Kamera, ein Tag, eine Uhrzeit oder was zu sehen war, zum Beispiel „Person gestern“ oder „14:30“. Auch Einstellungen, Exporte und die Anleitung.',
+  search_none: 'Nichts gefunden',
+  also_record: 'Empfindlichkeit, Bewegungserkennung, Länge der Clips',
+  also_storage: 'Festplatte, Speicherplatz, alte löschen, Grenze, Ordner',
+  also_notify: 'Nachricht, Telefon, Benachrichtigung, ntfy',
+  also_look: 'Dunkelmodus, Farben, Vibration, Animationen, Daten',
+  also_recognition: 'Person, Tier, Katze, Hund, Auto',
+  also_users: 'Rechte, Zugriff, Passwort, Administrator',
+  also_backup: 'Wiederherstellen, Einstellungen exportieren',
+  side_width: 'Ziehen ändert die Breite, ein Doppelklick stellt die automatische wieder her',
+  export_store: 'In Exporte',
+  export_store_hint: 'Speichert den Abschnitt im Ordner Exporte des NVR, zum Abspielen oder späteren Herunterladen',
+  export_rename: 'Umbenennen',
+  export_delete: 'Export löschen?',
+  export_delete_text: '{name} wird endgültig gelöscht.',
+  job_sends: 'Wird im NVR gespeichert',
+  job_stored: 'Fertig, liegt unter Exporte, {size}',
+  job_not_stored: 'Konnte nicht im NVR gespeichert werden: {error}',
   export_from: 'Anfang',
   export_to: 'Ende',
-  export_step: '{n} s',
   export_length: 'Abschnitt von {time}',
   export_too_long: 'Dieser Abschnitt enthält mehr als 3 Stunden Aufnahmen, wählen Sie einen kürzeren.',
   gap: 'Keine Aufnahme',
@@ -461,6 +560,8 @@ export const texts = {
   follow: 'Bewegung folgen',
   follow_hint: 'Die Kamera mit Bewegung wird von selbst groß',
   last_picture: 'Letztes Bild: {time}',
+  moves: 'Animationen',
+  moves_hint: 'Ausschalten, wenn dieses Gerät langsam ist',
   haptic: 'Vibration',
   haptic_hint: 'Sanft beim Schwenken, Sprechen, Aufnehmen, Fotografieren und Löschen',
   privacy: 'Privatmodus',
@@ -535,12 +636,22 @@ export const texts = {
   debug_taps: 'So oft noch tippen, um den Zugriff zur Fehlersuche zu öffnen: {n}',
   debug_wait: 'Es wird höchstens 10 Minuten darauf gewartet, dass ein Computer anfragt.',
   debug_code: 'Nur erlauben, wenn er den Code {code} zeigt',
-  debug_hint: 'Wenn etwas falsch erkannt wird oder ein Clip fehlt, kann ein Computer in Ihrem Netzwerk Clips, Vorschaubilder, das Erkannte und den Zustand der Kameras lesen, auch ein KI-Assistent darauf. Er bekommt weder Videos noch Passwörter oder Benutzer und ändert nichts. Nach 7 Tagen endet das von selbst.',
+  debug_hint: 'Wenn etwas falsch erkannt wird oder ein Clip fehlt, kann ein Computer in Ihrem Netzwerk Clips, Vorschaubilder, das Erkannte, das Protokoll und den Zustand der Kameras lesen, auch ein KI-Assistent darauf. Er bekommt weder ganze Videos noch Passwörter oder Benutzer und kann nichts löschen, einstellen oder steuern. Nach 7 Tagen endet das von selbst.',
+  debug_frames: 'Bilder aus den Clips',
+  debug_frames_hint: 'Nicht nur das Vorschaubild, sondern auch andere Momente eines Clips.',
+  debug_correct: 'Falsche Markierungen korrigieren',
+  debug_correct_hint: 'Er darf sagen, dass ein Clip keine Person, kein Tier oder Fahrzeug zeigt oder dass eine Markierung fehlt, höchstens 30-mal am Tag. Jede Änderung steht im Verlauf.',
+  did_debug_may: 'Rechte des Zugriffs zur Fehlersuche geändert: {name}',
+  did_mark: '{name}: falsche Markierung korrigiert',
+  did_mark_added: '{name}: fehlende Markierung ergänzt',
+  did_mark_back: '{name}: Korrektur zurückgenommen',
   debug_until: 'Darf bis {date} lesen',
+  debug_more: 'Weitere 7 Tage',
   debug_on: '{address} darf lesen',
   debug_allow: 'Für 7 Tage erlauben',
   debug_stop: 'Beenden',
   did_debug: 'Zugriff zur Fehlersuche erlaubt: {name}',
+  did_debug_more: 'Zugriff zur Fehlersuche verlängert: {name}',
   did_debug_off: 'Zugriff zur Fehlersuche beendet',
   did_settings: 'Einstellungen geändert',
   did_fast_on: 'Schneller Zeitraffer gestartet: {name}',
@@ -630,6 +741,23 @@ export const texts = {
   password_rule: 'Mindestens 8 Zeichen',
   passwords_differ: 'Die Passwörter stimmen nicht überein',
   wrong_password: 'Falsches Passwort',
+  code: 'Code vom Telefon',
+  code_on: 'Code vom Telefon einschalten',
+  code_on_go: 'Einschalten',
+  code_off: 'Code vom Telefon ausschalten',
+  code_off_go: 'Ausschalten',
+  code_off_hint: 'Zur Anmeldung genügt dann das Passwort allein.',
+  code_hint: 'Zur Anmeldung braucht es dann auch einen 6-stelligen Code aus einer App im Telefon, etwa Google Authenticator, Aegis oder 2FAS. Wer nur Ihr Passwort kennt, kommt nicht weiter.',
+  code_scan: 'Scannen Sie das in der App oder tippen Sie es auf dem Telefon an. Geben Sie dann den Code ein, den die App zeigt.',
+  code_link: 'In der App für Codes öffnen',
+  code_secret: 'Ohne Kamera geben Sie das in der App ein: ',
+  code_wrong: 'Falscher Code. Jeder gilt einmal und nur kurz; prüfen Sie, ob die Uhr des Telefons stimmt.',
+  code_works: 'Fertig, die nächste Anmeldung fragt nach dem Code. Andere Geräte müssen sich neu anmelden.',
+  https_ok: 'https funktioniert für {names}, das Zertifikat gilt bis {date}.',
+  https_renews: 'Das NVR erneuert es selbst.',
+  https_waits: 'Das Zertifikat für {names} wird erwartet.',
+  https_bad: 'Das Zertifikat für https funktioniert nicht',
+  setup_home: 'Wählen Sie das erste Passwort zu Hause, unter der Adresse ohne https. Hier könnte Ihnen ein Fremder zuvorkommen.',
   wrong_login: 'Falscher Name oder falsches Passwort',
   password_changed: 'Passwort geändert',
 
@@ -715,6 +843,100 @@ export const texts = {
 };
 
 export const news = {
+  '2.61.0': [
+    '<b>Die Zahl bei den Ereignissen</b> zählt Ereignisse, in denen etwas erkannt wurde, und nicht jeden Clip.',
+    '<b>Eine Katze am Bildrand</b> wird seltener für eine Person gehalten.',
+  ],
+  '2.60.0': [
+    '<b>Alle Kameras sind wieder auf einmal zu sehen.</b> Bei manchen Fenstergrößen rutschte eine in die nächste Reihe und hinterließ eine Lücke.',
+  ],
+  '2.59.0': [
+    '<b>Weniger Clips ohne Markierung.</b> Zeigt kein Bild eines Clips jemanden, sieht das NVR auch in das Video hinein. Bisher tat es das nur bei Clips von Tapo-Kameras.',
+    '<b>Das Wiederherstellen einer älteren Sicherung</b> schaltet keine Einstellungen mehr aus, die es damals noch nicht gab.',
+  ],
+  '2.58.0': [
+    '<b>Wer sich bückt, ist kein Tier mehr</b> in Clips von Tapo-Kameras: Nach einem Tier sieht das NVR auch nach, ob später eine Person zu sehen ist.',
+    '<b>Vorschaubilder von Tapo-Clips zeigen, wer gekommen ist,</b> nicht den leeren Ort davor.',
+  ],
+  '2.57.0': [
+    '<b>Clips von Tapo-Kameras werden viel besser erkannt.</b> Zeigt das Vorschaubild niemanden, sieht der NVR auch in den Clip hinein. Abschalten lässt sich das in Einstellungen → Erkennung.',
+    '<b>Weniger übersehene Katzen:</b> Wird nichts gefunden, wird die Stelle der Bewegung noch einmal aus der Nähe angesehen.',
+    '<b>Bessere Vorschaubilder.</b> Das Vorschaubild ist das, auf dem jemand am besten zu sehen ist, nicht das erste.',
+  ],
+  '2.56.0': [
+    '<b>Weniger unnötige Clips.</b> Schaltet eine Kamera die Nachtsicht ein oder aus, beginnt kein Clip mehr, und kehrt die Bewegung bald zurück, läuft derselbe Clip weiter.',
+    '<b>Clips, in denen nichts erkannt wird, sind kürzer</b> und brauchen weniger Platz. Abschalten lässt sich das in Einstellungen → Erkennung.',
+    '<b>Vorgeschlagene Einstellungen</b> im Menü einer Kamera lernen nun auch aus Clips, in denen nichts erkannt wurde.',
+  ],
+  '2.55.0': [
+    '<b>Die Erkennung übersieht weniger.</b> Zeigt das Vorschaubild niemanden, sieht sie sich auch andere Momente des Clips an, und das Vorschaubild wird der, in dem jemand zu sehen ist.',
+    '<b>Fehlende Markierung ergänzen</b> im Menü eines Clips, wenn jemand übersehen wurde. In der Statistik steht auch eine Liste der gelernten Irrtümer mit Bild.',
+    '<b>Reine Lichtänderung</b>, etwa durch die Sonne oder eine Lampe, startet keinen Clip mehr. Wo das Licht wichtig ist, schalten Sie sie unter Einstellungen → Aufnahme und Bewegung ein.',
+  ],
+  '2.54.0': [
+    '<b>Statistik des Lernens</b> in Einstellungen → Erkennung: wie viele Markierungen falsch waren, nach Tagen und Kameras, und was das NVR daraus gelernt hat.',
+    'Im Menü eines Clips gibt es auch <b>Das ist ein Tier, keine Person</b>. So bekommt der Clip die richtige Markierung und der nächste ähnliche auch.',
+  ],
+  '2.53.0': [
+    '<b>Der Zugriff zur Fehlersuche</b> hilft, mehr zu finden: Ein erlaubter KI-Assistent sieht auch andere Momente eines Clips, Speicher, Exporte, das Protokoll und Fehler der Seite.',
+    'Er kann auch <b>eine falsche Markierung korrigieren</b>, etwa einen Stuhl, der für eine Person gehalten wurde. Das lässt sich abschalten und steht im Verlauf.',
+  ],
+  '2.52.0': [
+    '<b>Ohne Home Assistant</b>: https mit einem Zertifikat von Let’s Encrypt, das sich das NVR selbst holt und erneuert, oder mit einem eigenen. Wie es geht, steht in der README.',
+    '<b>Code vom Telefon</b> als zweiter Schritt der Anmeldung außerhalb von Home Assistant: Einstellungen → Ihr Konto.',
+  ],
+  '2.51.0': [
+    '<b>Export mit Ton</b>: Ein gemeinsames Video mit 0,5× bis 2× hat den Ton einer Kamera oder aller zusammen.',
+    '<b>Zeitlupe</b> mit 0,5× und 0,25×, dazu 1× und 2×. Auch die Wiedergabe kann jetzt 0,25×.',
+    '<b>Ausschnitt und Abdecken</b>: Der Rahmen in der Ecke der Vorschau schneidet einen Teil des Bildes aus oder verdeckt ein Gesicht oder ein Fenster der Nachbarn.',
+  ],
+  '2.50.0': [
+    '<b>Suche für alles</b>: Die Lupe oben findet Kameras, Tage, „Person gestern“, „14:30“, Einstellungen, Exporte und die Anleitung.',
+    '<b>Rechtsklick</b> auf eine Kamera, einen Clip, die Zeitleiste oder einen Export öffnet das Menü.',
+    '<b>Mehr Platz für die Kameras</b>: Sie füllen das Fenster ohne Lücken, und der kleine Pfeil neben ihnen blendet die Seitenleiste aus.',
+    '<b>Der Abschnitt für den Export</b> lässt sich an seiner Mitte als Ganzes verschieben. Ein einzelner Clip kommt über sein Menü mit einem Tipp in die Exporte.',
+  ],
+  '2.49.0': [
+    '<b>Auch Originale kommen in die Exporte</b>: Abschnitt wählen und auf In Exporte tippen. Dort abspielen und später herunterladen.',
+    '<b>Exporte lassen sich umbenennen</b>, in ihrem Menü ⋮.',
+  ],
+  '2.48.0': [
+    '<b>Exporte spielen direkt im NVR</b>, und jeder hat ein Vorschaubild. Sie müssen sie nicht mehr zuerst herunterladen.',
+    '<b>Ziehen Sie am Rand der Seitenleiste</b> neben den Kameras, um sie breiter oder schmaler zu machen. Ein Doppelklick stellt die automatische Breite wieder her.',
+  ],
+  '2.47.0': [
+    '<b>Schnelle Videos und GIFs erstellt das NVR selbst</b>, viel schneller als ein Telefon. Sie können die App solange schließen.',
+    '<b>Sanfte Animationen</b> in der ganzen App. Ausschalten lassen sie sich unter Einstellungen → Darstellung.',
+  ],
+  '2.46.0': [
+    '<b>Export direkt auf der Zeitleiste</b>, wie in einem Schnittprogramm: Ziehen Sie beide Enden des Abschnitts, die Einstellungen stehen daneben.',
+    '<b>Videos und GIFs entstehen im Hintergrund</b> und warten im neuen Ordner <b>Exporte</b> (⋮ bei den Aufnahmen).',
+  ],
+  '2.45.0': [
+    '<b>Wählen Sie bei den Aufnahmen mehrere Kameras</b> und exportieren Sie genau diese, alle Dateien auf einmal.',
+    '<b>Ein GIF oder schnelles Video von jedem Abschnitt</b>, die Kameras neben- oder untereinander in Ihrer Reihenfolge.',
+  ],
+  '2.44.0': [
+    '<b>Schnelle Wiedergabe friert nicht mehr ein und springt nicht mehr</b>, wenn der Computer mit mehreren Kameras nicht mitkommt.',
+  ],
+  '2.43.0': [
+    '<b>16× ist flüssiger:</b> Kameras, bei denen es geht, laufen vollständig, und bei den anderen stört das Überblenden weniger.',
+  ],
+  '2.42.0': [
+    '<b>16× mit mehreren Kameras beginnt sofort</b>, und eine verspätete Kamera hält die anderen nicht mehr auf.',
+  ],
+  '2.40.0': [
+    '<b>Ähnliche finden</b> im Menü eines Clips mit einem Tier zeigt weitere Clips, meistens mit derselben Katze.',
+  ],
+  '2.39.0': [
+    '<b>Bei 16× gehen die Bilder sanft ineinander über</b> wie im Zeitraffer, und auch über eine langsame Verbindung wird nicht gewartet.',
+  ],
+  '2.38.0': [
+    '<b>16× ist wieder flüssig</b> und wartet trotzdem nicht. Nur über eine langsame Verbindung wechselt das Bild einige Male pro Sekunde.',
+  ],
+  '2.37.0': [
+    '<b>16× läuft ohne Warten,</b> auch über ein VPN und mit mehreren Kameras. Das Bild wechselt dabei einige Male pro Sekunde.',
+  ],
   '2.36.0': [
     '<b>Zeitraffer aus Clips:</b> Aufnahmen → ⋮ setzt zusammen, was bei Bewegung aufgenommen wurde, zum Beispiel Vögel auf dem Balkon.',
     '<b>Nach dem Wechsel der Kamera</b> spielt bei den Aufnahmen gleich ihre letzte Aufnahme.',
@@ -857,6 +1079,9 @@ export const help = {
       <li><b>⋮ einer Kamera</b>: Bild im Bild, Zeitraffer und für Administratoren Zustand und Einstellungen. <b>⋮ oben</b>: Anordnung und Reihenfolge der Kameras.</li>
       <li><b>Wischen</b> Sie über ein großes Bild, um zur nächsten Kamera zu kommen.</li>
       <li><b>⋮ oben → Bewegung folgen</b>, für ein Tablet an der Wand: Die Kamera mit Bewegung wird groß und geht 10 Sekunden nach deren Ende zurück. Das gilt für Kameras, die das NVR bei Bewegung aufnimmt.</li>
+      <li><b>Die Lupe oben</b> findet eine Kamera, einen Tag, eine Uhrzeit, was zu sehen war, eine Einstellung, einen Export oder ein Thema dieser Anleitung. Versuchen Sie „Person gestern“ oder „14:30“.</li>
+      <li>Ein <b>Rechtsklick</b> auf eine Kamera, einen Clip oder einen Export öffnet das Menü dazu.</li>
+      <li>Der <b>kleine Pfeil</b> neben dem Bild blendet die Seitenleiste aus, ein zweiter Klick holt sie zurück.</li>
       <li><b>Roter Knopf</b>: nimmt sofort auf, auch ohne Bewegung.</li>
       <li>Der Ton ist anfangs aus. Dieses Gerät merkt sich Ihre Wahl.</li>
     </ul>`],
@@ -870,14 +1095,15 @@ export const help = {
     </ul>`],
   playback: ['Aufnahmen abspielen', `
     <ul>
-      <li><b>Tippen Sie über dem Bild auf eine Kamera</b>, um nur diese zu sehen. <b>Alle</b> spielt sie im selben Moment ab; <kbd>⤢</kbd> vergrößert eine und behält die Zeit. <b>⋮ oben → Kameras auswählen</b> zeigt nur einige.</li>
+      <li><b>Tippen Sie über dem Bild auf eine Kamera</b>, um nur diese zu sehen. <b>Alle</b> spielt sie im selben Moment ab; <kbd>⤢</kbd> vergrößert eine und behält die Zeit. <b>Kameras auswählen</b> daneben (auf dem Telefon das Symbol mit den Häkchen) zeigt mehrere Ihrer Wahl: Tippen fügt eine hinzu oder nimmt sie weg. <b>Exportieren</b> daneben speichert genau diese.</li>
       <li>Der <b>Regler</b> bewegt sich im aktuellen Clip, die <b>Zeitleiste</b> im ganzen Tag. Sie können auch <b>das Bild selbst zur Seite ziehen</b>: von Rand zu Rand ist es eine Minute.</li>
+      <li>Halten Sie die Maus über die Zeitleiste, und Sie sehen das <b>Bild dieses Moments</b>. Ein Rechtsklick bietet dort an, ihn abzuspielen oder einen Export zu beginnen.</li>
       <li><b>Klicken Sie auf die Zeitleiste</b>, um diesen Moment oder den nächstgelegenen Clip abzuspielen. Ziehen Sie sie zum Umsehen, zoomen Sie mit dem Mausrad oder zwei Fingern.</li>
       <li><b>Tippen Sie auf die Uhrzeit</b> unter dem Bild und geben Sie ein, wann Sie nachsehen möchten, zum Beispiel gestern 14:35.</li>
       <li>Ein Klick auf das Bild pausiert. Auf dem Telefon springt ein Doppeltippen am Rand 10 Sekunden.</li>
       <li>Ist die Aufnahme angehalten, gehen die <b>Pfeile im Bild</b> um ein einzelnes Bild weiter, beim Halten immer weiter. Zoomen Sie hinein und suchen Sie das schärfste Bild.</li>
       <li>Auf dem Telefon <b>wischen Sie einen Clip in der Liste</b> nach links, um ihn zu löschen, nach rechts, um ihn zu sperren. <b>Halten</b> Sie einen, um mit dem Auswählen zu beginnen, und ziehen Sie weiter, um die nächsten dazuzunehmen.</li>
-      <li><b>Geschwindigkeit</b> bis 16×. Zeit ohne Aufnahmen wird übersprungen. <b>Halten Sie das Bild</b>, läuft es doppelt so schnell, bis Sie loslassen.</li>
+      <li><b>Geschwindigkeit</b> bis 16×. Bei 16× laufen die Kameras flüssig, soweit die Verbindung und dieses Gerät es schaffen. Von den anderen sehen Sie einige Bilder pro Sekunde, damit nichts warten muss. Zeit ohne Aufnahmen wird übersprungen. <b>Halten Sie das Bild</b>, läuft es doppelt so schnell, bis Sie loslassen.</li>
       <li><b>Live</b> zeigt dieselbe Kamera, wie sie jetzt aussieht.</li>
     </ul>`],
   events: ['Ereignisse und Clips behalten', `
@@ -885,7 +1111,10 @@ export const help = {
       <li>Clips mit weniger als einer Minute Abstand sind ein <b>Ereignis</b>. Der Pfeil daneben zeigt alle.</li>
       <li>Die Zahl auf dem Reiter zählt Aufnahmen seit Ihrem letzten Besuch, auf jedem Ihrer Geräte.</li>
       <li><b>Sperren</b> behält einen Clip, bis Sie ihn entsperren. Der Clip einer Tapo-Kamera wird in das NVR kopiert und bleibt, auch wenn das Original gelöscht wird.</li>
-      <li><b>Herunterladen</b> können Sie einen Clip in seinem Menü ⋮. Für einen genauen Abschnitt wählen Sie <b>⋮ → Von – bis exportieren</b> oder die <b>Schere</b> über der Zeitleiste. Sie bekommen eine Datei am Stück. <b>Dauerhaft im NVR behalten</b> im selben Fenster speichert und sperrt nur diesen Abschnitt.</li>
+      <li><b>Herunterladen</b> können Sie einen Clip in seinem Menü ⋮. Für einen Abschnitt nehmen Sie die <b>Schere</b> über der Zeitleiste: Ziehen Sie seine beiden Enden, oder die Mitte, um ihn als Ganzes zu verschieben, oder drücken Sie <kbd>I</kbd> und <kbd>O</kbd>, und tippen Sie auf die gewünschten Kameras. <b>Original</b> ergibt eine Datei pro Kamera, <b>Im NVR behalten</b> speichert und sperrt nur diesen Abschnitt.</li>
+      <li><b>Video</b>, von der Zeitlupe mit 0,25× bis 64×, und <b>GIF</b> bringen alle gewählten Kameras in ein Bild; tippen Sie in der Vorschau auf zwei, und sie tauschen die Plätze. Das NVR erstellt die Datei, Sie können die App solange schließen. Sie finden sie unter <b>⋮ oben → Exporte</b>, dort lässt sie sich auch abspielen, herunterladen, umbenennen oder löschen. Das Original kommt mit <b>In Exporte</b> dorthin.</li>
+      <li>Der <b>Rahmen in der Ecke der Vorschau</b> schneidet einen Teil des Bildes aus oder verdeckt ein Gesicht oder ein Fenster der Nachbarn. Von 0,5× bis 2× kann ein Video <b>Ton</b> haben, von einer Kamera oder von allen.</li>
+      <li><b>Ziehen Sie am Rand der Seitenleiste</b> neben den Kameras, um sie breiter oder schmaler zu machen. Ein Doppelklick stellt die automatische Breite wieder her.</li>
       <li>Ein <b>gelöschter</b> Clip wartet 24 Stunden im Papierkorb: <b>⋮ oben → Papierkorb</b>.</li>
       <li><b>Halten Sie ein Bild gedrückt</b> oder lassen Sie die Maus darauf, und der Clip spielt direkt dort.</li>
       <li>Auf dem Telefon <b>wischen Sie ein Bild</b> nach links, um es zu löschen, nach rechts, um es zu sperren, wie in den Listen unter Live und Aufnahmen.</li>
@@ -894,7 +1123,8 @@ export const help = {
   app: ['Das NVR als App', `
     <ul>
       <li><b>Einstellungen → Darstellung → App auf diesem Gerät → Installieren</b> gibt dem NVR ein eigenes Symbol und Fenster, ohne die Leiste des Browsers.</li>
-      <li>Der Browser bietet das nur bei einer Adresse mit <b>https</b> an, zum Beispiel hinter einem Reverse Proxy.</li>
+      <li>Der Browser bietet das nur bei einer Adresse mit <b>https</b> an. Das NVR kann sich ein Zertifikat für Ihre Domain selbst holen: Setzen Sie <code>NVR_DOMAIN</code>, die README erklärt es.</li>
+      <li><b>Einstellungen → Ihr Konto → Code vom Telefon einschalten</b>: Die Anmeldung braucht dann auch einen Code aus einer Authenticator-App. Schalten Sie das ein, wenn das NVR aus dem Internet erreichbar ist. Wenn das Telefon verloren geht, setzen Sie ein neues Passwort: für admin mit <code>NVR_PASSWORD</code>, für die anderen unter <b>Einstellungen → Benutzer</b>.</li>
       <li><b>iPhone und iPad</b>: Öffnen Sie die Seite in Safari, tippen Sie auf <b>Teilen</b> und dann auf <b>Zum Home-Bildschirm</b>.</li>
       <li>Die App zeigt dasselbe wie die Seite, braucht also eine Verbindung zum NVR. Nachrichten über Bewegung kommen über ntfy, siehe Andere Personen und Benachrichtigungen.</li>
     </ul>`],
@@ -920,10 +1150,11 @@ export const help = {
     <p>Zu viele unnötige Clips?</p>
     <ol>
       <li>Markieren Sie einige davon in ihrem Menü ⋮ als <b>Fehlalarm</b>.</li>
-      <li>Öffnen Sie <b>Einstellungen → Kameras → ⋮ → Vorschläge aus Fehlalarmen</b>. Das NVR zeigt, was helfen würde und was dabei verloren ginge.</li>
+      <li>Öffnen Sie <b>Einstellungen → Kameras → ⋮ → Vorgeschlagene Einstellungen</b>. Das NVR zeigt, was helfen würde und was dabei verloren ginge.</li>
       <li>Nichts ändert sich, bis Sie <b>Anwenden</b> wählen.</li>
     </ol>
-    <p>Gegen Katzen und Bäume am Weg helfen <b>Zonen und Größe der Bewegung</b> in den Einstellungen der Kamera.</p>`],
+    <p>Gegen Katzen und Bäume am Weg helfen <b>Zonen und Größe der Bewegung</b> in den Einstellungen der Kamera.</p>
+    <p>Sonne, Lampe oder die Anpassung der Kamera an die Dunkelheit starten keinen Clip, wenn sich sonst nichts ändert. Wo Licht wichtig ist, schalten Sie <b>Reine Lichtänderung</b> ein.</p>`],
   tapo: ['Aufnahmen von Tapo-Kameras', `
     <p>Tapo-Kameras nehmen auf ihre eigene SD-Karte auf. Die Integration „Tapo: Cameras Control“ kopiert sie nach Home Assistant, und das NVR zeigt sie in derselben Zeitleiste.</p>
     <ol>
@@ -947,10 +1178,15 @@ export const help = {
       <li><b>Aufnahmen</b> und <b>Ereignisse</b> haben dann einen Filter für Personen, Tiere und Fahrzeuge, diese auch nach Farbe.</li>
       <li>Ein <b>geparktes Fahrzeug</b> markiert keine Clips. Sie sehen es beim Livebild, mit seiner Farbe und der Zeit, seit wann es dort steht.</li>
       <li>In einem schwarz-weißen Nachtbild ist die Farbe nicht bekannt. Kleines, Entferntes oder halb Verdecktes kann übersehen werden, auch ein Auto hinter einem Zaun oder Busch.</li>
+      <li><b>Ähnliche finden</b> im Menü eines Clips mit einem Tier zeigt Clips mit einem ebenso dunklen oder hellen Tier, meistens mit derselben Katze.</li>
       <li>Eine <b>falsche Markierung</b> korrigieren Sie im Menü des Clips: <b>Das ist keine Person</b>. Sie verschwindet auch aus ähnlichen Clips, und was stundenlang gleich aussieht, lernt die Erkennung selbst.</li>
+      <li>Die <b>Statistik</b> in Einstellungen → Erkennung zeigt, wie viele Markierungen falsch waren und was daraus gelernt wurde. Eine Katze, die als Person markiert ist, korrigieren Sie mit <b>Das ist ein Tier, keine Person</b>. Dort lässt sich ein gelernter Irrtum auch vergessen.</li>
+      <li>Zeigt kein Bild eines Clips jemanden, sieht das NVR auch <b>in sein Video</b> hinein.</li>
+      <li>Die Bilder von <b>Tapo-Clips</b> entstehen, bevor jemand kommt, deshalb sieht das NVR auch in diese Clips hinein und nimmt als Vorschaubild eines, auf dem jemand ist. Das lässt sich abschalten.</li>
+      <li>Jemand ist im Clip, aber die Markierung fehlt? Im Menü des Clips gibt es <b>Fehlende Markierung ergänzen</b>.</li>
       <li>Eine Katze von hinten sieht aus wie jemand in der Ferne. Wo eine Kamera fast nur Tiere sieht, gilt deshalb auch eine kleine unsichere Person als Tier.</li>
-      <li>Sie irrt sich weiter? Der <b>Zugriff zur Fehlersuche</b> in den Einstellungen lässt einen Computer in Ihrem Netzwerk 7 Tage lang Clips, Vorschaubilder und das Erkannte lesen, damit jemand, der Ihnen hilft, den Grund findet.</li>
-      <li>Auch ein <b>KI-Assistent</b> wie Claude kann den Grund suchen: Der NVR ist auch ein MCP-Server, nur zum Lesen. Wie man ihn verbindet, steht in der Dokumentation.</li>
+      <li>Sie irrt sich weiter? Der <b>Zugriff zur Fehlersuche</b> in den Einstellungen lässt einen Computer in Ihrem Netzwerk 7 Tage lang Clips, Vorschaubilder und das Erkannte lesen, damit jemand, der Ihnen hilft, den Grund findet. Ein KI-Assistent darauf darf auch falsche Markierungen korrigieren, wenn Sie es nicht abschalten.</li>
+      <li>Auch ein <b>KI-Assistent</b> wie Claude kann den Grund suchen: Das NVR ist auch ein MCP-Server. Wie man ihn verbindet, steht in der Dokumentation.</li>
       <li><b>Einstellungen → Benachrichtigungen</b> können zum Beispiel nur über Personen Nachrichten senden.</li>
     </ul>`],
   people: ['Andere Personen und Benachrichtigungen', `
@@ -971,6 +1207,7 @@ export const help = {
       <dt><kbd>N</kbd></dt><dd>von der Aufnahme zum Live-Bild</dd>
       <dt><kbd>T</kbd></dt><dd>halten, um über die Live-Kamera zu sprechen</dd>
       <dt><kbd>S</kbd></dt><dd>Bild speichern</dd>
+      <dt><kbd>/</kbd> <kbd>Ctrl K</kbd></dt><dd>alles durchsuchen</dd>
       <dt><kbd>X</kbd></dt><dd>Fehlalarm</dd>
       <dt><kbd>I</kbd> <kbd>O</kbd></dt><dd>Anfang und Ende des Abschnitts zum Exportieren</dd>
       <dt><kbd>F</kbd> <kbd>M</kbd></dt><dd>Vollbild, Ton</dd>
@@ -991,6 +1228,8 @@ export const help = {
     <p>Wählen Sie die Kamera in ihren Einstellungen unter <b>Zeitraffer, Erkennung, Sprechen, Schwenken</b>. Die Integration muss in Home Assistant funktionieren.</p>
     <h4>Ein Tapo-Clip fehlt</h4>
     <p>Die Integration lädt die Clips nacheinander, das dauert. Sehen Sie in Home Assistant nach, ob die Synchronisierung der Kamera läuft.</p>
+    <h4>Eine Tapo-Kamera macht viele leere Clips</h4>
+    <p>Über die Aufnahme entscheidet die Kamera selbst. Verringern Sie in der Tapo-App bei der Bewegungserkennung die Empfindlichkeit oder wählen Sie einen Bereich ohne Straße und Bäume. Was außerhalb liegt, nimmt die Kamera dann nicht auf.</p>
     <h4>Ein anderer Benutzer sieht nichts</h4>
     <p>Geben Sie ihm unter <b>Einstellungen → Benutzer</b> Kameras frei.</p>
     <h4>Ein Clip ist falsch oder gar nicht markiert</h4>

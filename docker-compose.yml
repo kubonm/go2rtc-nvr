@@ -10,10 +10,12 @@ services:
     depends_on: [go2rtc]
     ports:
       - "8090:8090"
+      # - "443:8443"                   # https, together with NVR_DOMAIN below
     environment:
       TZ: Europe/Bratislava            # your time zone
       GO2RTC_URL: http://go2rtc:1984   # used on the first start, later change it in Settings
       # NVR_PASSWORD: ...              # sets the password without asking in the browser
+      # NVR_DOMAIN: nvr.example.com    # your name for this computer, gets a certificate from Let's Encrypt
     volumes:
       - ./nvr/config:/config
       - ./nvr/recordings:/recordings   # put it on a large disk

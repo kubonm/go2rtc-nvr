@@ -28,7 +28,7 @@
       <button role="tab" data-tab="events"><span class="tab-icon"><svg class="icon"><use href="#i-history"/></svg></span><span data-i18n="nav_events"></span><b class="tab-badge" hidden></b></button>
       <button role="tab" data-tab="settings"><span class="tab-icon"><svg class="icon"><use href="#i-cog"/></svg></span><span data-i18n="nav_settings"></span><b class="tab-badge" hidden></b></button>
     </nav>
-    <div class="top-end"><span id="actions"></span><button id="btn-more" class="icon-btn" data-i18n-title="more"><svg class="icon"><use href="#i-dots"/></svg></button></div>
+    <div class="top-end"><span id="actions"></span><button id="btn-search" class="icon-btn" data-i18n-title="search"><svg class="icon"><use href="#i-search"/></svg></button><button id="btn-more" class="icon-btn" data-i18n-title="more"><svg class="icon"><use href="#i-dots"/></svg></button></div>
   </header>
 
   <main>
@@ -39,6 +39,7 @@
         <div id="live-cams" class="chips scroll"></div>
       </div>
       <div class="pb-stage-wrap">
+        <div id="live-down" class="down-note" role="status" hidden></div>
         <div id="live-grid" class="stage"></div>
         <div id="live-empty" class="empty" hidden>
           <svg class="icon"><use href="#i-video-off"/></svg>
@@ -90,7 +91,11 @@
           <button id="pb-day-next" class="icon-btn" data-i18n-title="day_next"><svg class="icon"><use href="#i-right"/></svg></button>
           <button id="pb-latest" class="btn tonal small" data-i18n="latest"></button>
         </div>
-        <div id="pb-cams" class="chips scroll"></div>
+        <div id="pb-choice" class="cam-choice">
+          <div id="pb-cams" class="chips scroll"></div>
+          <button id="pb-pick" class="chip" data-i18n-title="some_cameras" aria-pressed="false"><svg class="icon"><use href="#i-checklist"/></svg></button>
+          <button id="pb-cut" class="chip" data-i18n-title="export_range" hidden><svg class="icon"><use href="#i-cut"/></svg><span data-i18n="export_go"></span></button>
+        </div>
       </div>
       <div class="pb-stage-wrap">
         <div id="pb-stage" class="stage"></div>
@@ -150,16 +155,9 @@
           <button id="pb-zoom-in" class="icon-btn" data-i18n-title="zoom_in"><svg class="icon"><use href="#i-plus"/></svg></button>
           <button id="pb-export" class="icon-btn" aria-pressed="false" data-i18n-title="export"><svg class="icon"><use href="#i-cut"/></svg></button>
         </div>
-        <div id="pb-range" class="range-bar" hidden>
-          <button id="range-from" class="btn plain small" data-i18n="range_from"></button>
-          <button id="range-text" class="btn plain small" data-i18n-title="export_range"></button>
-          <button id="range-to" class="btn plain small" data-i18n="range_to"></button>
-          <span class="spacer"></span>
-          <button id="range-save" class="btn small" data-i18n="download"></button>
-          <button id="range-close" class="icon-btn" data-i18n-title="close"><svg class="icon"><use href="#i-close"/></svg></button>
-        </div>
         <div id="pb-timeline" class="timeline" tabindex="0" role="slider" data-i18n-title="timeline"></div>
       </div>
+      <aside id="pb-cutter" class="clips cutter" hidden></aside>
       <aside class="clips">
         <div class="clips-head">
           <strong id="clips-title"></strong>
@@ -234,6 +232,7 @@
     <symbol id="i-alert" viewBox="0 0 24 24"><path d="M12,2L1,21H23M12,6L19.53,19H4.47M11,10V14H13V10M11,16V18H13V16"/></symbol>
     <symbol id="i-lock" viewBox="0 0 24 24"><path d="M12,17A2,2 0 0,0 14,15C14,13.89 13.1,13 12,13A2,2 0 0,0 10,15A2,2 0 0,0 12,17M18,8A2,2 0 0,1 20,10V20A2,2 0 0,1 18,22H6A2,2 0 0,1 4,20V10C4,8.89 4.9,8 6,8H7V6A5,5 0 0,1 12,1A5,5 0 0,1 17,6V8H18M12,3A3,3 0 0,0 9,6V8H15V6A3,3 0 0,0 12,3Z"/></symbol>
     <symbol id="i-cut" viewBox="0 0 24 24"><path d="M19,3L13,9L15,11L22,4V3M12,12.5A0.5,0.5 0 0,1 11.5,12A0.5,0.5 0 0,1 12,11.5A0.5,0.5 0 0,1 12.5,12A0.5,0.5 0 0,1 12,12.5M6,20A2,2 0 0,1 4,18C4,16.89 4.9,16 6,16A2,2 0 0,1 8,18C8,19.11 7.1,20 6,20M6,8A2,2 0 0,1 4,6C4,4.89 4.9,4 6,4A2,2 0 0,1 8,6C8,7.11 7.1,8 6,8M9.64,7.64C9.87,7.14 10,6.59 10,6A4,4 0 0,0 6,2A4,4 0 0,0 2,6A4,4 0 0,0 6,10C6.59,10 7.14,9.87 7.64,9.64L10,12L7.64,14.36C7.14,14.13 6.59,14 6,14A4,4 0 0,0 2,18A4,4 0 0,0 6,22A4,4 0 0,0 10,18C10,17.41 9.87,16.86 9.64,16.36L12,14L19,21H22V20L9.64,7.64Z"/></symbol>
+    <symbol id="i-crop" viewBox="0 0 24 24"><path d="M7 17V1H5v4H1v2h4v10a2 2 0 0 0 2 2h10v4h2v-4h4v-2H7zm10-2h2V7a2 2 0 0 0-2-2H9v2h8v8z"/></symbol>
     <symbol id="i-grip" viewBox="0 0 24 24"><path d="M21 11H3V9H21V11M21 13H3V15H21V13Z"/></symbol>
     <symbol id="i-sort" viewBox="0 0 24 24"><path d="M3,13H15V11H3M3,6V8H21V6M3,18H9V16H3V18Z"/></symbol>
     <symbol id="i-dots" viewBox="0 0 24 24"><path d="M12,16A2,2 0 0,1 14,18A2,2 0 0,1 12,20A2,2 0 0,1 10,18A2,2 0 0,1 12,16M12,10A2,2 0 0,1 14,12A2,2 0 0,1 12,14A2,2 0 0,1 10,12A2,2 0 0,1 12,10M12,4A2,2 0 0,1 14,6A2,2 0 0,1 12,8A2,2 0 0,1 10,6A2,2 0 0,1 12,4Z"/></symbol>

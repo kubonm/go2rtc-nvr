@@ -11,11 +11,13 @@ COPY go2rtc_nvr/src/ ./
 RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -tags timetzdata \
     -ldflags="-s -w -X main.version=${BUILD_VERSION}" -o /out/go2rtc-nvr .
 
-FROM scratch
-COPY --from=builder /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/
+FROM alpine:3.24
+# ffmpeg makes videos and GIFs of the recordings, and runs only then.
+RUN apk add --no-cache ca-certificates ffmpeg
 COPY --from=builder /out/go2rtc-nvr /go2rtc-nvr
 ENV NVR_DATA=/recordings
 VOLUME ["/config", "/recordings"]
-EXPOSE 8090
+# 8443 is for https, see NVR_DOMAIN in the README.
+EXPOSE 8090 8443
 HEALTHCHECK --interval=30s --timeout=6s --start-period=10s CMD ["/go2rtc-nvr", "-config", "/config/config.json", "-health"]
 ENTRYPOINT ["/go2rtc-nvr", "-config", "/config/config.json"]

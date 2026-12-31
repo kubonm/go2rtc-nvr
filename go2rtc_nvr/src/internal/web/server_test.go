@@ -135,6 +135,21 @@ func TestDiscoverRecordAndDelete(t *testing.T) {
 	r.call("GET", "/api/export"+strings.Replace(query, "yard_hd", "nobody", 1), nil, 404)
 	r.call("GET", "/api/export?camera=yard_hd", nil, 400)
 
+	// The same file stays in the folder with exports.
+	order := map[string]any{"camera": "yard_hd", "title": "Yard", "from": start.Add(-time.Minute), "to": start.Add(time.Minute)}
+	stored := r.call("POST", "/api/exports/original", order, 200)["ids"].([]any)[0].(string)
+	for n := 0; len(r.call("GET", "/api/exports", nil, 200)["jobs"].([]any)) > 0 && n < 100; n++ {
+		time.Sleep(20 * time.Millisecond)
+	}
+	resp, err = http.Get(r.url + "/api/exports/" + stored)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	if copied, _ := io.ReadAll(resp.Body); !bytes.Equal(copied, exported) || resp.Header.Get("Content-Type") != "video/mp4" {
+		t.Errorf("%s: %d bytes of %s, want %d", stored, len(copied), resp.Header.Get("Content-Type"), len(exported))
+	}
+
 	r.call("PUT", "/api/recordings/"+id, map[string]any{"locked": true}, 200)
 	r.call("DELETE", "/api/recordings/"+id, nil, 409)
 	r.call("PUT", "/api/recordings/"+id, map[string]any{"locked": false}, 200)
@@ -242,6 +257,30 @@ func TestLiveStreamAndRelease(t *testing.T) {
 	}
 	conn.Close()
 	waitFor(t, "the camera stream to be released", func() bool { return r.fake.Viewers.Load() == 0 })
+}
+
+func TestPagesRunOnlyTheirScripts(t *testing.T) {
+	t.Parallel()
+	r := newRig(t)
+	for path, inline := range map[string]bool{"/": false, "/login.html": false, "/card.html": false, "/offline.html": true} {
+		resp, err := http.Get(r.url + path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+		policy := resp.Header.Get("Content-Security-Policy")
+		if !strings.Contains(policy, "script-src 'self'") || strings.Contains(policy, "'sha256-") != inline || resp.Header.Get("X-Content-Type-Options") != "nosniff" {
+			t.Errorf("%s: %q %v", path, policy, resp.Header)
+		}
+	}
+	resp, err := http.Get(r.url + "/api/me")
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.Header.Get("X-Content-Type-Options") != "nosniff" {
+		t.Error("an answer may be taken for a page")
+	}
 }
 
 func TestStaticFilesAreRevalidated(t *testing.T) {

@@ -2,26 +2,30 @@
 import { $, api, attempt, below, cameraPath, h, icon, iconButton, pref, saverMode, setSaver, toast, url } from './util.js';
 import { LANGUAGES, lang, langMode, setLang, t } from './i18n.js';
 import { buzz, buzzing, canBuzz } from './haptic.js';
+import { moving, setMoving } from './moves.js';
 import { applyTheme, embedded, themeMode } from './ha.js';
-import { openMenu } from './menu.js';
+import { openMenu, rightClick } from './menu.js';
 import { state, loadCameras, loadHealth } from './state.js';
 import { button, confirmDialog, field, form, number, openDialog, section, select, text, toggle, values } from './dialogs.js';
 import { openView } from './back.js';
-import { editCamera, intervalName, intervals, modes, onOff, sounds } from './camera.js';
+import { editCamera, intervalName, intervals, lights, modes, onOff, sounds } from './camera.js';
 import { storageCard } from './storage.js';
 import { historyCard } from './history.js';
 import { debugCard, tapVersion } from './debug.js';
 import { openTuning } from './tuning.js';
+import { openLearning } from './learning.js';
 import { openColors } from './colors.js';
 import { usersCard } from './users.js';
 import { notifyCard } from './notify.js';
 import { openStatus } from './status.js';
+import { finder } from './find.js';
 import { tapoCard } from './tapo.js';
 import { backupCard } from './backup.js';
 import { installRow } from './install.js';
 
 let active = false;
 let config = null;
+let finding = null; // the field above the cards
 
 const row = (label, control, hint) => h('label', { class: 'setting' }, h('span', {}, label, hint && h('small', {}, hint)), control);
 
@@ -40,6 +44,7 @@ function appearanceCard() {
     row(t('theme'), box([['auto', t(embedded ? 'theme_auto' : 'theme_system')], ['light', t('theme_light')], ['dark', t('theme_dark')]], themeMode(), applyTheme)),
     row(t('language'), box([['auto', t(embedded ? 'lang_auto' : 'lang_system')], ...LANGUAGES], langMode(), setLang)),
     row(t('saver'), box([['auto', t('saver_auto')], ['on', t('saver_on')], ['off', t('saver_off')]], saverMode(), setSaver), t('saver_hint')),
+    row(t('moves'), box([['on', t('state_on')], ['off', t('state_off')]], moving() ? 'on' : 'off', value => setMoving(value === 'on')), t('moves_hint')),
     canBuzz() && row(t('haptic'), box([['on', t('state_on')], ['off', t('state_off')]], buzzing() ? 'on' : 'off', value => { pref.set('haptic', value === 'on'); buzz(); }), t('haptic_hint')),
     installRow(),
     h('p', { class: 'hint', style: 'padding:0 0 16px' }, t('device_hint')),
@@ -51,11 +56,51 @@ function appearanceCard() {
 
 // --- Access, only outside of Home Assistant ---
 
-function accessCard() {
-  return section('access', 'lock', t('access'), state.me.name, h('p', { class: 'card-content muted' }, t('access_hint', { name: state.me.name })),
+async function accessCard() {
+  const { code, https } = await api.get('api/login/access'), bad = https?.error;
+  return section('access', 'lock', t('access'), bad ? t('https_bad') : state.me.name, h('p', { class: 'card-content muted' }, t('access_hint', { name: state.me.name })),
+    https && h('div', { class: 'card-content' }, bad ? h('div', { class: 'alert' }, icon('alert'), h('span', {}, `${t('https_bad')}: ${https.error}`))
+      : h('p', { class: 'muted' }, https.until ? t('https_ok', { names: https.names.join(', '), date: new Date(https.until).toLocaleDateString(lang()) }) + (https.renews ? ' ' + t('https_renews') : '') : t('https_waits', { names: https.names.join(', ') }))),
     h('div', { class: 'card-actions' },
+      button(t(code ? 'code_off' : 'code_on'), () => attempt(() => (code ? codeOffDialog() : codeDialog())), 'plain'),
       button(t('sign_out'), () => attempt(async () => { await api.post('api/logout'); location.reload(); }), 'plain'),
       button(t('change_password'), passwordDialog, 'plain')));
+}
+
+const passwordField = () => h('input', { type: 'password', autocomplete: 'current-password', required: true, maxLength: 200 });
+const wrongPassword = err => { throw err.status === 403 ? new Error(t('wrong_password')) : err; };
+
+function codeOffDialog() {
+  const password = passwordField();
+  openDialog({
+    title: t('code_off'), submit: t('code_off_go'), danger: true, cls: 'confirm', body: [h('p', {}, t('code_off_hint')), field(t('current_password'), password)],
+    onSubmit: async () => { await api.post('api/login/code/off', { password: password.value }).catch(wrongPassword); toast(t('saved')); attempt(reload); },
+  });
+}
+
+/** First the password, then a picture for the app in the phone and a code from it. */
+function codeDialog() {
+  const password = passwordField();
+  openDialog({
+    title: t('code_on'), submit: t('wizard_next'), cls: 'confirm', body: [h('p', {}, t('code_hint')), field(t('current_password'), password)],
+    onSubmit: async () => showCode(password.value, await api.post('api/login/code', { password: password.value }).catch(wrongPassword)),
+  });
+}
+function showCode(password, { secret, link, size, path }) {
+  const code = h('input', { type: 'text', autocomplete: 'one-time-code', inputMode: 'numeric', required: true, maxLength: 7 });
+  const picture = h('a', { class: 'qr', href: link, title: t('code_link'), 'aria-label': t('code_link') });
+  // White around and black inside also in a dark theme, otherwise phones do not read it.
+  if (path) picture.innerHTML = `<svg viewBox="-4 -4 ${size + 8} ${size + 8}" shape-rendering="crispEdges"><rect x="-4" y="-4" width="100%" height="100%" fill="#fff"/><path fill="#000" d="${path}"/></svg>`;
+  else picture.textContent = t('code_link');
+  openDialog({
+    title: t('code_on'), submit: t('code_on_go'), cls: 'confirm code-dialog',
+    body: [h('p', {}, t('code_scan')), picture, h('p', { class: 'muted' }, t('code_secret'), h('code', {}, secret.match(/.{4}/g).join(' '))), field(t('code'), code)],
+    onSubmit: async () => {
+      await api.put('api/login/code', { password, secret, code: code.value.replaceAll(' ', '') }).catch(err => { throw err.status === 422 ? new Error(t('code_wrong')) : err; });
+      toast(t('code_works'), { ms: 8000 });
+      attempt(reload);
+    },
+  });
 }
 
 function passwordDialog() {
@@ -89,13 +134,14 @@ const choice = (name, checked, hint) => h('div', { class: 'full' }, toggle(t(nam
 function recognitionCard() {
   const r = config.defaults.recognition;
   const on = choice('rec_on', r.enabled, 'rec_on_hint');
-  const parts = Object.fromEntries(['people', 'animals', 'vehicles', 'thorough'].map(name => [name, choice('rec_' + name, r[name], `rec_${name}_hint`)]));
+  const parts = Object.fromEntries(['people', 'animals', 'vehicles', 'thorough', 'inside', 'shorten'].map(name => [name, choice('rec_' + name, r[name], `rec_${name}_hint`)]));
   const box = el => el.querySelector('input');
   const own = config.cameras.filter(c => c.enabled && c.recognize).map(c => `${c.name} (${onOff(c.recognize === 'on').toLowerCase()})`);
   return section('recognition', 'person', t('recognition'), onOff(r.enabled), form([
     h('div', { class: 'form' }, on, Object.values(parts)),
-    config.lessons > 0 && h('div', { class: 'setting' }, h('span', {}, t('rec_learned', { n: config.lessons }), h('small', {}, t('rec_learned_hint'))),
-      button(t('forget'), () => attempt(async () => { await api.del('api/recognition/lessons'); await reload(); }), 'plain')),
+    (r.enabled || config.lessons > 0) && h('div', { class: 'setting wraps' }, h('span', {}, t('rec_learned', { n: config.lessons }), h('small', {}, t('rec_learned_hint'))),
+      h('div', { class: 'setting-actions' }, button(t('statistics'), openLearning, 'plain'),
+        config.lessons > 0 && button(t('forget'), () => attempt(async () => { await api.del('api/recognition/lessons'); await reload(); }), 'plain'))),
     own.length > 0 && h('p', { class: 'muted' }, t('rec_differs', { names: own.join(', ') })),
   ], () => api.put('api/config', { defaults: { recognition: { enabled: box(on).checked, ...Object.fromEntries(Object.entries(parts).map(([name, el]) => [name, box(el).checked])) } } }), reload));
 }
@@ -114,6 +160,7 @@ function defaultsCard() {
     jpeg_interval_ms: number(d.jpeg_interval_ms, 500, 60000),
     jpeg_threshold: number(d.jpeg_threshold, 1, 255),
     jpeg_area_percent: number(d.jpeg_area_percent, .1, 100, 'any'),
+    light_motion: select(lights(), d.light_motion),
   };
   return section('record', 'record', t('defaults'), t('mode_' + d.motion_mode), form([
       h('div', { class: 'form' },
@@ -122,7 +169,8 @@ function defaultsCard() {
         h('div', { class: 'full' }, field(t('sound_rec'), inputs.sound, t('sound_rec_hint')))),
       h('details', {}, h('summary', {}, t('advanced')), h('div', { class: 'form' },
         field(t('sensitivity'), inputs.bitrate_sensitivity, t('sensitivity_hint')), field(t('min_bytes'), inputs.bitrate_min_bytes, t('min_bytes_hint')), field(t('consecutive'), inputs.bitrate_consecutive, t('consecutive_hint')),
-        field(t('jpeg_interval'), inputs.jpeg_interval_ms, t('jpeg_interval_hint')), field(t('jpeg_threshold'), inputs.jpeg_threshold, t('jpeg_threshold_hint')), field(t('jpeg_area'), inputs.jpeg_area_percent, t('jpeg_area_hint')))),
+        field(t('jpeg_interval'), inputs.jpeg_interval_ms, t('jpeg_interval_hint')), field(t('jpeg_threshold'), inputs.jpeg_threshold, t('jpeg_threshold_hint')), field(t('jpeg_area'), inputs.jpeg_area_percent, t('jpeg_area_hint')),
+        h('div', { class: 'full' }, field(t('light_motion'), inputs.light_motion, t('light_motion_hint'))))),
     ], () => api.put('api/config', { defaults: values(inputs) }), reload));
 }
 
@@ -147,8 +195,10 @@ const testServer = s => attempt(async () => {
 /** A list item: a click opens it, the rest is in its menu. */
 function listRow(name, title, hint, open, control, menu, cls = '') {
   const more = iconButton('dots', t('more'), () => openMenu(more, menu));
-  return h('div', { class: 'list-row ' + cls }, icon(name),
+  const row = h('div', { class: 'list-row ' + cls }, icon(name),
     h('button', { type: 'button', class: 'list-main', onclick: open }, h('strong', {}, title), h('small', {}, hint)), control, more);
+  rightClick(row, '.list-row', (el, anchor) => openMenu(anchor, menu));
+  return row;
 }
 
 function serversCard() {
@@ -270,17 +320,19 @@ async function refresh() {
   }
 }
 
-async function render() {
-  if (!active || !state.health) return;
+async function render(hidden = false) {
+  if (!(active || hidden) || !state.health) return;
   if (!state.me.admin) {
-    return $('tab-settings').replaceChildren(...(state.me.login ? [accessCard()] : []), appearanceCard(), h('p', { class: 'about' }, `NVR (go2rtc) ${state.health.version}`));
+    return $('tab-settings').replaceChildren(...(state.me.login ? [await accessCard()] : []), appearanceCard(), h('p', { class: 'about' }, `NVR (go2rtc) ${state.health.version}`));
   }
   if (!config) return;
   const mine = ++drawing;
-  const [storage, history, debug, users, notify, tapo] = await Promise.all([storageCard(reload, config), historyCard(render), debugCard(render), usersCard(reload), notifyCard(reload, config), tapoCard(reload)]);
+  const [storage, history, debug, users, notify, tapo, access] = await Promise.all([storageCard(reload, config), historyCard(render), debugCard(render), usersCard(reload), notifyCard(reload, config), tapoCard(reload), state.health.login && accessCard()]);
   if (mine !== drawing) return; // a later one has newer data
   const { health } = state;
-  $('tab-settings').replaceChildren(camerasCard(), defaultsCard(), timelapseCard(), recognitionCard(), storage, notify, tapo, users, ...(health.login ? [accessCard()] : []), serversCard(), appearanceCard(), backupCard(), history, ...(debug ? [debug] : []), about());
+  finding ??= finder($('tab-settings'));
+  $('tab-settings').replaceChildren(finding.el, camerasCard(), defaultsCard(), timelapseCard(), recognitionCard(), storage, notify, tapo, users, ...(access ? [access] : []), serversCard(), appearanceCard(), backupCard(), history, ...(debug ? [debug] : []), about());
+  finding.apply();
 }
 
 export const settingsView = {
@@ -291,7 +343,17 @@ export const settingsView = {
     return attempt(reload);
   },
   hide() { active = false; clearInterval(timer); },
-  relabel() { if (active) render(); },
+  /** Shows what is found for a query, see find.js. */
+  find(query) {
+    finding.find(query);
+    if (!active) openView('settings');
+  },
+  /** What can be found, also while another view is open. */
+  async lines() {
+    if (!active) { config = await api.get('api/config'); await render(true); }
+    return finding.lines();
+  },
+  relabel() { finding = null; if (active) render(); },
   tuned() { if (active) attempt(reload); },
   healthChanged() {
     if (!active || !state.me.admin) return;

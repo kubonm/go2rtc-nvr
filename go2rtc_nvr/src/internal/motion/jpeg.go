@@ -55,6 +55,21 @@ func (m Map) Share(x, y, w, h float64) float64 {
 	return float64(moved) / float64(all)
 }
 
+// Box is the smallest box, relative to the picture, around everything that moved.
+func (m Map) Box() (x, y, w, h float64) {
+	x0, y0, x1, y1 := mapW, mapH, 0, 0
+	for cy, row := range m {
+		if row != 0 {
+			y0, y1 = min(y0, cy), cy+1
+			x0, x1 = min(x0, bits.TrailingZeros16(row)), max(x1, bits.Len16(row))
+		}
+	}
+	if x1 == 0 {
+		return 0, 0, 0, 0
+	}
+	return float64(x0) / mapW, float64(y0) / mapH, float64(x1-x0) / mapW, float64(y1-y0) / mapH
+}
+
 // Part says how much of the whole picture something moved in. Most of it changes
 // at once when a light is turned on.
 func (m Map) Part() float64 {
@@ -83,18 +98,20 @@ type JPEGDetector struct {
 	threshold   int
 	areaPercent float64
 	minSize     float64 // smaller things are ignored, in percent of the picture
+	light       bool    // counts as motion, too
 	zones       []config.Zone
 
-	prev Scene
+	prev     Scene
+	prevTint tint
 }
 
-func NewJPEGDetector(threshold int, areaPercent, minSize float64, zones []config.Zone) *JPEGDetector {
-	d := &JPEGDetector{threshold: 20, areaPercent: 1}
-	d.UpdateParams(threshold, areaPercent, minSize, zones)
+func NewJPEGDetector(threshold int, areaPercent, minSize float64, light bool, zones []config.Zone) *JPEGDetector {
+	d := &JPEGDetector{threshold: 15, areaPercent: 1}
+	d.UpdateParams(threshold, areaPercent, minSize, light, zones)
 	return d
 }
 
-func (d *JPEGDetector) UpdateParams(threshold int, areaPercent, minSize float64, zones []config.Zone) {
+func (d *JPEGDetector) UpdateParams(threshold int, areaPercent, minSize float64, light bool, zones []config.Zone) {
 	if threshold > 0 {
 		d.threshold = threshold
 	}
@@ -102,20 +119,27 @@ func (d *JPEGDetector) UpdateParams(threshold int, areaPercent, minSize float64,
 		d.areaPercent = areaPercent
 	}
 	d.minSize = max(minSize, 0)
+	d.light = light
 	d.zones = zones
 }
 
-func (d *JPEGDetector) Reset() { d.prev = nil }
+func (d *JPEGDetector) Reset() { d.prev, d.prevTint = nil, unknown }
 
-// Observe compares the snapshot with the previous one.
+// Observe compares the snapshot with the previous one. When the camera has turned its
+// night vision on or off in between, everything looks different and nothing can be
+// told. Whoever is there is seen in the next one.
 func (d *JPEGDetector) Observe(jpegData []byte) (Change, error) {
 	img, err := jpeg.Decode(bytes.NewReader(jpegData))
 	if err != nil {
 		return Change{}, err
 	}
 	scene, prev := Scene(lumaGrid(img)), d.prev
-	d.prev = scene
-	c := d.Compare(prev, scene)
+	now, before := tintOf(img), d.prevTint
+	d.prev, d.prevTint = scene, now
+	var c Change
+	if d.light || now == before || now == unknown || before == unknown {
+		c = d.Compare(prev, scene)
+	}
 	c.Before, c.Scene = prev, scene
 	return c, nil
 }
@@ -152,13 +176,83 @@ func (d *JPEGDetector) Compare(prev, grid Scene) Change {
 	if watched == 0 {
 		return Change{}
 	}
+	enough, single := d.areaPercent, 0.0
+	if !d.light {
+		if left, light := d.withoutLight(prev, grid, &moving); light {
+			count, enough, single = left, 0, d.areaPercent/2 // one thing, but a smaller one is enough
+			if count == 0 {
+				return Change{}
+			}
+		}
+	}
 	c := Change{Area: percent(count, watched)}
 	if count > 0 {
 		largest, where := measure(&moving)
 		c.Size, c.Where = percent(largest, len(moving)), where
 	}
-	c.Moved = c.Area >= d.areaPercent && c.Size >= d.minSize
+	c.Moved = c.Area >= enough && c.Size >= max(single, d.minSize)
 	return c
+}
+
+// sameShapes is how alike the shapes in a changed part of two pictures are, from -1 to
+// 1, when only the light on them is another. Measured on real clips of an evening with
+// infrared light and of a sunny day: 0.74 to 0.99, and mostly below 0.6 with somebody
+// in the picture.
+const sameShapes = 0.75
+
+// compact is how many of the 8 cells around one have changed, too, in a thing. The
+// edge of a sunny spot is only a line.
+const compact = 3
+
+// withoutLight takes the light out of a change that is nearly all light, and leaves the
+// cells in which the shapes are others, like a cat that walks by while the sun comes
+// out. It returns how many are left, and whether it was light at all.
+func (d *JPEGDetector) withoutLight(prev, now Scene, moving *[gridW * gridH]bool) (left int, light bool) {
+	gain, light := onlyLight(prev, now, moving)
+	if !light {
+		return 0, false
+	}
+	var other [gridW * gridH]bool
+	for i, m := range moving {
+		other[i] = m && math.Abs(relief(now, i)-gain*relief(prev, i)) >= float64(d.threshold)
+	}
+	for i := range moving {
+		if moving[i] = other[i] && neighbours(&other, i%gridW, i/gridW) >= compact; moving[i] {
+			left++
+		}
+	}
+	return left, true
+}
+
+// onlyLight tells whether what is there stays the same and only the light changes: the
+// sun comes out, the camera adapts to the dark, a lamp is turned on. Then a cell is
+// still brighter or darker than those around it as it was before, only gain times more.
+func onlyLight(prev, now Scene, moving *[gridW * gridH]bool) (gain float64, light bool) {
+	var both, before, after float64
+	for i, m := range moving {
+		if m {
+			a, b := relief(prev, i), relief(now, i)
+			both += a * b
+			before += a * a
+			after += b * b
+		}
+	}
+	if both <= 0 || both < sameShapes*math.Sqrt(before*after) {
+		return 0, false
+	}
+	return both / before, true
+}
+
+// relief is how much brighter a cell is than the 5x5 cells around it.
+func relief(s Scene, cell int) float64 {
+	x, y, sum := cell%gridW, cell/gridW, 0
+	for dy := -2; dy <= 2; dy++ {
+		row := min(max(y+dy, 0), gridH-1) * gridW
+		for dx := -2; dx <= 2; dx++ {
+			sum += int(s[row+min(max(x+dx, 0), gridW-1)])
+		}
+	}
+	return float64(s[cell]) - float64(sum)/25
 }
 
 func percent(part, whole int) float64 {
@@ -211,15 +305,17 @@ func medianShift(a, b []uint8) int {
 	return 0
 }
 
-func hasNeighbour(changed *[gridW * gridH]bool, x, y int) bool {
+func hasNeighbour(changed *[gridW * gridH]bool, x, y int) bool { return neighbours(changed, x, y) > 0 }
+
+func neighbours(changed *[gridW * gridH]bool, x, y int) (n int) {
 	for ny := max(y-1, 0); ny <= min(y+1, gridH-1); ny++ {
 		for nx := max(x-1, 0); nx <= min(x+1, gridW-1); nx++ {
 			if (nx != x || ny != y) && changed[ny*gridW+nx] {
-				return true
+				n++
 			}
 		}
 	}
-	return false
+	return n
 }
 
 func inZones(nx, ny float64, zones []config.Zone) bool {
@@ -232,6 +328,39 @@ func inZones(nx, ny float64, zones []config.Zone) bool {
 		}
 	}
 	return false
+}
+
+// tint tells apart pictures with colours from those of infrared night vision.
+type tint uint8
+
+const (
+	unknown tint = iota // hardly any colours, like a snowy day
+	grey
+	coloured
+)
+
+// tintOf looks at a sample of the picture. Night vision has no colour at all, not
+// even noise, while in a dull picture there is always some.
+func tintOf(img image.Image) tint {
+	m, ok := img.(*image.YCbCr)
+	if !ok {
+		return grey // the decoder leaves the colours out when the picture has none
+	}
+	const step, off = 37, 4
+	seen, tinted := 0, 0
+	for i := 0; i < min(len(m.Cb), len(m.Cr)); i += step {
+		seen++
+		if b, r := int(m.Cb[i])-128, int(m.Cr[i])-128; max(b, -b, r, -r) > off {
+			tinted++
+		}
+	}
+	switch {
+	case tinted*1000 <= seen:
+		return grey
+	case tinted*10 >= seen:
+		return coloured
+	}
+	return unknown
 }
 
 // lumaGrid averages the brightness of each cell. Up to 8x8 evenly spread pixels

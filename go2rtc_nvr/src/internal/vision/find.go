@@ -38,6 +38,7 @@ const (
 	clear       = 0.6
 	secondLooks = 2
 	closeUp     = 2.5 // times the size of the thing
+	atEdge      = 4   // the same for a small person cut off by the edge of the picture
 	sameThing   = 0.3 // overlap of the two looks
 	seenAgain   = 0.2 // score of the second look
 	unseen      = 0.5 // what is left of the score when it is not seen again
@@ -70,6 +71,7 @@ type Thing struct {
 	X, Y, W, H float64
 	Color      string // of a vehicle, "" in a picture without colours
 	Print      Print
+	Tone       Tone // of an animal
 }
 
 // Doubtful tells that a person takes up so little of the picture that it may as
@@ -83,6 +85,12 @@ var kinds = map[int]string{0: Person, 2: Vehicle, 3: Vehicle, 5: Vehicle, 7: Veh
 // Near tells that somebody is so close that they fill much of the picture, which
 // hardly anything else does by chance.
 func (t Thing) Near() bool { return t.Kind == Person && t.W*t.H >= fills }
+
+// Cut tells that the edge of the picture cuts it off.
+func (t Thing) Cut() bool {
+	const edge = 0.01
+	return t.X < edge || t.Y < edge || t.X+t.W > 1-edge || t.Y+t.H > 1-edge
+}
 
 // Find returns the things in a JPEG picture, the surest first. It looks at the
 // whole picture, at a small one for who is close to the camera, and then once more,
@@ -120,14 +128,22 @@ func Find(picture []byte) ([]Thing, error) {
 		}
 	}
 	found = slices.DeleteFunc(found, func(t Thing) bool { return upright(img, t) })
-	found = whole(single(distinct(settle(found))))
+	return describe(img, whole(single(distinct(settle(found))))), nil
+}
+
+// describe adds how the things look.
+func describe(img image.Image, found []Thing) []Thing {
+	day := len(found) > 0 && hasColors(img)
 	for i := range found {
 		found[i].Print = printOf(img, found[i])
+		if found[i].Kind == Animal {
+			found[i].Tone = toneOf(img, found[i], day)
+		}
 		if found[i].Kind == Vehicle {
 			found[i].Color = colorOf(img, found[i])
 		}
 	}
-	return found, nil
+	return found
 }
 
 // withNear adds who fills much of the small picture. What both pictures show in the
@@ -182,19 +198,17 @@ func lookAgain(n *net, img image.Image, t Thing) (Thing, error) {
 	}
 	b := img.Bounds()
 	w, h := float64(b.Dx()), float64(b.Dy())
-	x, y, half := (t.X+t.W/2)*w, (t.Y+t.H/2)*h, closeUp/2*max(t.W*w, t.H*h)
+	x, y, half := around(t, w, h)
 	near := image.Rect(int(x-half), int(y-half), int(x+half), int(y+half)).Add(b.Min).Intersect(b)
 	if near.Dx() < 16 || near.Dy() < 16 {
 		return t, nil
 	}
-	found, err := look(n, part.SubImage(near), min(max(near.Dx(), near.Dy(), minSide), maxSide))
+	found, err := lookAt(n, part.SubImage(near), near, b)
 	if err != nil {
 		return t, err
 	}
-	for i := range found {
-		v := &found[i]
-		v.X, v.W = (float64(near.Min.X-b.Min.X)+v.X*float64(near.Dx()))/w, v.W*float64(near.Dx())/w
-		v.Y, v.H = (float64(near.Min.Y-b.Min.Y)+v.Y*float64(near.Dy()))/h, v.H*float64(near.Dy())/h
+	if t.Doubtful() && t.Cut() {
+		found = notBoth(found)
 	}
 	first := t.Score
 	// They are sorted, the surest first.
@@ -210,6 +224,63 @@ func lookAgain(n *net, img image.Image, t Thing) (Thing, error) {
 	t.First = first
 	t.Score = max(t.Score, Weak) // enough for what is known to be there
 	return t, nil
+}
+
+// around returns the middle of the surroundings of a thing and half of their size, in
+// a picture of w x h. At the edge half of them would be missing, and a part of a cat
+// looks like somebody, so there they are larger and moved into the picture.
+func around(t Thing, w, h float64) (x, y, half float64) {
+	x, y, half = (t.X+t.W/2)*w, (t.Y+t.H/2)*h, closeUp/2*max(t.W*w, t.H*h)
+	if t.Doubtful() && t.Cut() {
+		half = min(half*atEdge/closeUp, w/2, h/2)
+		x, y = min(max(x, half), w-half), min(max(y, half), h-half)
+	}
+	return x, y, half
+}
+
+// notBoth leaves out animals that are seen as a person as well.
+func notBoth(found []Thing) []Thing {
+	return slices.DeleteFunc(slices.Clone(found), func(v Thing) bool {
+		return v.Kind == Animal && slices.ContainsFunc(found, func(o Thing) bool { return o.Kind == Person && Overlap(o, v) > samePlace })
+	})
+}
+
+// lookAt runs the model on a part of a picture. The boxes are those in the whole.
+func lookAt(n *net, img image.Image, part, whole image.Rectangle) ([]Thing, error) {
+	found, err := look(n, img, min(max(part.Dx(), part.Dy(), minSide), maxSide))
+	w, h := float64(whole.Dx()), float64(whole.Dy())
+	for i := range found {
+		v := &found[i]
+		v.X, v.W = (float64(part.Min.X-whole.Min.X)+v.X*float64(part.Dx()))/w, v.W*float64(part.Dx())/w
+		v.Y, v.H = (float64(part.Min.Y-whole.Min.Y)+v.Y*float64(part.Dy()))/h, v.H*float64(part.Dy())/h
+	}
+	return found, err
+}
+
+// FindIn looks from close up at a part of a JPEG picture, given like the box of a
+// thing. It is for a part in which something moved and Find saw nothing.
+func FindIn(picture []byte, x, y, w, h float64) ([]Thing, error) {
+	img, err := jpeg.Decode(bytes.NewReader(picture))
+	if err != nil {
+		return nil, err
+	}
+	b := img.Bounds()
+	whole, ok := img.(interface {
+		SubImage(r image.Rectangle) image.Image
+	})
+	near := image.Rect(int(x*float64(b.Dx())), int(y*float64(b.Dy())), int((x+w)*float64(b.Dx())), int((y+h)*float64(b.Dy()))).Add(b.Min).Intersect(b)
+	if !ok || near.Dx() < 16 || near.Dy() < 16 {
+		return nil, nil
+	}
+	n, err := newNet(model)
+	if err != nil {
+		return nil, err
+	}
+	found, err := lookAt(n, whole.SubImage(near), near, b)
+	if err != nil {
+		return nil, err
+	}
+	return describe(img, single(distinct(settle(found)))), nil
 }
 
 // upright tells that a vehicle is much taller than wide, which is a person. Of one

@@ -202,3 +202,32 @@ func TestPartsOfPerson(t *testing.T) {
 		}
 	}
 }
+
+// A part of a cat at the edge looks like somebody, so more of its surroundings are seen.
+func TestAroundTheEdge(t *testing.T) {
+	const w, h = 1920, 1080
+	for name, c := range map[string]struct {
+		thing Thing
+		size  float64 // of the surroundings, times the thing
+	}{
+		"in the middle":         {Thing{Kind: Person, X: 0.5, Y: 0.4, W: 0.06, H: 0.2}, closeUp},
+		"at the left edge":      {Thing{Kind: Person, X: 0, Y: 0.4, W: 0.06, H: 0.2}, atEdge},
+		"in the corner":         {Thing{Kind: Person, X: 0.94, Y: 0.8, W: 0.06, H: 0.2}, atEdge},
+		"an animal at the edge": {Thing{Kind: Animal, X: 0, Y: 0.4, W: 0.06, H: 0.2}, closeUp},
+	} {
+		x, y, half := around(c.thing, w, h)
+		if got := 2 * half / (c.thing.H * h); got < c.size-0.01 || got > c.size+0.01 {
+			t.Errorf("%s: %.2f times the size", name, got)
+		}
+		if c.size == atEdge && (x < half || y < half || x+half > w+0.01 || y+half > h+0.01) {
+			t.Errorf("%s: %.0f, %.0f and %.0f around are not in the picture", name, x, y, half)
+		}
+	}
+	person, animal := Thing{Kind: Person, X: 0, Y: 0.4, W: 0.1, H: 0.2}, Thing{Kind: Animal, X: 0, Y: 0.4, W: 0.1, H: 0.2}
+	if got := notBoth([]Thing{animal, person}); len(got) != 1 || got[0].Kind != Person {
+		t.Errorf("both in one place: %v", got)
+	}
+	if got := notBoth([]Thing{animal}); len(got) != 1 {
+		t.Error("the animal is lost")
+	}
+}

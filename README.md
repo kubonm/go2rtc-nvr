@@ -54,12 +54,12 @@ flowchart LR
   N --> H[Home Assistant panel or browser]
 ```
 
-The NVR keeps one connection per camera and shares it between recording, motion detection and everybody who is watching. It never decodes video: motion shows in the size of the compressed frames.
+The NVR keeps one connection per camera and shares it between recording, motion detection and everybody who is watching. To find motion it decodes no video, as motion shows in the size of the compressed frames. `ffmpeg` runs only for an export and, with recognition turned on, for a few pictures of a clip.
 
 ## Features
 
 **Playback**
-- Several cameras in sync, 0.5× to 16×. Enlarge one of them without losing the moment.
+- Several cameras in sync, 0.25× to 16×. Enlarge one of them without losing the moment.
 - A state of every camera that says whether a problem is in the camera, go2rtc, the NVR or the network.
 - Zoom into the picture with the wheel or two fingers, live and recorded.
 - One button from a recording to the live picture of the same camera and back.
@@ -69,7 +69,8 @@ The NVR keeps one connection per camera and shares it between recording, motion 
 - A slider for the current recording, and a timeline from days to minutes, with scrubbing, thumbnails and filters. Time without recordings is skipped.
 - A picture preview above the slider, before you jump there.
 - Fullscreen with controls. The layout scales with the window, from a phone to a large monitor.
-- Export exactly from – to as one MP4 per camera, joined from many clips without loss of quality.
+- Cut a section out on the timeline, like in an editor of videos, and export it as one MP4 per camera, joined from many clips without loss of quality.
+- A video or a GIF of several cameras in one picture, from slow motion to 64×, with sound, a cut-out or covered faces, made by the NVR at the lowest priority. Finished ones wait in a folder of the NVR, where you can also play them.
 - Save a picture, or copy a link to a moment and send it to somebody else in your home.
 
 **Recording**
@@ -84,8 +85,8 @@ The NVR keeps one connection per camera and shares it between recording, motion 
 - Talk through cameras with two-way audio in go2rtc, and turn Tapo cameras, with saved positions.
 - Follow motion on a tablet on the wall: the camera with motion gets large.
 - A card for the dashboards of Home Assistant with a live camera and its latest events.
-- Recognizes people, animals and vehicles with their colour, and shows since when a car is parked. A small model inside the NVR looks at one picture per clip, about 0.2 s of one core of a Ryzen 5 7600: no graphics card, no cloud, [off by default](go2rtc_nvr/DOCS.md#recognition). When it is wrong, one tap corrects it, and it learns by itself.
-- An [access for debugging](go2rtc_nvr/DOCS.md#access-for-debugging), off by default and only for reading, also as an MCP server for an AI assistant.
+- Recognizes people, animals and vehicles with their colour, and shows since when a car is parked. A small model inside the NVR looks at a few pictures per clip, each about 0.2 s of one core of a Ryzen 5 7600: no graphics card, no cloud, [off by default](go2rtc_nvr/DOCS.md#recognition). When it is wrong, one tap corrects it, and it learns by itself.
+- An [access for debugging](go2rtc_nvr/DOCS.md#access-for-debugging), off by default, also as an MCP server for an AI assistant. It only reads, and the assistant may correct wrong marks.
 - Messages with a picture to your phone through [ntfy](https://ntfy.sh), also without Home Assistant.
 - Less data on a mobile connection: the live view switches to the smaller stream.
 - Manual recording, sound, snapshots, picture in picture, a camera wall and your own order of cameras.
@@ -136,14 +137,39 @@ docker compose up -d
 | `TZ` | Time zone, for example `Europe/Bratislava` |
 | `GO2RTC_URL` | Address of go2rtc, read on the first start only |
 | `NVR_PASSWORD` | Sets the password of `admin` at every start. Without it the browser asks for a new one |
+| `NVR_DOMAIN` | Turns on https with a certificate from Let's Encrypt for this name, see below |
+| `NVR_ACME_EMAIL` | Address where Let's Encrypt may write. Not needed |
+| `NVR_ACME_URL` | Directory of another certificate authority with ACME, for example your own |
+| `NVR_TLS_CERT`, `NVR_TLS_KEY` | Files with your own certificate (PEM, with the chain) and its key, instead of `NVR_DOMAIN` |
+| `NVR_HTTPS_ADDR` | Address for https in the container, `:8443` by default |
 
 Settings are in `/config` and recordings in `/recordings`. Put the second one on a large disk. To update, run `docker compose pull && docker compose up -d`.
 
-**Forgotten password:** start the container once with `NVR_PASSWORD`. Passwords of other users can be changed in **Settings → Users**.
+**Forgotten password or lost phone:** start the container once with a new `NVR_PASSWORD`. It also turns off the codes from the phone of `admin`. For other users set a new password in **Settings → Users**, with the same effect.
+
+### Access from the internet with https
+
+The safest way is a VPN, which opens nothing. If you want an address for a browser, the NVR can get and renew a certificate from [Let's Encrypt](https://letsencrypt.org) by itself:
+
+1. Open **http://\<address\>:8090** at home and choose a password. Over https the first one cannot be chosen, as a stranger could be faster.
+2. Point a name such as `nvr.example.com` at the public address of your home, for example with a dynamic DNS service.
+3. In the router forward port **443** (TCP) to port `443` of the computer with Docker. Let's Encrypt checks the name over it. No other port is needed; do not forward `8090` or `1984`.
+4. In `docker-compose.yml` uncomment `443:8443` and `NVR_DOMAIN`, and run `docker compose up -d`. By that you accept the [terms of Let's Encrypt](https://letsencrypt.org/repository/).
+5. Turn on **Settings → Your account → Codes from the phone**.
+
+**Settings → Your account** shows until when the certificate is valid, or why there is none; so does `docker compose logs nvr`. The certificates are in `/config/certs`. A provider that shares one public address among its customers (CGNAT) or blocks port 443 makes this impossible; use a VPN then.
+
+**Your own certificate:** put the files in a folder of the container and set `NVR_TLS_CERT` and `NVR_TLS_KEY`. A renewed file is used within a minute, without a restart. This works also for names that exist only in your network.
+
+**Behind a reverse proxy** none of this is needed. The proxy has to pass on WebSocket and the header `X-Forwarded-Proto`.
+
+### Codes from the phone
+
+**Settings → Your account → Turn on codes from the phone** adds a second step to the sign-in: a code of 6 digits from any authenticator app, such as Google Authenticator, Aegis or 2FAS. Each user turns it on for the own account. A browser that is signed in stays so for 90 days, so the code is not asked for every time. The NVR sends nothing anywhere for it, only the clocks of both have to be right.
 
 ### Install it as an app
 
-**Settings → Appearance → App on this device** gives the NVR its own icon and window on a phone or a computer. Browsers offer this only at an address with `https`, so put the NVR behind a reverse proxy with a certificate. On an iPhone open the page in Safari and choose **Share → Add to Home Screen**. In Home Assistant you do not need it, its app shows the NVR already.
+**Settings → Appearance → App on this device** gives the NVR its own icon and window on a phone or a computer. Browsers offer this only at an address with `https`, see [above](#access-from-the-internet-with-https). On an iPhone open the page in Safari and choose **Share → Add to Home Screen**. In Home Assistant you do not need it, its app shows the NVR already.
 
 ## Run without Docker
 
@@ -184,6 +210,10 @@ The variables of the Docker image work here as well.
 | `-discover` | `false` | Looks for cameras on the go2rtc servers at every start, not only the first one |
 | `-enable-active` | `false` | Enables cameras that are in use when they are first found |
 | `-no-login` | `false` | Asks for no password, for example behind a proxy that does (`NVR_NO_LOGIN=1`) |
+| `-domain` | — | Gets a certificate for https from Let's Encrypt (`NVR_DOMAIN`), more names are divided by commas |
+| `-acme-email`, `-acme-url` | — | Contact, and another certificate authority (`NVR_ACME_EMAIL`, `NVR_ACME_URL`) |
+| `-tls-cert`, `-tls-key` | — | Your own certificate for https (`NVR_TLS_CERT`, `NVR_TLS_KEY`) |
+| `-https-addr` | `:8443` | Address to listen on with https (`NVR_HTTPS_ADDR`). It must be reachable as port 443 for `-domain` |
 | `-ingress-only` | `false` | Accepts only requests from Home Assistant ingress and from this machine |
 | `-ha-options` | — | Options of the Home Assistant add-on (`/data/options.json`) |
 | `-health` | — | Checks a running NVR and ends |
@@ -228,8 +258,8 @@ A click on the picture plays and pauses, a double click enlarges a camera or ope
 ## Security
 
 - **In Home Assistant** you are already signed in, so the NVR asks for nothing and answers only to Home Assistant. Its administrators may do everything, other users only what you allow them. If you turn off `ingress_only`, port `8090` opens without a password and with all rights to everybody in your network.
-- **Everywhere else** it asks for a name and password. The owner is `admin`; add others in **Settings → Users**. The login protects the NVR in a home network, but the connection is not encrypted. For access from the internet use a VPN, or a reverse proxy with HTTPS.
-- **Access for debugging** is off until an administrator lets one computer of the network read for 7 days. It cannot change anything and never returns video or passwords, but it does return thumbnails.
+- **Everywhere else** it asks for a name and password. The owner is `admin`; add others in **Settings → Users**. The connection on port `8090` is not encrypted, so use it only at home. For access from the internet use a VPN, or [https](#access-from-the-internet-with-https) together with codes from the phone.
+- **Access for debugging** is off until an administrator lets one computer of the network read for 7 days. It never returns whole videos or passwords, but it does return thumbnails and, unless turned off, pictures from inside of clips. The only thing it can change are wrong marks in clips, which can be turned off, too; it cannot delete, set or control anything.
 - **go2rtc** has no password by default. Do not open its port `1984` to others.
 
 **Settings → Users** gives each user a level for all cameras and, if needed, another one for a single camera:

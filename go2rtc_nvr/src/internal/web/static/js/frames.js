@@ -31,6 +31,22 @@ export function pick(names, { from = -Infinity, to = Infinity, hours: [first, la
   return [...best.values()];
 }
 
+const PATIENCE = 30e3;
+/** Does something with a video and waits for the event that tells it is done. stop() gives up. */
+export function until(video, event, begin) {
+  let stop;
+  const done = new Promise((resolve, reject) => {
+    const end = finish => () => { clearTimeout(timer); video.removeEventListener(event, good); video.removeEventListener('error', stop); finish(); };
+    const good = end(resolve);
+    stop = end(() => reject(new Error(event)));
+    const timer = setTimeout(stop, PATIENCE);
+    video.addEventListener(event, good);
+    video.addEventListener('error', stop);
+    begin();
+  });
+  return { done, stop };
+}
+
 /** Pictures of one or more cameras, taken at the same time, as one frame. */
 export class Frames {
   /** run is the ID of a fast timelapse. */
@@ -53,15 +69,20 @@ export class Frames {
     }));
   }
 
+  cols = 0; // of more cameras, 0 = about as many as rows
+  get columns() { return this.cams.length === 1 ? 1 : this.cols || Math.ceil(Math.sqrt(this.cams.length)); }
+
+  /** The same pictures for somebody who needs them longer than this one is open. */
+  fork() { return this; }
+
   /** Images that nobody needs any more, and all of them. */
   release() {}
   close() {}
 
   /** Size of the whole picture; several cameras have 640 × 360 each. */
   size(images) {
-    const n = this.cams.length, [image] = images.filter(Boolean);
-    if (n === 1) return { width: image?.width || 1280, height: image?.height || 720, cols: 1 };
-    const cols = Math.ceil(Math.sqrt(n));
+    const n = this.cams.length, [image] = images.filter(Boolean), cols = this.columns;
+    if (n === 1) return { width: image?.width || 1280, height: image?.height || 720, cols };
     return { width: cols * 640, height: Math.ceil(n / cols) * 360, cols };
   }
 

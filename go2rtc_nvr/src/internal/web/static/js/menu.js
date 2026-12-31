@@ -19,6 +19,7 @@ export function openPopover(anchor, node) {
   const below = a.bottom + n.height + gap < innerHeight || a.top < n.height + gap;
   node.style.left = Math.max(gap, Math.min(innerWidth - n.width - gap, a.left + n.width + gap > innerWidth ? a.right - n.width : a.left)) + 'px';
   node.style.top = Math.max(gap, below ? Math.min(a.bottom + 4, innerHeight - n.height - gap) : a.top - n.height - 4) + 'px';
+  node.classList.add('in', below ? 'below' : 'above'); // only now, as it would change the size
   anchor.setAttribute('aria-expanded', 'true');
 
   const outside = e => { if (!node.contains(e.target) && !anchor.contains(e.target)) close(); };
@@ -43,9 +44,25 @@ export function openPopover(anchor, node) {
   return close;
 }
 
+let spot = null; // where the mouse was
 /**
- * Items: {icon, label, run, checked, danger, disabled, href}, '-' for a divider
- * or a falsy value that is left out.
+ * A right click on an element inside of root opens its menu at the pointer. open(el, anchor, e)
+ * does that; a finger that is held has another meaning. Without a menu there is the one of the browser.
+ */
+export function rightClick(root, selector, open) {
+  root.addEventListener('contextmenu', e => {
+    const el = e.target.closest(selector);
+    if (!el || !root.contains(el) || e.defaultPrevented || e.target.closest('input, textarea, select') || (e.pointerType ? e.pointerType !== 'mouse' : !matchMedia('(hover: hover)').matches)) return;
+    spot?.remove();
+    spot = h('i', { class: 'spot-anchor', style: `left:${e.clientX}px;top:${e.clientY}px` });
+    (el.closest('dialog') || document.fullscreenElement || document.body).append(spot);
+    if (open(el, spot, e) !== false) e.preventDefault();
+  });
+}
+
+/**
+ * Items: {icon, label, run, more, checked, danger, disabled, href}, '-' for a divider
+ * or a falsy value that is left out. more are the items of the next menu.
  */
 export function openMenu(anchor, items) {
   let close = () => {};
@@ -57,9 +74,9 @@ export function openMenu(anchor, items) {
       class: 'menu-item' + (item.danger ? ' danger' : ''),
       role: item.checked === undefined ? 'menuitem' : 'menuitemcheckbox',
       'aria-checked': item.checked === undefined ? null : String(item.checked),
-      onclick: () => { close(); item.run?.(); },
+      onclick: () => { close(); if (item.more) openMenu(anchor, item.more); else item.run?.(); },
     };
-    const content = [item.icon && icon(item.icon), h('span', {}, item.label), item.checked && icon('check')];
+    const content = [item.icon && icon(item.icon), h('span', {}, item.label), item.checked && icon('check'), item.more && icon('right')];
     return item.href
       ? h('a', { ...props, href: item.href, download: '' }, content)
       : h('button', { ...props, type: 'button', disabled: item.disabled }, content);

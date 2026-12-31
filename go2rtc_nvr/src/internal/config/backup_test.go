@@ -60,6 +60,23 @@ func TestBackup(t *testing.T) {
 	}
 }
 
+// A backup from before a setting existed must not turn it off.
+func TestBackupOfAnOldVersion(t *testing.T) {
+	var b Backup
+	if err := json.Unmarshal([]byte(`{"app":"go2rtc-nvr","config_version":5,"defaults":{"motion_mode":"jpeg","jpeg_threshold":20,"recognition":{"enabled":true,"people":true,"animals":false,"vehicles":true,"thorough":false}}}`), &b); err != nil {
+		t.Fatal(err)
+	}
+	c := New()
+	if err := c.Update(func(d *Data) error { return d.Restore(b) }); err != nil {
+		t.Fatal(err)
+	}
+	want := factoryDefaults()
+	want.MotionMode, want.Recognition.Enabled, want.Recognition.Animals = ModeJPEG, true, false
+	if got := c.Snapshot().Defaults; got != want {
+		t.Errorf("restored\n%+v, want\n%+v", got, want)
+	}
+}
+
 func TestBackupIsChecked(t *testing.T) {
 	c := full(t)
 	for name, change := range map[string]func(*Backup){

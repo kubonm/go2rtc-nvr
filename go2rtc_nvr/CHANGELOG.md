@@ -2,6 +2,201 @@
 
 All notable changes to **NVR (go2rtc)** are documented in this file.
 
+## [2.61.0] - 2026-12-31
+The number at Events is worth looking at, and fewer cats are taken for a person.
+
+- **The number at Events** counts events, joined like in the list, and with recognition only those in which something was recognized. It counted every clip before: on a real NVR with five cameras 503 a day, 235 of them empty, so it said 99+ nearly always. Without recognition all events count. Of more than 300 new clips only the newest are counted, which a + after the number shows.
+- **A cat at the edge of the picture** is taken for a person less often. The second look at a small person whom the edge cuts off sees more of the surroundings now. In a test with 253 real pictures it corrected 2 of 5 such cats, lost none of the people and found a hand that was missed before. It costs nothing more, as it takes the place of the narrower look, and applies to new clips.
+- **Guide:** what to do when a Tapo camera makes many clips in which nobody is.
+
+## [2.60.0] - 2026-12-31
+All cameras are seen at once again.
+
+- **Fixed: a hole in Live and Playback.** In some sizes of the window, above all when the browser zooms the page, the last camera of a row slipped into the next one: the pictures had different sizes, there was a gap next to them and the last ones were cut off. The width of the grid was rounded up by a part of a pixel. With five cameras it happened in 22 of 60 tested sizes and zooms, now in none.
+- **More cameras fit into the window.** With the automatic layout on a computer the pictures get as small as 160 px instead of 300 px before the view has to be scrolled.
+
+## [2.59.0] - 2026-12-31
+Fewer clips without a mark, and a check of the whole app before the next public version.
+
+- **The NVR looks into its own clips, too.** When none of the pictures taken during a clip shows anybody, up to four moments of its video are looked at. A camera is asked for a picture only every two seconds or so, and a cat is quicker. In a test with 36 clips without a mark somebody was found in 10 of them and nothing was made up, though two cats at the edge were taken for a person. Such a clip takes up to 2 s of one core once, when it ends. **Settings → Recognition → Look inside of clips** turns it off, together with the look into Tapo clips; a slow computer leaves it out.
+- **Fixed: restoring a backup of an older version** turned off settings that did not exist when it was made, such as shorter empty clips. They keep their default now.
+- **Checked: updating** from 2.5, 2.14 and 2.36 keeps cameras, zones, users, storage limits, locks and false alarms.
+- **Safer pages.** The browser runs only scripts that came with the app, does not guess the type of a file and tells other sites no addresses from here.
+- New screenshots in the README.
+
+## [2.58.0] - 2026-12-31
+Two improvements for clips of Tapo cameras, both found in the marks of a real NVR.
+
+- **Somebody who bends down is no animal any more.** The search inside of a Tapo clip ended with the first find, and a person bent over looks like an animal. Now it goes on after an animal, and a person of about that size takes its place. A cat or a dog next to its owner stays marked, as it is much smaller. Of 7 clips of two days with such a mistake 6 are right in a test with the same pictures, and the one with real dogs stayed. Only clips with an animal need the additional pictures, at most three of about 0.3 s.
+- **Thumbnails of Tapo clips show who came**, not the empty place some seconds before. The NVR keeps a small copy of the picture in which it found somebody, in its folder `tapo-thumbs`, and removes it when the integration deletes the clip. The folder of the integration is still only read. Marks and their corrections now belong to the picture that you see.
+- After the update the clips of the last day are looked at again.
+
+## [2.57.0] - 2026-12-30
+Recognition finds much more, above all in clips of Tapo cameras. Everything was measured on real clips of five cameras, and what did not help was left out.
+
+- **It looks inside of Tapo clips.** Their thumbnails are from before somebody comes, so most of these clips had no mark. When the thumbnail shows nobody, up to four pictures from inside are looked at until one shows a person or an animal. Of 171 clips 95 are marked with one now instead of 23. A picture costs about 0.3 s of one core, so 160 clips a day take at most 3 minutes. It needs `ffmpeg`, is left out on a slow computer and can be turned off in **Settings → Recognition**.
+- **A closer look.** When nothing is found in a clip, the place that moved is looked at once more from close up. In 249 clips without a mark that was needed 20 times and found a cat in 5 of them, without a mistake.
+- **A chair is no person.** Something that stands still and only looks a little like a person does not count any more when the motion was elsewhere.
+- **The best picture is the thumbnail**, not the first one in which somebody is found. Who only peeks into the picture counts less.
+- After the update the clips of the last day are looked at again.
+
+## [2.56.0] - 2026-12-30
+Fewer needless clips, and none of them longer than it has to be. Measured on real clips of two cameras.
+
+- **Night vision is no motion.** A camera that turns its infrared light on or off changes the whole picture. The NVR recognizes that, because night pictures have no colour at all, and starts no clip. Whoever is there is seen in the next picture.
+- **A cat while the light changes.** Until now a change that was nearly all light was left out as a whole. Now the light is taken out and what is left counts when it is one thing. Of cats drawn into 171 real changes of light 105 are found.
+- **A smaller difference is enough.** **Brightness change** is 15 instead of 20. It finds cats in the shadow that were missed, and as light does not count any more, there are no more needless clips than before. A value that you chose yourself stays.
+- **Motion that comes back soon continues the same clip.** One clip in seven began before the last one had ended and repeated its last seconds. Now there is one clip without a gap.
+- **Shorter empty clips.** When nothing is recognized, a clip keeps only 10 s after the last motion. On the measured cameras it saves about 15 % of the disk. It can be turned off in **Settings → Recognition**.
+- **Suggested settings** (before: suggestions from false alarms) learn also from clips in which nothing was recognized, so nobody has to mark false alarms first.
+
+## [2.55.0] - 2026-12-30
+- **Recognition misses less.** The thumbnail is the moment with the largest change, which may be only a door. When it shows nobody, the NVR now looks at up to four other pictures from the same clip, and the one that shows somebody becomes the thumbnail. It has these pictures anyway, so it asks go2rtc for nothing. In a test with 185 real clips from a hallway that had no mark, 62 showed somebody and other pictures found 42 of them, at the price of 2 wrong marks. In a cellar they found 40 more, mostly cats, and marked 8 clips wrongly, always for the same chair. What looks the same again and again it learns to leave out. A weak computer still looks only at the thumbnail.
+- **A change of light alone starts no clip any more**, for example when the sun comes out, a lamp turns on or the camera adapts to the dark. The NVR compares shapes, which light does not change. Replayed on pictures from three days of two cameras, 109 of 391 clips without a mark would not have been recorded. Only one of them showed something, a small cat just below the limit for motion, and none of the 274 clips with a mark would have been lost. It is computed from the pictures that are compared anyway and takes a few hundredths of a millisecond. Where headlights or a torch matter, turn on **Change of light alone** in **Settings → Recording and motion** or for one camera. It works in the modes that compare pictures.
+- **Add a missing mark** in the menu of a clip, when a person, an animal or a vehicle was missed. The statistics count these as well.
+- **Learned mistakes with a picture** in **Statistics**: what was mistaken for what, when, who corrected it and how often it was seen again. Each can be forgotten on its own.
+- **The access for debugging** can be prolonged by 7 more days with a button, without pairing again. An assistant that may correct marks can also add a missing one, within the same 30 changes a day.
+
+## [2.54.0] - 2026-12-30
+- **Statistics of learning** in **Settings → Recognition**: how many clips are marked, how many of the marks were wrong, for each of the last 14 days and for each camera. It also tells who corrected them, what the NVR learned by itself and how often it saw the same thing again. It only counts what is stored already and looks at no picture.
+- **Say what it is instead.** The menu of a clip now offers also **This is an animal, not a person** and the other way round. The clip gets the right mark instead of none, and so does the next one that shows the same.
+- **The access for debugging** has these statistics too, as the tool `learning`. An assistant can say what a wrong mark is instead, or that the clip shows a person elsewhere, so that it stays marked. Its corrections can be taken back also after a restart.
+
+## [2.53.0] - 2026-12-30
+The access for debugging, which stays off until an administrator allows a computer, helps to find more.
+
+- **Pictures from inside of a clip.** An assistant connected over MCP sees also other moments than the thumbnail, and what the model recognizes in them. It explains why somebody was missed.
+- **An assistant can correct wrong marks**, such as a chair taken for a person: only to say that something is not there, at most 30 times a day. Each correction is in the history and can be taken back. It cannot delete, set or control anything.
+- Both are on for a computer that you allow from now on, and each has a switch in **Settings → Access for debugging**. A computer allowed before only reads until you turn them on.
+- **Also over MCP**: storage and for how many days there is room, exports and why one failed, the log of the NVR, what the false alarms say about the settings of motion, errors of the page in browsers, and a playback that had to wait at any speed.
+- The log is given without addresses and names of users. Pages report errors only while a computer is allowed, and it stays in memory.
+
+## [2.52.0] - 2026-12-30
+For the NVR in Docker or on its own. In Home Assistant nothing changes: it signs its users in and has its own https.
+
+- **https with a certificate from Let's Encrypt.** Set `NVR_DOMAIN` and forward port 443, and the NVR gets the certificate and renews it by itself, without any other program. Another authority with ACME works, too.
+- **https with your own certificate**: `NVR_TLS_CERT` and `NVR_TLS_KEY`. Renewed files are used without a restart.
+- **Codes from the phone** as a second step of the sign-in, with any authenticator app. Each user turns them on in **Settings → Your account**. Each code works once, and guessing is slowed down for the whole account.
+- **Settings → Your account** shows until when the certificate is valid, or why it does not work. A problem with it never stops the recording.
+- The first password cannot be chosen over https, where a stranger could be faster. The access for debugging does not exist there at all.
+- **Fixed: the Docker image had no `ffmpeg`**, although 2.47.0 said so. Videos and GIFs of recordings were made by the browser instead of the NVR. The image is larger now and stands on Alpine Linux. The add-on had it all the time.
+
+## [2.51.0] - 2026-12-30
+- **Joined videos have sound.** At 0.5× to 2× you can hear all cameras together or the one you choose, in the right place also where time without a recording is left out. The pitch stays the same.
+- **Slow motion and normal speed in exports**: 0.25×, 0.5×, 1× and 2×, beside 4× to 64×. The player can do 0.25×, too.
+- **Cut-out**: export only a part of the picture of a camera, enlarged up to 8×.
+- **Covering**: draw rectangles over a face, a number plate or a window of a neighbour. Only a few large squares are left in the file, and the recording does not change.
+- A video of one camera can be made in its full resolution when there are more cameras. Until now it was at most 640 pixels wide then.
+- A video that would be longer than an hour is refused before anything begins.
+
+## [2.50.0] - 2026-12-30
+- **Search for everything**: the magnifier at the top, `/` or `Ctrl K`. It finds cameras, days, times and what was seen, also together ("person yesterday", "garden 14:30"), and exports, settings and topics of the guide. The page searches what it knows already, so the NVR has no work with it.
+- **Search in Settings**: a field above the cards shows only those with a match and marks the line.
+- **Right click** on a camera, a clip, an event, the picture of a recording, the timeline, an export or a row of the settings opens its menu.
+- **Cameras fill the window without holes.** With an odd number of them the first ones get larger, or the last row is in the middle.
+- **The panel next to the cameras hides with one click** on the small arrow, and comes back with another one. When it is made wider, the pictures of the clips grow, too.
+- **The timeline shows the picture of exactly that moment** under the mouse. Until now it was always the same picture of the whole clip.
+- **The section for an export can be moved as a whole**: drag its middle.
+- **One tap stores a clip in Exports**, or all clips of an event: **To Exports** in the menu of Events, of the player and of the lists.
+- **Settings → Storage** shows how much space the exports take and opens them.
+- When go2rtc does not answer, one message says so instead of two in every camera.
+- The latest recordings in Live say how long ago they were.
+- On a phone, the marks of an event with several of them are no longer cut off.
+
+## [2.49.0] - 2026-12-30
+- **Originals can be stored in Exports, too.** Beside Download there is now **To Exports**: the NVR puts the chosen section of each camera in the folder, without any loss of quality, to be played there or downloaded later.
+- **Exports can be renamed** in their **⋮** menu. The file gets the new name also when it is downloaded.
+- The space around the cameras has the colour of the cards of your Home Assistant theme instead of a fixed grey.
+- The controls over the picture are easier to read where nothing dark is behind them.
+
+## [2.48.0] - 2026-12-30
+- **Exports play right in the NVR.** The folder now shows a picture and the length of each video and GIF. Click one and it plays in a window, over and over, and the arrows go to the next one. The message about a finished export offers to play it, too.
+- The pictures cost next to nothing: the browser loads only the beginning of a video, and of a GIF the NVR sends one small photo instead of the whole file.
+- **The panel next to the cameras can be resized** in Live and in Playback: drag its edge. A wider one shows the clips in more columns and makes the cameras smaller, a double click makes it automatic again. Each device remembers its own width.
+- The space around the cameras is dark grey instead of black, so that they stand out from it. The full screen stays black.
+
+## [2.47.0] - 2026-12-30
+- **The NVR makes sped-up videos and GIFs of recordings**, not the browser. A phone needed minutes for it; the NVR made a comparable one, about 7 minutes of three Full HD cameras at 16×, in 18 seconds on two threads. You can close the app meanwhile, and any device shows how far it is. It works with the lowest priority on half of the cores at most, one file at a time, so recording is not disturbed. H.265 clips that a browser cannot play work, too.
+- The add-on and the Docker image now contain `ffmpeg`, so they are larger. It runs only while such a file is made. Recording and playback still encode nothing. Without `ffmpeg` the browser makes the files as before.
+- **Animations in the whole app**: changing tabs, windows, menus, messages, parts of the settings, the panel of the export and zooming the timeline. They are short and cost next to nothing. **Settings → Appearance → Animations** turns them off, and so does reduced motion of the device.
+- **Fixed: a finished video or GIF of a timelapse could not be stored in Exports** behind a proxy that refuses larger requests ("HTTP 413"). The file now goes on in smaller parts.
+- Fixed: choices in the panel of the export were cut off on some phones.
+
+## [2.46.0] - 2026-12-30
+- **Export right on the timeline**, like in an editor of videos. The section has a frame with two handles; drag them and the player shows the picture at that place. The settings are beside the timeline instead of a window over it, and a click on a camera adds it or takes it away. Everything stays set after an export, and the last section comes back when you open it again.
+- **New folder Exports** in the menu of Playback. Finished videos and GIFs, also those of timelapses, wait there for you on every device. The browser makes the file and sends it to the NVR in small parts, so the NVR has almost no work with it. Users see only files whose cameras they all may see.
+- **Videos and GIFs are made in the background.** You can close the panel, watch other recordings and start more of them. A small button shows how far they are and opens the list. Until now a window that was closed stopped the work.
+- **Fixed: on a computer, cameras could not be reached** when their buttons did not fit in one row. They now go on in another row.
+- **Fixed: starting a sped-up video closed its settings**, so everything had to be set again.
+
+## [2.45.0] - 2026-12-30
+- **Choose several cameras in Playback.** The button **Choose cameras** is now right beside them: tap cameras to add them or take them away. **Export** next to it goes on with just these. Until now this was hidden in a menu.
+- **A GIF or a sped-up video of any section**, 4× to 64× as fast, in **Export from – to**. Several cameras are side by side, below each other or in a grid. A preview shows the result, and two cameras chosen in it change places. The layout and order are remembered.
+- **Download all** gets the files of all chosen cameras with one click.
+- The export of several cameras begins with the section that covers the current clips of all of them, not only of the first one.
+- Timelapses and recordings are now saved by the same code. Nothing changes in the window of the timelapse.
+
+## [2.44.0] - 2026-12-30
+- **Fixed: at 16× a camera could stand still and then run off.** Whole clips of several cameras were too much for the decoder of the computer, mostly those with 25 pictures a second. The browser says so only after seconds, and until then the time of the clip goes on without a picture. Now the player looks at the pictures themselves, and gives the decoder less to do after 0.3 seconds. The worst of several tests with five cameras at 16× on three processor cores:
+
+  | | Before | Now |
+  | :--- | :--- | :--- |
+  | Longest time without a new picture | 2.3 s | 0.9 s |
+  | A camera was off from the others by up to | 35 s of the recording | 9 s |
+- **One camera that cannot be decoded no longer stops the others.** It changes to its keyframes at once, right where the others are.
+- A camera that stays behind is brought back sooner. At 16× no browser can play faster to catch up, so it was off by up to 24 seconds of the recording before.
+- What the computer can do is remembered for 7 days instead of 6 hours, so it is not tried again every day.
+- The clock goes slower for a moment instead of standing still when the cameras are not in step.
+- Access for debugging also tells how long a picture stood still.
+
+## [2.43.0] - 2026-12-29
+- **16× is smooth again where that is possible.** The player finds out how much the line and the device can manage, and plays every picture of as many cameras as it can, beginning with those that need the least. In a test with two cameras of 15 pictures a second one of them showed 29 instead of 2 pictures a second, without waiting any longer. The second one follows after 8 seconds, once it is certain that the device can do that.
+- **The change between keyframes is much less visible.** Two pictures lay over each other nearly all the time, so whoever moved was seen twice. Now the old one is gone after a tenth of a second at most: in a test 24 instead of 81 % of the time.
+- The browser remembers for the next time what a camera sends and what the device can do.
+- **Fixed:** a line was sometimes taken for much faster than it is when a clip came out of the memory of the browser.
+
+## [2.42.0] - 2026-12-29
+- **16× with several cameras starts at once and does not stop.** What is needed first is loaded first, and nothing is loaded twice. Until now clips for later took the line from those that should play right away. In a test with five cameras at the same time:
+
+  | Line | Until all cameras play: before | now | Standing still in 10 s: before | now |
+  | :--- | :--- | :--- | :--- | :--- |
+  | 25 Mbit/s | 4.8 s | 0.6 s | 0.9 s | 0 s |
+  | 60 Mbit/s | 0.2 s | 0.2 s | 3.4 s | 0 s |
+  | 134 Mbit/s that fails for 1 s out of 7 | 0.1 s | 0.1 s | 1.1 s | 0.3 s |
+- **One camera that is late no longer stops the others.** It keeps its last picture for a moment and goes on where the others are.
+- **A slow line gets fewer pictures instead of waiting**, and more again as soon as enough is loaded ahead. Five cameras at 16× now play over 12 Mbit/s, though not without stops. Before, they did not start at all.
+- Playing that begins in the middle of a clip no longer loads what was before.
+- Less data: at a high speed 25 instead of 45 seconds are loaded ahead.
+
+## [2.41.0] - 2026-12-29
+- The filter **Animal** no longer offers cats, dogs and birds, which came with 2.40.0. The model takes a cat for a dog too often, above all in the dark. **Find similar** stays.
+
+## [2.40.0] - 2026-12-29
+- **Find similar** in the menu of a clip with an animal shows other clips in which one that looks alike was seen, mostly the same cat, also at other cameras. It compares how dark the animal is with what is around it, which costs nothing. In a test with 38 clips of a black and a tabby cat nine of ten were right. It is not offered for people, whose clothes and light change too much for that.
+- The filter **Animal** opens and offers cats, dogs and birds where they could be told apart. It is an estimate, and what is not sure stays only under Animal. A timelapse of clips can use it, too.
+- An arrow at a filter shows that there is more inside, for example the colours of vehicles.
+- After the update the clips of the last day are looked at once more, on a fast computer in a few minutes.
+
+## [2.39.0] - 2026-12-29
+- **At 16× the pictures melt into each other**, like in a timelapse. Only keyframes are played at that speed, a few a second, and instead of jumping from one to the next the old picture fades into the new one. Whole clips, which 2.38.0 tried to play, were too much for some lines and computers.
+  - In a test over a line with 30 Mbit/s a camera played without a single wait after the start, and four cameras together did so with 100 Mbit/s.
+  - The graphics card does the fading, so it is no load for the computer.
+- 8× plays whole clips where the line and the computer can keep up, and melting keyframes elsewhere.
+- **Access for debugging has two new tools**: `playback` tells how playing at a high speed went and why it waited, `clip_files` how the files of clips are made and how fast the disk reads them. Pages send the numbers only while a computer is paired.
+
+## [2.38.0] - 2026-12-29
+- **16× is smooth again, and still does not wait.** Version 2.37.0 played only a few pictures a second at that speed. Now a clip begins with these at once, and changes to the whole one as soon as it has come, usually within a second. The next clips are loaded as a whole ahead of time, so they are smooth from the beginning.
+  - In a test with a clip like those of Tapo cameras, over a line with 300 Mbit/s and a delay of 40 ms, about 70 pictures a second were shown and the longest wait for a clip was 0.08 seconds.
+  - A connection or a computer that cannot keep up with whole clips gets keyframes only, which the player finds out by itself. While saving mobile data it is always so.
+  - The same is true for 8×.
+
+## [2.37.0] - 2026-12-29
+- **16× plays without waiting**, also over a VPN, with Tapo clips and with several cameras. In a test over a line with 300 Mbit/s and a delay of 40 ms, a clip that was not loaded yet did not get through within 9 seconds; now its picture is there within 0.2 seconds and it plays to the end. Four cameras together waited 55 % of the time, now they do not wait.
+  - Only keyframes are played at 16×, and at 8× with several cameras. The picture changes a few times a second instead of being smooth. Pausing or a lower speed brings back every frame at the same moment.
+  - The NVR sends them in one go. Until now the player asked for a clip in pieces of 1 MB, each of which had to travel to the NVR and back.
+  - Less work for the browser and less data. Nothing is encoded, and the files stay as they are.
+- A clip that is opened at a high speed no longer loads its slow version first.
+
 ## [2.36.0] - 2026-12-29
 - **Timelapse of clips**: **Playback → ⋮ → Timelapse of clips** plays what was recorded on motion as a timelapse, for example a day of birds on a balcony. It can also take only clips with animals, people or vehicles, one picture in 2 to 60 seconds or one of each clip, and be saved like any other timelapse. The usual one, with a picture every hour, stays as it is.
   - The NVR only picks keyframes out of the clips. Nothing is decoded, encoded or stored, and the pictures have the full quality of the recordings.

@@ -180,3 +180,39 @@ func TestReadBoxSizes(t *testing.T) {
 		}
 	}
 }
+
+func TestShorten(t *testing.T) {
+	media := testmedia.InitWithSound()
+	for n := range 50 {
+		media = append(append(media, testmedia.Frame(n, 100)...), testmedia.Sound(n)...)
+	}
+	path := filepath.Join(t.TempDir(), "clip.mp4")
+	if err := os.WriteFile(path, media, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	f, err := os.OpenFile(path, os.O_RDWR, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	index, err := fmp4.ReadIndex(f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	index.Shorten(10) // longer than it is
+	if d := index.VideoDuration(); d != 2 {
+		t.Errorf("%.2f s", d)
+	}
+	index.Shorten(.5)
+	size, err := index.Finalize(f)
+	if err != nil || size > int64(len(media))/2 {
+		t.Fatalf("%d of %d bytes, %v", size, len(media), err)
+	}
+	if d, err := fmp4.IndexedDuration(f); err != nil || d < .5 || d > .6 {
+		t.Errorf("%.2f s, %v", d, err)
+	}
+	index.Shorten(-5)
+	if d := index.VideoDuration(); d <= 0 {
+		t.Error("nothing is left")
+	}
+}

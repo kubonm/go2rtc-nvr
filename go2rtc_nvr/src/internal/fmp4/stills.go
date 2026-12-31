@@ -6,6 +6,7 @@ import (
 	"io"
 	"math"
 	"os"
+	"slices"
 )
 
 // Stills is a video of single pictures from many clips. Each picture is a keyframe
@@ -74,27 +75,79 @@ func (s *Stills) Size() int64 { return s.payload }
 // far as somebody asks for them. The reader has to be closed.
 func (s *Stills) Open(fps int) *StillsReader {
 	id := s.index.init.VideoTrackID
-	scale, samples := uint64(s.index.timescale(id)), s.index.tracks[id]
-	timed := &Index{init: s.index.init, tracks: map[uint32][]indexedSample{id: make([]indexedSample, len(samples))}}
-	for i, sample := range samples {
-		sample.dt = uint64(i) * scale / uint64(fps)
-		sample.duration = uint32(scale / uint64(fps))
-		timed.tracks[id][i] = sample
+	scale := uint64(s.index.timescale(id))
+	samples := slices.Clone(s.index.tracks[id])
+	for i := range samples {
+		samples[i].dt = uint64(i) * scale / uint64(fps)
+		samples[i].duration = uint32(scale / uint64(fps))
 	}
-	head := bytes.Clone(s.index.init.Ftyp)
-	moov := timed.moov() // its length does not depend on the places in it
-	_ = moveChunks(moov, math.MaxInt64, int64(len(head)+len(moov)+largeHeader))
-	head = append(head, moov...)
-	head = binary.BigEndian.AppendUint32(head, 1) // size follows as 64 bits
-	head = append(head, "mdat"...)
-	head = binary.BigEndian.AppendUint64(head, uint64(largeHeader+s.payload))
-
+	head := pictureHead(s.index.init, samples, s.payload)
 	r := &StillsReader{}
 	r.list = append(r.list, io.NewSectionReader(bytesAt(head), 0, int64(len(head))))
 	for i, place := range s.places {
 		r.list = append(r.list, io.NewSectionReader(lazyFile{r, s.files[i]}, place.From, place.To-place.From))
 	}
 	return r
+}
+
+// pictureHead is everything in front of the pictures, whose places are counted from
+// the first one.
+func pictureHead(init *InitSegment, samples []indexedSample, payload int64) []byte {
+	x := &Index{init: init, tracks: map[uint32][]indexedSample{init.VideoTrackID: samples}}
+	head := bytes.Clone(init.Ftyp)
+	moov := x.moov() // its length does not depend on the places in it
+	_ = moveChunks(moov, math.MaxInt64, int64(len(head)+len(moov)+largeHeader))
+	head = append(head, moov...)
+	head = binary.BigEndian.AppendUint32(head, 1) // size follows as 64 bits
+	head = append(head, "mdat"...)
+	return binary.BigEndian.AppendUint64(head, uint64(largeHeader+payload))
+}
+
+// Light returns the clip with nothing but its keyframes, each at its time, so it is as
+// long as the whole clip. For a fast playback that is all that can be seen, and it
+// takes a fraction of the data and of the work of a decoder. A line that is too slow
+// even for them gets every second one, or every third and so on, and the first. Who
+// begins in the middle, so many seconds from the start, gets nothing from before: the
+// picture of that moment stands for all of them, so that it is the first to come. It
+// also returns how many pictures the whole clip has.
+func Light(f *os.File, every int, from float64) (light io.ReadSeeker, pictures int, err error) {
+	x, err := ReadPictures(f)
+	if err != nil {
+		return nil, 0, err
+	}
+	all := x.tracks[x.init.VideoTrackID]
+	last := all[len(all)-1]
+	end := last.dt + uint64(last.duration)
+	begin := uint64(max(from, 0) * float64(x.timescale(x.init.VideoTrackID)))
+	var samples []indexedSample
+	r, payload, n := &parts{list: []*io.SectionReader{nil}}, int64(0), 0
+	for _, s := range all {
+		if !s.keyframe() {
+			continue
+		}
+		if s.dt <= begin && len(samples) > 0 { // instead of the one before
+			r.list, samples, payload, n = r.list[:1], samples[:0], 0, 0
+		}
+		if n++; (n-1)%max(every, 1) != 0 {
+			continue
+		}
+		r.list = append(r.list, io.NewSectionReader(f, s.pos, int64(s.size)))
+		s.compositionOffset, s.pos = 0, payload
+		payload += int64(s.size)
+		samples = append(samples, s)
+	}
+	if len(samples) == 0 {
+		return nil, 0, ErrNoVideo
+	}
+	samples[0].dt = 0
+	for i := range samples[1:] { // each is seen until the next one
+		samples[i].duration = uint32(samples[i+1].dt - samples[i].dt)
+	}
+	final := &samples[len(samples)-1]
+	final.duration = uint32(min(end-final.dt, math.MaxUint32))
+	head := pictureHead(x.init, samples, payload)
+	r.list[0] = io.NewSectionReader(bytesAt(head), 0, int64(len(head)))
+	return r, len(all), nil
 }
 
 // StillsReader reads the video. Only one clip is open at a time.

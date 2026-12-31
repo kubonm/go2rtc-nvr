@@ -6,6 +6,100 @@ import { openDialog } from './dialogs.js';
 
 // The newest first. A third item says who can use it.
 const NEWS = {
+  '2.61.0': [
+    ['<b>The number at Events</b> counts events in which something was recognized, not every clip.', '<b>Číslo pri Udalostiach</b> počíta udalosti, v ktorých sa niečo rozpoznalo, a nie každý klip.'],
+    ['<b>A cat at the edge of the picture</b> is taken for a person less often.', '<b>Mačka na kraji obrazu</b> sa menej často označí ako osoba.'],
+  ],
+  '2.60.0': [
+    ['<b>All cameras are seen at once again.</b> In some sizes of the window one of them slipped into the next row and left a hole.', '<b>Všetky kamery sú zase vidieť naraz.</b> Pri niektorých veľkostiach okna jedna z nich skočila do ďalšieho riadku a ostala po nej diera.'],
+  ],
+  '2.59.0': [
+    ['<b>Fewer clips without a mark.</b> When no picture of a clip shows anybody, the NVR looks into its video, too. Until now it did that only with clips of Tapo cameras.', '<b>Menej klipov bez značky.</b> Keď na obrázkoch z klipu nikto nie je, NVR sa pozrie aj do videa. Doteraz to robilo iba pri klipoch z Tapo kamier.'],
+    ['<b>Restoring an older backup</b> no longer turns off settings that did not exist when it was made.', '<b>Obnova staršej zálohy</b> už nevypne nastavenia, ktoré vtedy ešte neboli.', 'admin'],
+  ],
+  '2.58.0': [
+    ['<b>Somebody who bends down is no animal any more</b> in clips of Tapo cameras: after an animal the NVR also looks whether a person is seen later.', '<b>Zohnutý človek už nie je zviera</b> v klipoch z Tapo kamier: po náleze zvieraťa sa NVR pozrie, či o chvíľu nevidno človeka.'],
+    ['<b>Thumbnails of Tapo clips show who came,</b> not the empty place before that.', '<b>Náhľady Tapo klipov ukazujú, kto prišiel,</b> nie prázdne miesto predtým.'],
+  ],
+  '2.57.0': [
+    ['<b>Clips of Tapo cameras are recognized much better.</b> When the thumbnail shows nobody, the NVR also looks inside of the clip. You can turn that off in Settings → Recognition.', '<b>Klipy z Tapo kamier sa rozpoznávajú oveľa lepšie.</b> Keď na náhľade nikto nie je, NVR sa pozrie aj dovnútra klipu. Dá sa to vypnúť v Nastaveniach → Rozpoznávanie.'],
+    ['<b>Fewer missed cats:</b> when nothing is found, the place that moved is looked at from close up.', '<b>Menej prehliadnutých mačiek:</b> keď sa nič nenájde, miesto pohybu sa pozrie ešte raz zblízka.'],
+    ['<b>Better thumbnails.</b> The thumbnail is the picture in which somebody is seen best, not the first one.', '<b>Lepšie náhľady.</b> Náhľadom je snímka, na ktorej je niekoho vidieť najlepšie, nie prvá v poradí.'],
+  ],
+  '2.56.0': [
+    ['<b>Fewer needless clips.</b> A camera that turns night vision on or off starts no clip any more, and motion that comes back soon continues the same clip.', '<b>Menej zbytočných klipov.</b> Prepnutie kamery na nočné videnie a späť už klip nezačne a keď sa pohyb o chvíľu vráti, pokračuje ten istý klip.'],
+    ['<b>Clips in which nothing is recognized are shorter</b> and take less space. You can turn that off in Settings → Recognition.', '<b>Klipy, na ktorých sa nič nerozpozná, sú kratšie</b> a zaberú menej miesta. Dá sa to vypnúť v Nastaveniach → Rozpoznávanie.'],
+    ['<b>Suggested settings</b> in the menu of a camera now also learn from clips in which nothing was recognized.', '<b>Návrhy nastavení</b> v ponuke kamery sa učia aj z klipov, na ktorých sa nič nerozpoznalo.', 'admin'],
+  ],
+  '2.55.0': [
+    ['<b>Recognition misses less.</b> When the thumbnail shows nobody, it looks at other moments of the clip too, and the one that shows somebody becomes the thumbnail.', '<b>Rozpoznávanie menej prehliadne.</b> Keď na náhľade nikto nie je, pozrie aj iné okamihy klipu a náhľadom sa stane ten, na ktorom niekoho vidno.'],
+    ['<b>Add a missing mark</b> in the menu of a clip when somebody was missed. Statistics also have a list of learned mistakes with a picture.', '<b>Doplniť chýbajúcu značku</b> v ponuke klipu, keď sa niekto prehliadol. V Štatistikách je aj zoznam naučených omylov s obrázkom.'],
+    ['<b>A change of light alone</b>, such as the sun or a lamp, starts no clip any more. Where light matters, turn it on in Settings → Recording and motion.', '<b>Samotná zmena svetla</b>, napríklad slnko alebo lampa, už nezačne klip. Kde na svetle záleží, zapnite ju v Nastaveniach → Nahrávanie a pohyb.'],
+  ],
+  '2.54.0': [
+    ['<b>Statistics of learning</b> in Settings → Recognition: how many marks were wrong, by day and camera, and what the NVR has learned from that.', '<b>Štatistiky učenia</b> v Nastaveniach → Rozpoznávanie: koľko značiek bolo zlých podľa dní a kamier a čo sa z toho NVR naučilo.'],
+    ['The menu of a clip can say <b>This is an animal, not a person</b>, so the clip gets the right mark and the next one, too.', 'V ponuke klipu je aj <b>Toto je zviera, nie osoba</b>, takže klip dostane správnu značku a ďalší podobný tiež.'],
+  ],
+  '2.53.0': [
+    ['<b>Access for debugging</b> helps to find more: an allowed AI assistant also sees other moments of a clip, storage, exports, the log and errors of the page.', '<b>Prístup pre ladenie</b> pomôže nájsť viac: povolený AI asistent vidí aj iné okamihy klipu, úložisko, exporty, denník a chyby stránky.'],
+    ['It can also <b>correct a wrong mark</b>, such as a chair taken for a person. You can turn that off, and it is in the history.', 'Vie tiež <b>opraviť zlú značku</b>, napríklad stoličku označenú ako osobu. Dá sa to vypnúť a je to v histórii.'],
+  ],
+  '2.52.0': [
+    ['<b>Without Home Assistant</b>: https with a certificate from Let’s Encrypt that the NVR gets and renews by itself, or with your own. The README tells how.', '<b>Bez Home Assistanta</b>: https s certifikátom od Let’s Encrypt, ktorý si NVR samo vybaví aj obnoví, alebo s vlastným. Postup je v README.'],
+    ['<b>Codes from the phone</b> as a second step of the sign-in outside of Home Assistant: Settings → Your account.', '<b>Kód z mobilu</b> ako druhý krok prihlásenia mimo Home Assistanta: Nastavenia → Váš účet.'],
+  ],
+  '2.51.0': [
+    ['<b>Exports with sound</b>: a joined video at 0.5× to 2× has the sound of one camera or of all together.', '<b>Export so zvukom</b>: spoločné video 0,5× až 2× má zvuk jednej kamery alebo všetkých spolu.'],
+    ['<b>Slow motion</b> at 0.5× and 0.25×, and also 1× and 2×. The player can do 0.25×, too.', '<b>Spomalené video</b> 0,5× a 0,25×, a tiež 1× a 2×. Prehrávač vie po novom aj 0,25×.'],
+    ['<b>Cut-out and covering</b>: the frame in the corner of the preview cuts out a part of the picture, or covers a face or a window of a neighbour.', '<b>Výrez a zakrytie</b>: rámik v rohu ukážky vyreže časť obrazu alebo zakryje tvár či okno suseda.'],
+  ],
+  '2.50.0': [
+    ['<b>Search for everything</b>: the magnifier at the top finds cameras, days, “person yesterday”, “14:30”, settings, exports and the guide.', '<b>Hľadanie vo všetkom</b>: lupa hore nájde kamery, dni, „osoba včera“, „14:30“, nastavenia, exporty aj návod.'],
+    ['<b>A right click</b> on a camera, a clip, the timeline or an export opens its menu.', '<b>Pravé tlačidlo myši</b> na kamere, klipe, časovej osi alebo exporte otvorí ponuku.'],
+    ['<b>More room for the cameras</b>: they fill the window without holes, and the small arrow beside them hides the panel.', '<b>Viac miesta pre kamery</b>: vyplnia okno bez dier a malá šípka vedľa nich skryje bočné okno.'],
+    ['<b>The section for an export</b> moves as a whole when you drag its middle. A single clip goes to Exports with one tap in its menu.', '<b>Úsek na export</b> posuniete celý, keď ho chytíte za stred. Jeden klip dáte do Exportov jedným ťuknutím z jeho ponuky.'],
+  ],
+  '2.49.0': [
+    ['<b>Originals go to Exports, too</b>: choose a section and tap To Exports. Play it there and download it later.', '<b>Do Exportov ide aj originál</b>: vyberte úsek a ťuknite na Do Exportov. Prehráte ho tam a stiahnete neskôr.'],
+    ['<b>Exports can be renamed</b> in their ⋮ menu.', '<b>Exporty sa dajú premenovať</b> v ich menu ⋮.'],
+  ],
+  '2.48.0': [
+    ['<b>Exports play right in the NVR</b>, and each one has a picture. You no longer have to download them first.', '<b>Exporty sa prehrajú priamo v NVR</b> a každý má náhľad. Už ich netreba najprv sťahovať.'],
+    ['<b>Drag the edge of the panel</b> next to the cameras to make it wider or narrower. A double click makes it automatic again.', '<b>Potiahnite okraj bočného okna</b> vedľa kamier a zmeníte jeho šírku. Dvojklik ju vráti na automatickú.'],
+  ],
+  '2.47.0': [
+    ['<b>The NVR makes sped-up videos and GIFs</b> by itself, much faster than a phone. You can close the app meanwhile.', '<b>Zrýchlené videá a GIF-y vyrába samo NVR</b>, oveľa rýchlejšie ako telefón. Appku môžete medzitým zavrieť.'],
+    ['<b>Gentle animations</b> in the whole app. You can turn them off in Settings → Appearance.', '<b>Jemné animácie</b> v celej appke. Vypnúť sa dajú v Nastavenia → Vzhľad.'],
+  ],
+  '2.46.0': [
+    ['<b>Export right on the timeline</b>, like in an editor of videos: drag both ends of the section, and the settings are beside it.', '<b>Export priamo na časovej osi</b>, ako v strihovom programe: potiahnite oba konce úseku, nastavenia sú hneď vedľa.'],
+    ['<b>Videos and GIFs are made in the background</b> and wait for you in the new folder <b>Exports</b> (⋮ in Playback).', '<b>Videá a GIF-y vznikajú na pozadí</b> a čakajú na vás v novom priečinku <b>Exporty</b> (⋮ v Záznamoch).'],
+  ],
+  '2.45.0': [
+    ['<b>Choose several cameras in Playback</b> and export just these, all files at once.', '<b>V Záznamoch vyberiete viac kamier</b> a exportujete práve tie, všetky súbory naraz.'],
+    ['<b>A GIF or a sped-up video of any section</b>, with the cameras side by side or below each other in the order you like.', '<b>GIF alebo zrýchlené video z ľubovoľného úseku</b>, kamery vedľa seba alebo pod sebou v poradí, aké chcete.'],
+  ],
+  '2.44.0': [
+    ['<b>Fast playback no longer freezes and then jumps</b> when the computer cannot keep up with several cameras.', '<b>Rýchle prehrávanie už nezamŕza a neodskakuje</b>, keď počítač nestíha viac kamier naraz.'],
+  ],
+  '2.43.0': [
+    ['<b>16× is smoother:</b> cameras play every picture where that is possible, and elsewhere the change of pictures is much less visible.', '<b>16× je plynulejšie:</b> kamery, pri ktorých to ide, hrajú celé, a pri ostatných už prelínanie toľko neruší.'],
+  ],
+  '2.42.0': [
+    ['<b>16× with several cameras starts at once</b>, and one that is late no longer stops the others.', '<b>16× s viacerými kamerami nabehne hneď</b> a jedna oneskorená kamera už nezastaví ostatné.'],
+  ],
+  '2.40.0': [
+    ['<b>Find similar</b> in the menu of a clip with an animal shows other clips, mostly with the same cat.', '<b>Nájsť podobné</b> v ponuke klipu so zvieraťom ukáže ďalšie klipy, zvyčajne s tou istou mačkou.'],
+  ],
+  '2.39.0': [
+    ['<b>At 16× the pictures melt into each other</b> like in a timelapse, and nothing waits even over a slow connection.', '<b>Pri 16× sa obrázky plynulo prelínajú</b> ako v časozbere a nečaká sa ani cez pomalé pripojenie.'],
+  ],
+  '2.38.0': [
+    ['<b>16× is smooth again</b> and still does not wait. Only over a slow connection the picture changes a few times a second.', '<b>Rýchlosť 16× je opäť plynulá</b> a pritom nečaká. Iba cez pomalé pripojenie sa obraz mení niekoľkokrát za sekundu.'],
+  ],
+  '2.37.0': [
+    ['<b>16× plays without waiting,</b> also over a VPN and with several cameras. The picture then changes a few times a second.', '<b>Rýchlosť 16× hrá bez čakania,</b> aj cez VPN a s viacerými kamerami. Obraz sa pri nej mení niekoľkokrát za sekundu.'],
+  ],
   '2.36.0': [
     ['<b>Timelapse of clips:</b> Playback → ⋮ puts together what was recorded on motion, for example birds on a balcony.', '<b>Časozber z klipov:</b> Záznamy → ⋮ poskladá, čo sa nahralo pri pohybe, napríklad vtáky na balkóne.'],
     ['<b>After changing the camera</b>, Playback plays its latest recording at once.', '<b>Po prepnutí kamery</b> sa v Záznamoch hneď prehrá jej posledný záznam.'],

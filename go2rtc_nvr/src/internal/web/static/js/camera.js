@@ -10,6 +10,7 @@ import { turnable, turnables } from './ptz.js';
 
 export const modes = () => ['hybrid', 'bitrate', 'jpeg', 'continuous', 'off', 'live'].map(m => [m, t('mode_' + m)]);
 export const sounds = () => [['on', t('sound_rec_on')], ['off', t('sound_rec_off')]];
+export const lights = () => [['off', t('light_off')], ['on', t('light_on')]];
 export const intervals = () => [[60, t('tl_every_hour')], [30, t('tl_every_30')], [15, t('tl_every_15')], [-1, t('tl_never')]];
 /** How the interval that all cameras share is called. */
 export const intervalName = config => intervals().find(([n]) => n === config.defaults.timelapse_minutes)?.[1] || '';
@@ -34,6 +35,7 @@ export async function editCamera(id, onSaved = loadCameras) {
     bitrate_min_bytes: number(c.bitrate_min_bytes || 0, 0, 1e6),
     bitrate_consecutive: number(c.bitrate_consecutive || 0, 0, 15),
     jpeg_area_percent: number(c.jpeg_area_percent || 0, 0, 100, 'any'),
+    light_motion: select([['', `${t('mode_default')} (${onOff(config.defaults.light_motion === 'on').toLowerCase()})`], ...lights()], c.light_motion || ''),
     talk_stream: h('select'),
     recognize: select([['', `${t('mode_default')} (${onOff(config.defaults.recognition.enabled).toLowerCase()})`], ['on', t('state_on')], ['off', t('state_off')]], c.recognize || ''),
   };
@@ -69,7 +71,7 @@ export async function editCamera(id, onSaved = loadCameras) {
   // Settings that do nothing in the chosen mode would only confuse.
   const byMotion = [field(t('pre_buffer'), inputs.pre_buffer_seconds, t('pre_buffer_hint')), field(t('post_record'), inputs.post_record_seconds, t('post_record_hint'))];
   const bySize = [field(t('sensitivity'), inputs.bitrate_sensitivity, t('sensitivity_hint')), field(t('min_bytes'), inputs.bitrate_min_bytes, t('min_bytes_hint')), field(t('consecutive'), inputs.bitrate_consecutive, t('consecutive_hint'))];
-  const byPicture = [field(t('jpeg_area'), inputs.jpeg_area_percent, t('jpeg_area_hint'))];
+  const byPicture = [field(t('jpeg_area'), inputs.jpeg_area_percent, t('jpeg_area_hint')), h('div', { class: 'full' }, field(t('light_motion'), inputs.light_motion, t('light_motion_hint')))];
   const fine = h('details', {}, h('summary', {}, t('advanced')), h('p', { class: 'muted', style: 'padding-bottom:16px' }, t('zero_default')), h('div', { class: 'form' }, byMotion, bySize, byPicture));
   const sort = () => {
     const mode = inputs.motion_mode.value || config.defaults.motion_mode, size = ['hybrid', 'bitrate'].includes(mode), picture = ['hybrid', 'jpeg'].includes(mode);

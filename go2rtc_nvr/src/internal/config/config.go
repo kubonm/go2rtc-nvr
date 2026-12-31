@@ -34,7 +34,7 @@ const (
 )
 
 const (
-	currentVersion    = 5
+	currentVersion    = 6
 	defaultServerName = "NVR (go2rtc)"
 	defaultListenAddr = ":8090"
 	defaultDataDir    = "nvr_data"
@@ -77,6 +77,7 @@ type Defaults struct {
 	JPEGIntervalMS     int     `json:"jpeg_interval_ms"`
 	JPEGThreshold      int     `json:"jpeg_threshold"`
 	JPEGAreaPercent    float64 `json:"jpeg_area_percent"`
+	LightMotion        string  `json:"light_motion"`      // a change of light alone starts a clip: SoundOn or SoundOff
 	TimelapseMinutes   int     `json:"timelapse_minutes"` // 15, 30, 60 or TimelapseNever
 
 	Recognition Recognition `json:"recognition"`
@@ -89,6 +90,8 @@ type Recognition struct {
 	Animals  bool `json:"animals"`
 	Vehicles bool `json:"vehicles"`
 	Thorough bool `json:"thorough"` // in more pictures of each clip
+	Shorten  bool `json:"shorten"`  // a clip in which nothing is recognized ends sooner
+	Inside   bool `json:"inside"`   // of clips from Tapo folders, when the thumbnail shows nobody
 }
 
 // Camera is one recorded stream. Zero values of the tuning fields mean
@@ -112,6 +115,7 @@ type Camera struct {
 	BitrateConsecutive int     `json:"bitrate_consecutive,omitempty"`
 	JPEGAreaPercent    float64 `json:"jpeg_area_percent,omitempty"`
 	MinMotionPercent   float64 `json:"min_motion_percent,omitempty"` // smaller objects are ignored
+	LightMotion        string  `json:"light_motion,omitempty"`       // LightOn or SoundOff, "" = as in Defaults
 	Zones              []Zone  `json:"zones,omitempty"`
 	Timelapse          *bool   `json:"timelapse,omitempty"`         // nil = when there are recordings of it
 	TimelapseMinutes   int     `json:"timelapse_minutes,omitempty"` // 15, 30 or 60; 0 = as in Defaults; setting TimelapseNever clears Timelapse
@@ -144,7 +148,8 @@ type HAOptions struct {
 // Login holds the password of the owner of an NVR outside of Home Assistant.
 type Login struct {
 	Hash string `json:"hash"`
-	Key  string `json:"key"` // signs the sessions of all accounts
+	Key  string `json:"key"`            // signs the sessions of all accounts
+	Code string `json:"code,omitempty"` // secret of the codes from the phone, see web/totp.go
 }
 
 // Data is the plain configuration document as stored on disk.
@@ -173,6 +178,8 @@ type Debug struct {
 	Address string    `json:"address,omitempty"`
 	Key     string    `json:"key,omitempty"` // hash of what its cookie has to contain
 	Until   time.Time `json:"until,omitzero"`
+	Frames  bool      `json:"frames,omitempty"`  // may see pictures from inside of clips
+	Correct bool      `json:"correct,omitempty"` // may take wrong marks away
 }
 
 // Config guards Data and persists every change.
@@ -437,6 +444,7 @@ func (d *Data) Effective(cam Camera) EffectiveCamera {
 	setIfZero(&eff.BitrateMinBytes, def.BitrateMinBytes)
 	setIfZero(&eff.BitrateConsecutive, def.BitrateConsecutive)
 	setIfZero(&eff.JPEGAreaPercent, def.JPEGAreaPercent)
+	setIfZero(&eff.LightMotion, def.LightMotion)
 	setIfZero(&eff.TimelapseMinutes, def.TimelapseMinutes)
 	if cam.Timelapse != nil {
 		eff.TakesPictures = *cam.Timelapse

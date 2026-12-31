@@ -38,7 +38,13 @@ func findMoov(f io.ReadSeeker) (pos int64, err error) {
 }
 
 // ReadClip reads the sample tables of a finalized clip, but no media.
-func ReadClip(f io.ReadSeeker) (*Index, error) {
+func ReadClip(f io.ReadSeeker) (*Index, error) { return readClip(f, true) }
+
+// ReadPictures is ReadClip without the sound, which other programs may store in ways
+// that are not understood here.
+func ReadPictures(f io.ReadSeeker) (*Index, error) { return readClip(f, false) }
+
+func readClip(f io.ReadSeeker, sound bool) (*Index, error) {
 	if _, err := f.Seek(0, io.SeekStart); err != nil {
 		return nil, err
 	}
@@ -63,6 +69,9 @@ func ReadClip(f io.ReadSeeker) (*Index, error) {
 	}
 	x := NewIndex(init)
 	err = eachSampleTable(init.Moov, func(id uint32, stbl []byte) error {
+		if id != init.VideoTrackID && !sound {
+			return nil
+		}
 		samples, err := parseSampleTable(stbl)
 		x.tracks[id] = samples
 		return err

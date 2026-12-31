@@ -41,7 +41,8 @@ export async function openTuning(cameraId, name = '') {
     const percent = n => n * 100 + '%';
     return h('div', { class: 'suggestion' },
       h('div', { class: 'list-row' }, h('div', { class: 'list-main' }, h('strong', {}, title),
-        h('small', {}, t('tune_effect', { removes: s.removes, marked: res.marked, loses: s.loses, others: res.others }))), apply),
+        h('small', {}, s.empty ? t('tune_effect_empty', { removes: s.removes, empty: res.empty, loses: s.loses, shown: res.shown })
+          : t('tune_effect', { removes: s.removes, marked: res.marked, loses: s.loses, others: res.others }))), apply),
       s.zone && h('div', { class: 'zones still' }, h('img', { alt: '', src: url(path(cameraId, '/snapshot.jpg')) }),
         h('div', { class: 'zone', style: `left:${percent(s.zone.x)};top:${percent(s.zone.y)};width:${percent(s.zone.w)};height:${percent(s.zone.h)}` })));
   };

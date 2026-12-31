@@ -84,6 +84,30 @@ func (x *Index) VideoDuration() float64 {
 	return float64(trackDuration(durations(x.tracks[id]))) / float64(x.timescale(id))
 }
 
+// Shorten leaves out everything after the given second. Finalize then cuts the file.
+func (x *Index) Shorten(seconds float64) {
+	video := x.tracks[x.init.VideoTrackID]
+	if len(video) == 0 {
+		return
+	}
+	end := int64(0)
+	for id, samples := range x.tracks {
+		last := samples[0].dt + uint64(seconds*float64(x.timescale(id)))
+		n := slices.IndexFunc(samples, func(s indexedSample) bool { return s.dt > last })
+		if n == 0 && id == x.init.VideoTrackID {
+			n = 1
+		}
+		if n >= 0 {
+			samples = samples[:n]
+			x.tracks[id] = samples
+		}
+		for _, s := range samples {
+			end = max(end, s.pos+int64(s.size))
+		}
+	}
+	x.end = end
+}
+
 // HasAudio reports whether any sound was recorded.
 func (x *Index) HasAudio() bool { return len(x.tracks[x.init.AudioTrackID]) > 0 }
 

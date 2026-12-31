@@ -99,6 +99,31 @@ func TestDebugReadsOnlyWhatIsAllowed(t *testing.T) {
 	expect("a week later", get("GET", me, nvr, clips, key), 404)
 }
 
+func TestDebugLasts(t *testing.T) {
+	t.Parallel()
+	i := newIngress(t)
+	i.want("boss", users+",system-admin", "PUT", "/api/debug", `{"more":true}`, 400) // nobody is allowed
+	i.server.pairing.open(true)
+	code, key := i.server.pairing.ask("192.168.7.5", "")
+	i.want("boss", users+",system-admin", "PUT", "/api/debug", `{"code":"`+code+`","may":{"frames":true,"correct":false}}`, 200)
+	soon := time.Now().Add(time.Hour)
+	_ = i.cfg.Update(func(d *config.Data) error { d.Debug.Until = soon; return nil })
+	i.want("eve", users, "PUT", "/api/debug", `{"more":true}`, 403)
+	i.want("boss", users+",system-admin", "PUT", "/api/debug", `{"more":true}`, 200)
+	if d := i.cfg.Snapshot().Debug; time.Until(d.Until) < 6*24*time.Hour || time.Until(d.Until) > 8*24*time.Hour || !d.Frames || d.Correct || d.Address != "192.168.7.5" {
+		t.Errorf("%+v", d)
+	}
+	// The cookie of the computer would otherwise end before.
+	r := httptest.NewRequest("GET", "http://192.168.7.2/debug/state", nil)
+	r.RemoteAddr = "192.168.7.5:1"
+	r.AddCookie(&http.Cookie{Name: debugCookie, Value: key})
+	w := httptest.NewRecorder()
+	i.server.WithDebug(http.NotFoundHandler()).ServeHTTP(w, r)
+	if c := w.Result().Cookies(); w.Code != 200 || len(c) != 1 || c[0].Value != key || c[0].MaxAge < 7*24*3600 {
+		t.Errorf("%d %+v", w.Code, c)
+	}
+}
+
 func TestDebugEnds(t *testing.T) {
 	t.Parallel()
 	i := newIngress(t)

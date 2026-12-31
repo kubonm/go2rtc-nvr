@@ -89,6 +89,20 @@ func (s *Server) recordingVideo(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Content-Type", "video/mp4")
+	if every, err := strconv.Atoi(r.URL.Query().Get("light")); err == nil && every > 0 {
+		from, _ := strconv.ParseFloat(r.URL.Query().Get("from"), 64) // seconds
+		// It is small, so the player gets it at once. Asking for it piece by piece would
+		// cost a journey to the NVR and back each time, which is long over a VPN.
+		if light, pictures, err := fmp4.Light(f, every, from); err == nil {
+			w.Header().Set("X-Pictures", strconv.Itoa(pictures)) // tells the player how much work the whole clip would be
+			http.ServeContent(w, r, "", info.ModTime(), light)
+			return
+		}
+		if _, err := f.Seek(0, io.SeekStart); err != nil {
+			http.NotFound(w, r)
+			return
+		}
+	}
 	if r.URL.Query().Get("download") == "1" {
 		w.Header().Set("Content-Disposition", fmt.Sprintf("attachment; filename=%q", rec.CameraID+"_"+filepath.Base(path)))
 	} else if header := r.Header.Get("Range"); header != "" {

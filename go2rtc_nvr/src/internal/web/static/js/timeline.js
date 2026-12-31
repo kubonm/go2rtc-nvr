@@ -1,11 +1,14 @@
 // Zoomable timeline with one lane per camera, drawn on a canvas so that a day
 // with thousands of clips stays smooth even on a wall tablet.
-import { clock, clockShort, dateShort, h, thumbURL } from './util.js';
+import { clock, clockShort, dateShort, h } from './util.js';
+import { Preview } from './preview.js';
 import { t } from './i18n.js';
 import { colorOf } from './colors.js';
+import { glide, still } from './moves.js';
 
 const MINUTE = 60e3, HOUR = 3600e3, DAY = 24 * HOUR;
 const MIN_SPAN = 2 * MINUTE, MAX_SPAN = 7 * DAY;
+const HANDLE = 12; // width of the handles of a section, pixels
 const HANDS_OFF = 15e3; // the view stays where a hand has put it
 const STEPS = [5e3, 10e3, 30e3, MINUTE, 2 * MINUTE, 5 * MINUTE, 10 * MINUTE, 30 * MINUTE, HOUR, 2 * HOUR, 3 * HOUR, 6 * HOUR, 12 * HOUR, DAY];
 
@@ -14,19 +17,21 @@ export class Timeline {
   #lanes = []; #clips; #filter = () => true; #live = () => null;
   #k = 1; #names = 132; // width of the column with camera names
   range = null; // {from, to}: section chosen for export
-  #drawQueued = false; #pointers = new Map(); #gesture = null; #tipClip = undefined;
+  #drawQueued = false; #pointers = new Map(); #gesture = null;
+  #preview = new Preview(120);
   #size = 0; #drawn = ''; // the width, and where the playhead was drawn
+  #stop = () => {}; // ends a movement of the view
   #moved = -HANDS_OFF; #away = false; // moved by hand, to a place without the playhead
 
   /**
    * @param clips ClipIndex
-   * @param on {seek(ms, cameraId), scrub(ms, done), view(), range()}; a click
+   * @param on {seek(ms, cameraId), scrub(ms, done), view(), range(end, ms), shift(from)}; a click
    *   on the ruler starts as a scrub and ends as a seek
    */
   constructor(root, clips, on) {
     this.root = root; this.#clips = clips; this.on = on;
     this.canvas = h('canvas');
-    this.tip = h('div', { class: 'timeline-tip', hidden: true }, h('img', { alt: '' }), h('strong'), h('span'));
+    this.tip = h('div', { class: 'timeline-tip', hidden: true }, this.#preview.video, h('strong'), h('span'));
     root.append(this.canvas);
     document.body.append(this.tip);
     this.ctx = this.canvas.getContext('2d');
@@ -69,7 +74,27 @@ export class Timeline {
     this.draw();
   }
 
-  setView(start, span = this.span) {
+  /** The same as setView, but the eye can follow it. */
+  show(start, span = this.span) {
+    this.#stop();
+    const from = this.start, had = this.span;
+    span = Math.min(MAX_SPAN, Math.max(MIN_SPAN, span));
+    // Far away there is nothing to follow.
+    if (still() || Math.abs(start - from) > 4 * Math.max(span, had)) return this.setView(start, span);
+    this.#stop = glide(260, part => {
+      if (part === 1) return this.#view(start, span);
+      // One moment stays where it is, so that the playhead does not leave the view on the way.
+      const now = had * (span / had) ** part;
+      this.#view(from + (start - from) * (span === had ? part : (now - had) / (span - had)), now);
+    });
+  }
+
+  setView(start, span) {
+    this.#stop();
+    this.#view(start, span);
+  }
+
+  #view(start, span = this.span) {
     this.span = Math.min(MAX_SPAN, Math.max(MIN_SPAN, span));
     // Leave the present reachable, but do not get lost in the future.
     this.start = Math.min(start, Math.max(Date.now(), this.cursor) + this.span * .5 - this.span * .1);
@@ -82,10 +107,10 @@ export class Timeline {
     this.#away = !this.shows(this.cursor);
   }
 
-  zoom(factor, anchor = this.cursor) {
+  zoom(factor, anchor = this.cursor, smooth = false) {
     if (anchor < this.start || anchor > this.end) anchor = this.start + this.span / 2;
     const span = Math.min(MAX_SPAN, Math.max(MIN_SPAN, this.span * factor));
-    this.setView(anchor - (anchor - this.start) * (span / this.span), span);
+    this[smooth ? 'show' : 'setView'](anchor - (anchor - this.start) * (span / this.span), span);
   }
 
   // --- Geometry ---
@@ -192,13 +217,20 @@ export class Timeline {
     }
     if (this.range) {
       const x0 = this.#x(this.range.from), x1 = this.#x(this.range.to);
-      g.fillStyle = colors.continuous;
-      g.globalAlpha = .2;
-      g.fillRect(x0, 0, x1 - x0, height);
+      // Like in an editor of videos: what is cut off is faded, and the rest has a frame with two handles.
+      g.globalAlpha = .65;
+      g.fillStyle = color('--card-background-color');
+      g.fillRect(gutter, RULER, x0 - gutter, height - RULER);
+      g.fillRect(x1, RULER, width - x1, height - RULER);
       g.globalAlpha = 1;
-      for (const x of [x0, x1]) {
-        g.fillRect(x - 1, 0, 2, height);
-        g.beginPath(); g.roundRect(x - 5, height / 2 - 12 + RULER / 2, 10, 24, 5); g.fill();
+      g.fillStyle = colors.continuous;
+      g.fillRect(x0, RULER, x1 - x0, 2);
+      g.fillRect(x0, height - 2, x1 - x0, 2);
+      for (const [x, side] of [[x0 - HANDLE, [6, 0, 0, 6]], [x1, [0, 6, 6, 0]]]) {
+        g.fillStyle = colors.continuous;
+        g.beginPath(); g.roundRect(x, RULER, HANDLE, height - RULER, side); g.fill();
+        g.fillStyle = '#fff';
+        g.fillRect(x + HANDLE / 2 - 1, (height + RULER) / 2 - 8, 2, 16);
       }
     }
     // Playhead
@@ -252,18 +284,22 @@ export class Timeline {
       const [a, b] = [...this.#pointers.values()];
       this.#gesture = { type: 'pinch', dist: Math.max(20, Math.abs(a.x - b.x)), span: this.span, anchor: this.#ms((a.x + b.x) / 2) };
     } else if (this.#pointers.size === 1) {
-      const edge = this.#edgeAt(p.x, e.pointerType === 'mouse' ? 7 : 20);
+      const edge = this.#edgeAt(p.x, e.pointerType === 'mouse' ? 4 : 14);
       const scrub = p.y < this.#ruler || (e.pointerType === 'mouse' && Math.abs(p.x - this.#x(this.cursor)) < 5);
-      this.#gesture = { type: edge ? 'range' : scrub ? 'scrub' : 'tap', edge, x: p.x, start: this.start };
+      this.#gesture = { type: edge ? 'range' : scrub ? 'scrub' : 'tap', edge, x: p.x, start: this.start, from: !scrub && this.#inside(p.x) ? this.range.from : null };
       if (scrub && !edge) this.on.scrub(this.#ms(p.x), false);
     }
     this.#hideTip();
   }
 
+  /** Whether x is in the export section, which is moved from there. When it fills the view, the view moves instead. */
+  #inside(x) { return !!this.range && (this.range.from > this.start || this.range.to < this.end) && x > this.#x(this.range.from) && x < this.#x(this.range.to); }
+
   /** Which end of the export section is at x, if any. */
   #edgeAt(x, slack) {
     if (!this.range) return null;
-    const from = Math.abs(x - this.#x(this.range.from)), to = Math.abs(x - this.#x(this.range.to));
+    // The handles are outside of the section.
+    const from = Math.abs(x - this.#x(this.range.from) + HANDLE / 2) - HANDLE / 2, to = Math.abs(x - this.#x(this.range.to) - HANDLE / 2) - HANDLE / 2;
     if (Math.min(from, to) > slack) return null;
     return from < to || (from === to && x < this.#x(this.range.from)) ? 'from' : 'to';
   }
@@ -271,7 +307,7 @@ export class Timeline {
   #move(e) {
     const p = this.#pos(e), gesture = this.#gesture;
     if (!this.#pointers.has(e.pointerId)) {
-      if (e.pointerType === 'mouse') this.#showTip(e, p);
+      if (e.pointerType === 'mouse') { this.#showTip(e, p); this.canvas.style.cursor = this.#edgeAt(p.x, 4) ? 'ew-resize' : p.y > this.#ruler && this.#inside(p.x) ? 'grab' : ''; }
       return;
     }
     this.#pointers.set(e.pointerId, p);
@@ -285,6 +321,10 @@ export class Timeline {
     } else if (gesture.type === 'range') {
       this.on.range(gesture.edge, this.#ms(p.x));
       this.#showTip(e, p);
+    } else if (gesture.type === 'shift' || (gesture.type === 'tap' && gesture.from !== null && Math.abs(p.x - gesture.x) > 5)) {
+      gesture.type = 'shift';
+      this.canvas.classList.add('grabbing');
+      this.on.shift(gesture.from + ((p.x - gesture.x) / (this.#width - this.#gutter)) * this.span);
     } else if (gesture.type === 'scrub') {
       if (!gesture.moved && Math.abs(p.x - gesture.x) <= 3) return;
       gesture.moved = true;
@@ -323,28 +363,35 @@ export class Timeline {
     this.#movedByHand();
   }
 
-  #showTip(e, p) {
-    if (p.x < this.#gutter) return this.#hideTip();
-    const ms = this.#ms(p.x), lane = this.#laneAt(p.y) || (this.#lanes.length === 1 ? this.#lanes[0] : null);
+  /** What is under the pointer: the moment, the clip there, and whether it is beside the lanes. */
+  at(e) {
+    const p = this.#pos(e), ms = this.#ms(p.x);
+    this.#hideTip();
+    return { ms, clip: this.#clipAt(p, ms), beside: p.x < this.#gutter };
+  }
+
+  #clipAt(p, ms, lane = this.#laneAt(p.y) || (this.#lanes.length === 1 ? this.#lanes[0] : null)) {
     // A few pixels of tolerance make short clips easy to hit.
     const slack = this.span / this.#width * 3;
     const clip = lane && (this.#clips.at(lane.id, ms) || this.#clips.at(lane.id, ms + slack) || this.#clips.at(lane.id, ms - slack));
-    const visible = clip && this.#filter(clip) ? clip : null;
-    const [img, strong, span] = this.tip.children;
+    return clip && this.#filter(clip) ? clip : null;
+  }
+
+  #showTip(e, p) {
+    if (p.x < this.#gutter) return this.#hideTip();
+    const ms = this.#ms(p.x), lane = this.#laneAt(p.y) || (this.#lanes.length === 1 ? this.#lanes[0] : null);
+    const visible = this.#clipAt(p, ms, lane);
+    const [, strong, span] = this.tip.children;
     strong.textContent = clock(ms);
     span.textContent = lane ? `${lane.name}${visible ? ' · ' + t(visible.kind) : ''}` : '';
-    if (this.#tipClip !== visible) {
-      this.#tipClip = visible;
-      const thumb = visible?.has_thumb;
-      img.hidden = !thumb;
-      if (thumb) img.src = thumbURL(visible);
-      this.tip.classList.toggle('bare', !thumb);
-    }
+    // While something is dragged, the player shows the picture.
+    this.#preview.show(visible, ms, !!this.#gesture);
+    this.tip.classList.toggle('bare', !visible);
     this.tip.hidden = false;
     const half = this.tip.offsetWidth / 2 + 4;
     this.tip.style.left = Math.min(innerWidth - half, Math.max(half, e.clientX)) + 'px';
     this.tip.style.top = this.canvas.getBoundingClientRect().top - 6 + 'px';
   }
 
-  #hideTip() { this.tip.hidden = true; }
+  #hideTip() { this.tip.hidden = true; this.#preview.hide(); }
 }

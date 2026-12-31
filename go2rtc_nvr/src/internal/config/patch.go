@@ -47,6 +47,7 @@ type CameraPatch struct {
 	BitrateConsecutive *int     `json:"bitrate_consecutive"`
 	JPEGAreaPercent    *float64 `json:"jpeg_area_percent"`
 	MinMotionPercent   *float64 `json:"min_motion_percent"`
+	LightMotion        *string  `json:"light_motion"`
 	Zones              *[]Zone  `json:"zones"`
 	Timelapse          *bool    `json:"timelapse"`
 	TimelapseMinutes   *int     `json:"timelapse_minutes"` // decides about Timelapse, too
@@ -71,6 +72,7 @@ func (p CameraPatch) Apply(c *Camera) {
 	set(&c.BitrateConsecutive, p.BitrateConsecutive)
 	set(&c.JPEGAreaPercent, p.JPEGAreaPercent)
 	set(&c.MinMotionPercent, p.MinMotionPercent)
+	set(&c.LightMotion, p.LightMotion)
 	set(&c.Zones, p.Zones)
 	set(&c.TalkStream, p.TalkStream)
 	set(&c.PTZ, p.PTZ)

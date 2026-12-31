@@ -8,18 +8,12 @@ var Colors = []string{"red", "orange", "yellow", "green", "blue", "black", "grey
 // colorOf returns the colour of most of the body of a vehicle, or "" in the black
 // and white picture of a night camera. Under a street lamp there are colours.
 func colorOf(img image.Image, t Thing) string {
+	if !hasColors(img) {
+		return ""
+	}
 	b := img.Bounds()
 	at := pixels(img)
 	const n = 48
-	colored := 0
-	for i := range n * n {
-		if _, s, v := hsv(at(i%n*b.Dx()/n, i/n*b.Dy()/n)); s > 0.3 && v > 0.2 {
-			colored++
-		}
-	}
-	if colored*200 < n*n {
-		return ""
-	}
 	// The middle of the box, without the ground, the sky and most of the glass.
 	votes := map[string]int{}
 	paint, total := 0, 0
@@ -52,6 +46,19 @@ func colorOf(img image.Image, t Thing) string {
 		}
 	}
 	return best
+}
+
+// hasColors tells a picture by day, or under a lamp, from one of a night camera.
+func hasColors(img image.Image) bool {
+	b, at := img.Bounds(), pixels(img)
+	const n = 48
+	colored := 0
+	for i := range n * n {
+		if _, s, v := hsv(at(i%n*b.Dx()/n, i/n*b.Dy()/n)); s > 0.3 && v > 0.2 {
+			colored++
+		}
+	}
+	return colored*200 >= n*n
 }
 
 func hue(h float32) string {

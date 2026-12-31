@@ -42,7 +42,7 @@ func (s *Store) Keep(id string) (Recording, error) {
 	}
 
 	rec := *src
-	rec.ID, rec.folder, rec.External = "", "", false
+	rec.ID, rec.folder, rec.External, rec.Within = "", "", false, false
 	rec.Locked, rec.Source = true, id
 	rec.Stem = path.Join(config.SanitizeID(rec.CameraID), rec.StartTime.Local().Format(dateLayout),
 		rec.StartTime.Local().Format("15-04-05")+"_"+triggerTapo)
@@ -59,7 +59,8 @@ func (s *Store) Keep(id string) (Recording, error) {
 	}
 	rec.SizeBytes = size
 	if rec.HasThumb {
-		_, err := copyFile(src.foreignPath(extThumb), stemPath(base, rec.Stem, extThumb))
+		thumb, _ := s.ThumbPath(id)
+		_, err := copyFile(thumb, stemPath(base, rec.Stem, extThumb))
 		rec.HasThumb = err == nil
 	}
 	// The video comes last: without it the other files mean nothing.

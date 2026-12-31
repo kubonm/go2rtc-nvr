@@ -151,7 +151,7 @@ func TestJPEGDetector(t *testing.T) {
 		{"rain", picture(40, drops...), 0, nil, false},
 		{"person outside of the zone", picture(40, person), 0, left, false},
 	} {
-		d := NewJPEGDetector(20, 1, c.minSize, c.zones)
+		d := NewJPEGDetector(20, 1, c.minSize, false, c.zones)
 		if c, err := d.Observe(picture(40)); c.Moved || err != nil {
 			t.Fatalf("first picture: %+v err=%v", c, err)
 		}
@@ -159,13 +159,13 @@ func TestJPEGDetector(t *testing.T) {
 			t.Errorf("%s: %+v, err=%v", c.name, got, err)
 		}
 	}
-	if _, err := NewJPEGDetector(20, 1, 0, nil).Observe([]byte("junk")); err == nil {
+	if _, err := NewJPEGDetector(20, 1, 0, false, nil).Observe([]byte("junk")); err == nil {
 		t.Error("a broken picture must be reported")
 	}
 }
 
 func TestChangeIsMeasured(t *testing.T) {
-	d := NewJPEGDetector(20, 1, 0, nil)
+	d := NewJPEGDetector(20, 1, 0, false, nil)
 	_, _ = d.Observe(picture(40))
 	// 8x4 and 2x2 cells of 64x36; the larger one is in the top left corner.
 	got, err := d.Observe(picture(40, image.Rect(0, 0, 80, 40), image.Rect(600, 320, 620, 340)))

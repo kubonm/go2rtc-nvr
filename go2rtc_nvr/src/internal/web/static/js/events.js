@@ -2,18 +2,18 @@
 import { $, api, attempt, clock, dayKey, dayName, dayStart, h, icon, iconButton, kindOf, outdated, parseDay, pref, redraw, toClip, videoURL } from './util.js';
 import { t } from './i18n.js';
 import { can, inUse, onlyUsed, state } from './state.js';
+import { openView } from './back.js';
 import { tint } from './colors.js';
-import { corrections, drawKinds, shot, tagOf } from './kinds.js';
-import { openMenu } from './menu.js';
+import { drawKinds, shot, tagOf } from './kinds.js';
+import { openMenu, rightClick } from './menu.js';
 import { openCalendar } from './calendar.js';
 import { clips, groupEvents } from './clips.js';
-import { deleteList, openRecording, sides, toggleLock } from './playback.js';
+import { clipItems, openRecording, sides } from './playback.js';
 import { touchRows } from './rowtouch.js';
 import { binItem } from './bin.js';
 import { peek } from './peek.js';
-import { markFalse } from './tuning.js';
 
-const PAGE = 60;
+const PAGE = 60, MISSED = 300;
 let active = false, trigger = '', date = '', dates = [], list = [], request = 0;
 let stale = false; // there is something new, but the list is being read
 
@@ -21,16 +21,23 @@ let stale = false; // there is something new, but the list is being read
 
 let seen = 0; // time of the last visit of the user, on any device
 let marked = seen; // clips after this moment are marked as new
-let fresh = 0;
+let missed = new Map(); // id -> clip with motion since the last visit
+let earlier = false; // there are more of them
 
-function setFresh(n) {
-  fresh = n;
-  document.dispatchEvent(new CustomEvent('fresh', { detail: n }));
+/** Nobody is in it for sure. Without recognition nobody knows. */
+const empty = clip => !!clip.look && !clip.things?.length;
+
+/** The number at the tab: events like those in the list, without the ones in which nobody was recognized. */
+function tellMissed() {
+  const n = groupEvents([...missed.values()]).filter(event => !event.every(empty)).length;
+  document.dispatchEvent(new CustomEvent('fresh', { detail: n > 99 ? '99+' : n && n + (earlier ? '+' : '') }));
 }
 
 /** Tells the NVR, which passes it on to the other devices of the user. */
 function markSeen(at) {
-  setFresh(0);
+  missed.clear();
+  earlier = false;
+  tellMissed();
   api.post('api/seen', at ? { at: new Date(at).toISOString() } : {}).then(({ seen: last }) => takeSeen(last), () => {});
 }
 
@@ -39,14 +46,17 @@ function takeSeen(last) {
   const ms = Date.parse(last);
   if (!(ms > seen)) return;
   seen = ms;
-  if (!active) countFresh().catch(() => {}); // looked at on another device
+  if (!active) countMissed().catch(() => {}); // looked at on another device
 }
 
-async function countFresh() {
+async function countMissed() {
   if (!seen) return;
-  const query = onlyUsed(new URLSearchParams({ from: new Date(seen).toISOString(), trigger: 'motion', limit: 100 }));
+  const query = onlyUsed(new URLSearchParams({ from: new Date(seen).toISOString(), trigger: 'motion', limit: MISSED }));
   const { recordings } = await api.get('api/recordings?' + query);
-  if (!active) setFresh(recordings.filter(r => Date.parse(r.start_time) > seen).length);
+  if (active) return;
+  missed = new Map(recordings.map(toClip).filter(clip => clip.start > seen).map(clip => [clip.id, clip]));
+  earlier = recordings.length === MISSED;
+  tellMissed();
 }
 
 // --- List ---
@@ -92,23 +102,6 @@ const gone = new Map(); // clips deleted here, by id
 const shownAs = new WeakMap(); // element -> its clips
 const opened = new Set(); // events shown with all their clips, by the id of the first one
 
-function clipMenu(anchor, event) {
-  const [clip] = event, one = event.length === 1, motion = event.filter(c => c.trigger === 'motion');
-  const all = need => event.every(c => can(need, c.camera_id)), foreign = event.some(c => c.external);
-  const marked = motion.length > 0 && motion.every(c => c.false_alarm), locked = event.every(c => c.locked);
-  openMenu(anchor, [
-    one && { icon: 'download', label: t('download'), href: videoURL(clip, true) },
-    all('control') && { icon: locked ? 'lock-open' : 'lock', label: t(locked ? 'unlock' : foreign ? 'keep' : 'lock'), run: async () => {
-      for (const c of event) if (!!c.locked === locked) await toggleLock(c);
-      render();
-    } },
-    motion.length > 0 && all('control') && { icon: 'false-alarm', label: t('false_alarm'), checked: marked, run: async () => { await markFalse(motion, !marked); render(); } },
-    ...corrections(event),
-    '-',
-    all('delete') && !foreign && { icon: 'delete', label: t('delete'), danger: true, disabled: locked, run: () => deleteList(event) },
-  ]);
-}
-
 function render() {
   const names = new Map(state.cameras.map(c => [c.id, c.name]));
   const name = clip => names.get(clip.camera_id) || clip.camera_name;
@@ -117,7 +110,7 @@ function render() {
 
   const card = event => {
     const [first] = event, many = event.length > 1, cams = [...new Set(event.map(c => c.camera_id))];
-    const more = iconButton('dots', t('more'), () => clipMenu(more, event));
+    const more = iconButton('dots', t('more'), () => openMenu(more, clipItems(event, render)));
     const image = shot(event);
     const picture = h('button', { type: 'button', class: 'clip-card tinted', style: tint(cams), onclick: () => openRecording(cams, first.start) }, image,
       h('span', { class: 'text' }, h('span', { class: 'name' }, [...new Set(event.map(name))].join(', ')),
@@ -164,6 +157,7 @@ export function initEvents() {
     for (const clip of list) if (ids.includes(clip.id)) gone.set(clip.id, clip);
     list = list.filter(c => !ids.includes(c.id));
     if (active) render();
+    if (ids.filter(id => missed.delete(id)).length) tellMissed();
   });
   // Brought back right away, a clip returns to its place without moving the list.
   document.addEventListener('restored', ({ detail: ids }) => {
@@ -174,6 +168,7 @@ export function initEvents() {
   });
   addEventListener('scroll', catchUp, { passive: true });
   touchRows($('ev-list'), { rows: '.event', side: el => shownAs.has(el) && sides(shownAs.get(el), render) });
+  rightClick($('ev-list'), '.event', (el, anchor) => openMenu(anchor, clipItems(shownAs.get(el), render)));
   document.addEventListener('seen', ({ detail }) => takeSeen(detail));
   takeSeen(state.me.seen);
   // Until 2.12 every device remembered it by itself. On the first visit there is nothing to catch up on.
@@ -181,6 +176,15 @@ export function initEvents() {
 }
 
 export const eventsView = {
+  /** Shows the recordings of a camera, a kind and a day, of all without them. */
+  open({ cam = '', kind = '', date: day = '' }) {
+    [trigger, date] = [kind, day];
+    renderFilters();
+    $('ev-cam').value = cam;
+    if (active) return void attempt(load);
+    list = [];
+    openView('events');
+  },
   show() {
     active = true;
     marked = seen;
@@ -197,10 +201,17 @@ export const eventsView = {
   camerasChanged() { if (active) { renderFilters(); refresh(); } },
   recordingSaved(rec) {
     if (active) refresh();
-    else if (!rec) countFresh().catch(() => {});
-    else if (kindOf(rec.trigger) === 'motion') setFresh(fresh + 1);
+    else if (!rec) countMissed().catch(() => {});
+    else if (kindOf(rec.trigger) === 'motion') {
+      missed.set(rec.id, toClip(rec));
+      tellMissed();
+    }
   },
   recordingChanged(rec) {
+    if (missed.has(rec.id)) {
+      missed.set(rec.id, toClip(rec));
+      tellMissed();
+    }
     const at = list.findIndex(c => c.id === rec.id);
     if (at < 0) return;
     list[at] = toClip(rec);

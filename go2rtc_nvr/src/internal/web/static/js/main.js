@@ -1,8 +1,10 @@
 import { openView, replaceView } from './back.js';
 import { connectPanel, panelPath, setPanelPath, toggleMenu } from './ha.js';
 import { $, api, attempt, h, hideToast, icon, reload, toast } from './util.js';
+import { play } from './moves.js';
 import { t, translate } from './i18n.js';
 import { openHelp } from './help.js';
+import { openSearch } from './search.js';
 import { openMenu } from './menu.js';
 import { can, connectEvents, loadCameras, loadHealth, loadMe, state } from './state.js';
 import { initLive, liveView } from './live.js';
@@ -12,6 +14,9 @@ import { clips } from './clips.js';
 import { settingsView } from './settings.js';
 import { openWizard } from './wizard.js';
 import { showNews } from './news.js';
+import { watchErrors } from './pageerrors.js';
+
+watchErrors();
 
 const views = { live: liveView, playback: playbackView, events: eventsView, settings: settingsView };
 const each = (method, ...args) => Object.values(views).forEach(view => view[method]?.(...args));
@@ -30,11 +35,13 @@ function route() {
   if (next === current && !args.length) return;
   const changed = next !== current;
   if (changed) {
+    const before = current, order = tabs.map(btn => btn.dataset.tab);
     places.set(current, scrollY);
     views[current]?.hide();
     current = next;
     for (const btn of tabs) btn.setAttribute('aria-selected', String(btn.dataset.tab === next));
     for (const id of Object.keys(views)) $('tab-' + id).hidden = id !== next;
+    if (before) play($('tab-' + next), order.indexOf(next) > order.indexOf(before) ? 'from-right' : 'from-left');
     scrollTo(0, 0);
     renderActions();
     setPanelPath('/' + next);
@@ -76,7 +83,7 @@ function showLink(up) {
 function noAccess() {
   const { me } = state;
   if (me) document.title = $('app-name').textContent = me.server_name;
-  document.querySelector('.tabs').hidden = $('btn-more').hidden = true;
+  document.querySelector('.tabs').hidden = $('btn-more').hidden = $('btn-search').hidden = true;
   const text = !me ? 'offline' : me.old_supervisor ? 'old_supervisor' : 'no_access_hint';
   document.querySelector('main').replaceChildren(h('div', { class: 'empty' }, icon('lock'), h('h2', {}, t('no_access')), h('p', {}, t(text)),
     h('div', { class: 'chips' }, h('button', { type: 'button', class: 'btn', onclick: () => reload() }, t('try_again')),
@@ -96,6 +103,13 @@ $('btn-more').onclick = () => {
   openMenu($('btn-more'), [...items, items.length > 0 && '-',
     { icon: 'help', label: t('help'), run: () => openHelp(current) }]);
 };
+$('btn-search').onclick = openSearch;
+addEventListener('keydown', e => {
+  const key = e.key.toLowerCase(), wanted = (e.ctrlKey || e.metaKey) ? key === 'k' && !e.altKey : key === '/' && !e.target.matches?.('input, select, textarea');
+  if (!wanted || !ready || document.querySelector('dialog[open]')) return;
+  e.preventDefault();
+  openSearch();
+});
 addEventListener('hashchange', route);
 // The browser cannot point at an invalid field inside a collapsed section.
 document.addEventListener('invalid', e => { for (let box = e.target.closest('details'); box; box = box.parentElement.closest('details')) box.open = true; }, true);
@@ -108,7 +122,7 @@ document.addEventListener('health', () => { renderHeader(); each('healthChanged'
 document.addEventListener('fresh', e => {
   const badge = document.querySelector('[data-tab=events] .tab-badge');
   badge.hidden = !e.detail;
-  badge.textContent = e.detail > 99 ? '99+' : e.detail;
+  badge.textContent = e.detail;
 });
 
 translate();

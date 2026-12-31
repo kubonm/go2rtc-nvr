@@ -39,6 +39,15 @@ func TestTimelapseOfClips(t *testing.T) {
 	if x, err := fmp4.ReadClip(bytes.NewReader([]byte(video))); err != nil || x.VideoDuration() != .6 {
 		t.Errorf("the video cannot be read: %v", err)
 	}
+	// The version for a fast playback is as long as the clip and has 13 of its 125 frames.
+	light := i.want("ann", users, "GET", "/api/recordings/clip_yard/video.mp4?light=1", "", 200)
+	if x, err := fmp4.ReadClip(bytes.NewReader([]byte(light))); err != nil || x.VideoDuration() != 5 || len(x.Keyframes()) != 13 {
+		t.Errorf("the light clip: %v", err)
+	}
+	if out := i.want("boss", "system-admin", "GET", "/api/recordings/clip_hall/video.mp4?light=1", "", 200); out != "video" {
+		t.Errorf("a damaged clip is not sent as it is: %q", out)
+	}
+	i.want("ann", users, "GET", "/api/recordings/clip_cellar/video.mp4?light=1", "", 403)
 	i.want("ann", users, "GET", "/api/cameras/yard/reel"+q("-1"), "", 400)
 	i.want("ann", users, "GET", "/api/cameras/yard/reel", "", 400)
 	i.want("ann", users, "GET", "/api/cameras/cellar/reel"+q("2"), "", 403)

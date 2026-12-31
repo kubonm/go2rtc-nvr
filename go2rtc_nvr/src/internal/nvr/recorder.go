@@ -21,6 +21,10 @@ const (
 
 	// writeQueue holds roughly 15-20 s of fragments while storage is slow.
 	writeQueue = 1500
+
+	// emptyEnd is how much after the last motion stays of a clip in which nothing
+	// was recognized.
+	emptyEnd = 10 * time.Second
 )
 
 var errStorageTooSlow = errors.New("storage is too slow, recording interrupted")
@@ -37,6 +41,7 @@ type clipRecorder struct {
 
 	silent bool
 	began  time.Time
+	moved  time.Time // the last motion of a clip that ended because nothing moved
 
 	timescale       uint32
 	firstDT, lastDT uint64 // owned by the worker until the queue is closed
@@ -44,14 +49,21 @@ type clipRecorder struct {
 	failure atomic.Pointer[error]
 
 	thumbMu   sync.Mutex
-	thumb     []byte
-	thumbSize float64 // how much of the picture was not there before
+	thumb     shot
 	committed bool
-	extra     [][]byte // up to extraMax other pictures
+	extra     []shot // up to extraMax others that show the most
 	extraMax  int
-	look      func(rec *Recording, pictures [][]byte)
+	look      func(rec *Recording, pictures []shot, video string) (better []byte)
+	shorten   bool
 
 	empty motion.Scene // before the motion, nil when it is not known; owned by the worker
+}
+
+// shot is a picture taken during a clip.
+type shot struct {
+	jpeg  []byte
+	size  float64    // how much of the picture was not there before
+	where motion.Map // it changed since the last one, nil when that is not known
 }
 
 type clipParams struct {
@@ -59,9 +71,13 @@ type clipParams struct {
 	trigger              string
 	score                float64
 	thumb                []byte
-	silent               bool                                    // leaves out the sound
-	look                 func(rec *Recording, pictures [][]byte) // before the clip is saved, may be nil
-	extra                int                                     // pictures for look besides the thumbnail
+	silent               bool // leaves out the sound
+	extra                int  // pictures for look besides the thumbnail
+	shorten              bool // when look finds nothing
+
+	// look is called before the clip is saved, with the thumbnail first and the file of
+	// the video, and returns a better thumbnail or nothing. It may be nil.
+	look func(rec *Recording, pictures []shot, video string) (better []byte)
 }
 
 // startClip opens a clip beginning with frags, whose first element must be a
@@ -91,10 +107,10 @@ func startClip(store *Store, init *fmp4.InitSegment, p clipParams, frags []*fmp4
 		},
 		queue:   make(chan *fmp4.Fragment, writeQueue),
 		firstDT: first.DecodeTime,
-		thumb:   p.thumb,
+		thumb:   shot{jpeg: p.thumb},
 		silent:  p.silent,
 		began:   time.Now(),
-		look:    p.look, extraMax: p.extra,
+		look:    p.look, extraMax: p.extra, shorten: p.shorten,
 	}
 	if p.silent {
 		frags = slices.DeleteFunc(slices.Clone(frags), func(f *fmp4.Fragment) bool { return !f.IsVideo })
@@ -115,6 +131,9 @@ func (cr *clipRecorder) track(f *fmp4.Fragment) {
 		cr.rec.EndTime = f.WallTime
 	}
 }
+
+// quiet says when the last motion was, before the clip ends for lack of it.
+func (cr *clipRecorder) quiet(moved time.Time) { cr.moved = moved }
 
 // note keeps the strongest motion seen during the clip.
 func (cr *clipRecorder) note(ratio float64, c motion.Change) {
@@ -160,23 +179,25 @@ func (cr *clipRecorder) Finish() {
 
 // SetThumb keeps the thumbnail that shows the most, by the size of what is new in
 // the picture. Of equal ones it is the first.
-func (cr *clipRecorder) SetThumb(jpeg []byte, size float64) {
+func (cr *clipRecorder) SetThumb(s shot) {
 	cr.thumbMu.Lock()
 	defer cr.thumbMu.Unlock()
 	if cr.committed {
-		cr.store.AttachThumb(cr.rec.ID, jpeg) // unless it has one
-	} else if cr.thumb == nil || size > cr.thumbSize {
-		cr.thumb, jpeg, cr.thumbSize = jpeg, cr.thumb, size
-		cr.keepExtra(jpeg)
-	} else {
-		cr.keepExtra(jpeg)
+		cr.store.AttachThumb(cr.rec.ID, s.jpeg) // unless it has one
+		return
 	}
-}
-
-func (cr *clipRecorder) keepExtra(jpeg []byte) {
-	if len(jpeg) > 0 && len(cr.extra) < cr.extraMax {
-		cr.extra = append(cr.extra, jpeg)
+	if cr.thumb.jpeg == nil || s.size > cr.thumb.size {
+		s, cr.thumb = cr.thumb, s
 	}
+	if len(s.jpeg) == 0 || cr.extraMax == 0 {
+		return
+	}
+	at := slices.IndexFunc(cr.extra, func(e shot) bool { return e.size < s.size })
+	if at < 0 {
+		at = len(cr.extra)
+	}
+	cr.extra = slices.Insert(cr.extra, at, s)
+	cr.extra = cr.extra[:min(len(cr.extra), cr.extraMax)]
 }
 
 func (cr *clipRecorder) run(f *os.File, pre []*fmp4.Fragment) (Recording, error) {
@@ -217,15 +238,23 @@ func (cr *clipRecorder) run(f *os.File, pre []*fmp4.Fragment) (Recording, error)
 
 	if err == nil && cr.look != nil {
 		cr.thumbMu.Lock()
-		pictures := append([][]byte{cr.thumb}, cr.extra...)
+		pictures := append([]shot{cr.thumb}, cr.extra...)
 		cr.thumbMu.Unlock()
-		cr.look(&cr.rec, pictures)
+		if better := cr.look(&cr.rec, pictures, f.Name()); better != nil {
+			cr.thumbMu.Lock()
+			cr.thumb.jpeg = better
+			cr.thumbMu.Unlock()
+		}
 	}
 	cr.thumbMu.Lock()
 	defer cr.thumbMu.Unlock()
 	if err == nil {
 		rec := cr.rec
-		if err = commitClip(cr.base, f, index, &rec, cr.thumb); err == nil {
+		if end := cr.moved.Add(emptyEnd); cr.shorten && !cr.moved.IsZero() && end.Before(rec.EndTime) && rec.Look > 0 && len(rec.Things) == 0 {
+			index.Shorten(end.Sub(rec.StartTime).Seconds())
+			rec.EndTime = end
+		}
+		if err = commitClip(cr.base, f, index, &rec, cr.thumb.jpeg); err == nil {
 			cr.committed = true
 			cr.store.addFrom(cr.base, rec)
 			return rec, nil

@@ -26,7 +26,7 @@ import (
 
 // Somebody who looks for a mistake of the NVR needs its real data: what the clips
 // show and what was recognized in them. An administrator can let one computer of
-// the own network read that, and nothing else, for some days.
+// the own network read that for some days, and take wrong marks away.
 //
 // Until then there is no such address. The administrator opens it for a few
 // minutes, the computer asks and gets a cookie, and both sides show the same code.
@@ -167,6 +167,9 @@ func (s *Server) WithDebug(next http.Handler) http.Handler {
 			key = c.Value
 		}
 		if s.mayRead(ip, key) {
+			if _, err := r.Cookie(debugCookie); err == nil {
+				setDebugCookie(w, key) // the time may have become longer
+			}
 			mux.ServeHTTP(w, r)
 			return
 		}
@@ -175,9 +178,13 @@ func (s *Server) WithDebug(next http.Handler) http.Handler {
 			return
 		}
 		code, key := s.pairing.ask(ip.String(), key)
-		http.SetCookie(w, &http.Cookie{Name: debugCookie, Value: key, Path: debugPath, MaxAge: (debugDays + 1) * 24 * 3600, HttpOnly: true, SameSite: http.SameSiteStrictMode})
+		setDebugCookie(w, key)
 		_ = writeJSON(w, http.StatusForbidden, map[string]string{"error": "an administrator has to allow this in Settings, where the same code has to be", "code": code, "key": key})
 	})
+}
+
+func setDebugCookie(w http.ResponseWriter, key string) {
+	http.SetCookie(w, &http.Cookie{Name: debugCookie, Value: key, Path: debugPath, MaxAge: (debugDays + 1) * 24 * 3600, HttpOnly: true, SameSite: http.SameSiteStrictMode})
 }
 
 func (s *Server) mayRead(ip netip.Addr, key string) bool {
@@ -230,6 +237,9 @@ func (s *Server) cleaner() func(string) string {
 		}
 		private = append(private, srv.Username, srv.Password)
 	}
+	if s.login != nil && s.login.https != nil {
+		private = append(private, s.login.https().Names...)
+	}
 	private = slices.DeleteFunc(private, func(p string) bool { return p == "" })
 	return func(text string) string {
 		text = addresses.ReplaceAllString(text, "<address>")
@@ -269,21 +279,53 @@ func (s *Server) getDebug(w http.ResponseWriter, _ *http.Request) error {
 	if !time.Now().Before(d.Until) {
 		d = config.Debug{}
 	}
-	return ok(w, map[string]any{"open": s.pairing.isOpen(), "address": d.Address, "until": d.Until, "asked": s.pairing.recent()})
+	return ok(w, map[string]any{"open": s.pairing.isOpen(), "address": d.Address, "until": d.Until, "frames": d.Frames, "correct": d.Correct, "asked": s.pairing.recent()})
 }
 
 // updateDebug opens the address for asking, allows the computer with a code to
-// read for some days, or ends everything.
+// read for some days, changes what else it may do, lets it read for as long again from
+// now on, or ends everything.
 func (s *Server) updateDebug(w http.ResponseWriter, r *http.Request) error {
 	var in struct {
 		Open bool   `json:"open"`
+		More bool   `json:"more"`
 		Code string `json:"code"`
+		May  *struct {
+			Frames  bool `json:"frames"`
+			Correct bool `json:"correct"`
+		} `json:"may"` // both, unless it is said
 	}
 	if err := readJSON(r, &in); err != nil {
 		return err
 	}
 	if in.Open {
 		s.pairing.open(true)
+		return s.getDebug(w, r)
+	}
+	if in.More {
+		if !s.debugging() {
+			return fmt.Errorf("nobody is allowed to read: %w", config.ErrInvalid)
+		}
+		if err := s.cfg.Update(func(c *config.Data) error {
+			c.Debug.Until = time.Now().AddDate(0, 0, debugDays)
+			return nil
+		}); err != nil {
+			return err
+		}
+		s.did(r, "debug_more", s.cfg.Snapshot().Debug.Address)
+		return s.getDebug(w, r)
+	}
+	if in.May != nil && in.Code == "" {
+		if !s.debugging() {
+			return fmt.Errorf("nobody is allowed to read: %w", config.ErrInvalid)
+		}
+		if err := s.cfg.Update(func(c *config.Data) error {
+			c.Debug.Frames, c.Debug.Correct = in.May.Frames, in.May.Correct
+			return nil
+		}); err != nil {
+			return err
+		}
+		s.did(r, "debug_may", s.cfg.Snapshot().Debug.Address)
 		return s.getDebug(w, r)
 	}
 	var d config.Debug
@@ -293,7 +335,10 @@ func (s *Server) updateDebug(w http.ResponseWriter, r *http.Request) error {
 		if i < 0 {
 			return fmt.Errorf("code %q: %w", in.Code, config.ErrNotFound)
 		}
-		d = config.Debug{Address: list[i].Address, Key: list[i].key, Until: time.Now().AddDate(0, 0, debugDays)}
+		d = config.Debug{Address: list[i].Address, Key: list[i].key, Until: time.Now().AddDate(0, 0, debugDays), Frames: true, Correct: true}
+		if in.May != nil {
+			d.Frames, d.Correct = in.May.Frames, in.May.Correct
+		}
 	}
 	was := s.cfg.Snapshot().Debug.Address
 	if err := s.cfg.Update(func(c *config.Data) error { c.Debug = d; return nil }); err != nil {

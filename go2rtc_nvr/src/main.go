@@ -2,29 +2,37 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"log"
 	"net"
 	"net/http"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"runtime/debug"
 	"slices"
 	"strconv"
 	"syscall"
 	"time"
 
+	"go2rtc-nvr/internal/certs"
 	"go2rtc-nvr/internal/config"
 	"go2rtc-nvr/internal/go2rtc"
 	"go2rtc-nvr/internal/nvr"
+	"go2rtc-nvr/internal/recent"
 	"go2rtc-nvr/internal/web"
 )
 
 // version is set at build time with -ldflags "-X main.version=...".
 var version = "dev"
+
+// lastLines of the log are for the access for debugging.
+var lastLines recent.Log
 
 type flags struct {
 	config       string
@@ -37,6 +45,12 @@ type flags struct {
 	enableActive bool
 	ingressOnly  bool
 	noLogin      bool
+	httpsAddr    string
+	domain       string
+	acmeEmail    string
+	acmeURL      string
+	tlsCert      string
+	tlsKey       string
 	health       bool
 }
 
@@ -52,6 +66,12 @@ func parseFlags() flags {
 	flag.BoolVar(&f.enableActive, "enable-active", false, "Enable discovered streams that are active in go2rtc")
 	flag.BoolVar(&f.ingressOnly, "ingress-only", false, "Accept only requests from Home Assistant ingress and from this machine")
 	flag.BoolVar(&f.noLogin, "no-login", envBool("NVR_NO_LOGIN"), "Do not ask for a password, for example behind a proxy that does")
+	flag.StringVar(&f.httpsAddr, "https-addr", cmp.Or(os.Getenv("NVR_HTTPS_ADDR"), ":8443"), "Listen address for https, used with -domain or -tls-cert")
+	flag.StringVar(&f.domain, "domain", os.Getenv("NVR_DOMAIN"), "Get a certificate for this name from Let's Encrypt, whose terms you accept by that; more names are divided by commas")
+	flag.StringVar(&f.acmeEmail, "acme-email", os.Getenv("NVR_ACME_EMAIL"), "Address where Let's Encrypt may write")
+	flag.StringVar(&f.acmeURL, "acme-url", os.Getenv("NVR_ACME_URL"), "Directory of another certificate authority with ACME")
+	flag.StringVar(&f.tlsCert, "tls-cert", os.Getenv("NVR_TLS_CERT"), "File with your own certificate for https (PEM, with the chain)")
+	flag.StringVar(&f.tlsKey, "tls-key", os.Getenv("NVR_TLS_KEY"), "File with the key of your own certificate")
 	flag.BoolVar(&f.health, "health", false, "Ask the running NVR whether it works and exit")
 	flag.Parse()
 	return f
@@ -75,6 +95,7 @@ func main() {
 		}
 		return
 	}
+	log.SetOutput(io.MultiWriter(os.Stderr, &lastLines))
 	log.Printf("go2rtc-nvr %s", version)
 	if err := run(f); err != nil {
 		log.Fatal(err)
@@ -125,14 +146,19 @@ func run(f flags) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	server := web.NewServer(cfg, store, mgr, client, version)
+	server := web.NewServer(cfg, store, mgr, client, version).WithLog(&lastLines)
 	if askPassword {
 		server = server.WithLogin()
 	}
 	if f.haOptions != "" || f.ingressOnly {
 		server = server.WithHomeAssistant(!f.ingressOnly)
 	}
-	handler := server.Handler()
+	secure, err := newCerts(f, askPassword)
+	if err != nil {
+		log.Printf("https does not work: %v", err) // recording goes on
+	}
+	handler := server.WithHTTPS(secure).Handler()
+	httpsHandler := handler // without the access for debugging, which is only for the home network
 	if f.ingressOnly {
 		handler = web.IngressOnly(handler)
 	}
@@ -159,6 +185,10 @@ func run(f flags) error {
 
 	serveErr := make(chan error, 1)
 	go func() { serveErr <- srv.Serve(ln) }()
+	if secure != nil {
+		stopHTTPS := serveHTTPS(ctx, f.httpsAddr, secure, httpsHandler)
+		defer stopHTTPS()
+	}
 	select {
 	case <-ctx.Done():
 		err = nil
@@ -175,6 +205,47 @@ func run(f flags) error {
 		err = nil
 	}
 	return err
+}
+
+// newCerts returns nil when https is not wanted. Home Assistant has its own.
+func newCerts(f flags, askPassword bool) (*certs.Certs, error) {
+	if f.haOptions != "" || f.ingressOnly {
+		return nil, nil
+	}
+	c, err := certs.New(certs.Options{
+		Domains: certs.Domains(f.domain), Email: f.acmeEmail, Directory: f.acmeURL, Dir: filepath.Join(filepath.Dir(f.config), "certs"),
+		CertFile: f.tlsCert, KeyFile: f.tlsKey,
+	})
+	if err == nil && c != nil && !askPassword {
+		return nil, errors.New("not without a password: remove -no-login (NVR_NO_LOGIN)")
+	}
+	return c, err
+}
+
+// serveHTTPS runs beside the normal server. A failure does not stop the recording.
+func serveHTTPS(ctx context.Context, addr string, secure *certs.Certs, handler http.Handler) (stop func()) {
+	srv := &http.Server{
+		Handler: handler, TLSConfig: secure.TLSConfig(), ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 2 * time.Minute,
+		BaseContext: func(net.Listener) context.Context { return ctx },
+		ErrorLog:    log.New(io.Discard, "", 0), // strangers who try other names; errors of the certificate are logged by themselves
+	}
+	ln, err := net.Listen("tcp", addr)
+	if err != nil {
+		log.Printf("https does not work: %v", err)
+		return func() {}
+	}
+	log.Printf("listening with https on %s", ln.Addr())
+	go func() {
+		if err := srv.ServeTLS(ln, "", ""); !errors.Is(err, http.ErrServerClosed) {
+			log.Printf("https has ended: %v", err)
+		}
+	}()
+	go secure.Begin(ctx)
+	return func() {
+		ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+		defer cancel()
+		_ = srv.Shutdown(ctx)
+	}
 }
 
 func applyFlags(cfg *config.Config, f flags, firstStart bool) error {

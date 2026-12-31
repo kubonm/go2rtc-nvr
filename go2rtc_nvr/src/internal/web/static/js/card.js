@@ -47,7 +47,7 @@ async function loadEvents(id) {
   if (id !== current?.id) return;
   const events = groupEvents(recordings.map(toClip)).slice(0, count), today = dayStart(Date.now());
   $('events').hidden = !events.length;
-  if (!outdated($('events'), events.map(e => [e[0].id, e.length]))) return;
+  if (!outdated($('events'), events.map(e => [e[0].id, e.length, e.some(c => c.within)]))) return;
   $('events').replaceChildren(...events.map(event => [cover(event), ...event]).map(([picture, first, ...rest]) => h('button', {
     type: 'button', title: duration((Math.max(first.end, ...rest.map(c => c.end)) - first.start) / 1000), onclick: () => open(`/playback/${encodeURIComponent(id)}/${stamp(first.start, ':')}`),
   }, h('span', { class: 'shot' }, picture.has_thumb && h('img', { src: thumbURL(picture), alt: '' })),

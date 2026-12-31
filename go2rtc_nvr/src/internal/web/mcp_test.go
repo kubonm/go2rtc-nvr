@@ -3,11 +3,13 @@ package web
 import (
 	"bytes"
 	"encoding/json"
+	"go2rtc-nvr/internal/testmedia"
 	"image"
 	"image/jpeg"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -80,8 +82,8 @@ func TestMCP(t *testing.T) {
 		t.Fatalf("%d tools", len(tools))
 	}
 	for _, tool := range tools {
-		if !tool.Annotations.ReadOnlyHint {
-			t.Errorf("%s does not say that it only reads", tool.Name)
+		if changes := slices.Contains([]string{"correct_mark", "add_mark", "undo_correction"}, tool.Name); tool.Annotations.ReadOnlyHint == changes {
+			t.Errorf("%s says the opposite of what it does", tool.Name)
 		}
 	}
 	text := func(a answer) string {
@@ -100,6 +102,33 @@ func TestMCP(t *testing.T) {
 	}
 	if s := text(call("tools/call", `{"name":"list_clips","arguments":{"camera_id":"yard","hours":3}}`)); strings.Count(s, `"id"`) != 1 || !strings.Contains(s, "clip_yard") {
 		t.Errorf("clips: %s", s)
+	}
+	// What a page tells about playing can be read, but only about cameras its user may see.
+	i.want("boss", users+",system-admin", "PUT", "/api/users/ann", `{"name":"Ann","level":"none","cameras":{"yard":"view"}}`, 200)
+	report := func(camera string) string {
+		return `{"rate":16,"cameras":["` + camera + `"],"ms":9000,"waiting_ms":120,"why":{"line start light":120}}`
+	}
+	i.want("ann", users, "POST", "/api/playback", report("yard"), 200)
+	i.want("ann", users, "POST", "/api/playback", report("cellar"), 404)
+	if s := text(call("tools/call", `{"name":"playback"}`)); strings.Count(s, `"rate":16`) != 1 || !strings.Contains(s, "line start light") {
+		t.Errorf("playback: %s", s)
+	}
+	media := testmedia.Init()
+	for n := range 50 {
+		media = append(media, testmedia.Frame(n, 60)...)
+	}
+	clip := filepath.Join(i.server.store.BaseDir(), "yard", "clip.mp4")
+	if s := text(call("tools/call", `{"name":"clip_files","arguments":{"ids":["clip_yard"]}}`)); !strings.Contains(s, `"error"`) {
+		t.Errorf("a damaged file: %s", s)
+	}
+	if err := os.WriteFile(clip, media, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, ok := i.server.store.Seekable("clip_yard"); !ok {
+		t.Fatal("the clip is gone")
+	}
+	if s := text(call("tools/call", `{"name":"clip_files","arguments":{"ids":["clip_yard"]}}`)); !strings.Contains(s, `"keyframes":5`) || !strings.Contains(s, `"video_seconds":2`) {
+		t.Errorf("files: %s", s)
 	}
 	for _, wrong := range []string{
 		`{"name":"list_clips","arguments":{"hours":9999}}`, `{"name":"list_clips","arguments":{"path":"x"}}`,

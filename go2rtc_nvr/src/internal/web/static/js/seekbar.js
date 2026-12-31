@@ -1,25 +1,22 @@
 // Slider over the recording that is playing. The timeline shows a whole day, so
 // a clip of a few seconds is only a few pixels wide there.
-import { BLANK, clock, duration, h, saving, thumbURL, videoURL } from './util.js';
+import { clock, duration, h } from './util.js';
+import { Preview } from './preview.js';
 
 const MAX_SPAN = 15 * 60e3; // a longer slider would be as coarse as the timeline
 const THUMB = 16; // width of the handle
-const PREVIEW_IDLE = 5000; // then the preview gives back its memory and decoder
 const NATIVE_KEYS = ['Home', 'End', 'PageUp', 'PageDown', 'Tab'];
 
 export class SeekBar {
-  #part = null; #dragging = false; #pointer = false; #ids = []; #wanted = null; #idle = 0;
+  #part = null; #dragging = false; #pointer = false; #ids = []; #preview = new Preview();
 
   /** @param scrub (ms, done) */
   constructor(root, clips, scrub, { pictures = true } = {}) {
     this.root = root; this.clips = clips; this.pictures = pictures;
     this.input = root.querySelector('input');
     [this.elapsed, this.total] = root.querySelectorAll('span');
-    this.video = h('video', { muted: true, playsInline: true, preload: 'auto', tabIndex: -1 });
-    this.video.addEventListener('seeked', () => this.#seekPreview());
-    this.video.addEventListener('loadedmetadata', () => this.#seekPreview());
     this.time = h('span');
-    this.tip = h('output', { hidden: true }, this.video, this.time);
+    this.tip = h('output', { hidden: true }, this.#preview.video, this.time);
     this.input.parentElement.append(this.tip);
 
     const { input } = this;
@@ -89,7 +86,8 @@ export class SeekBar {
     p = Math.min(1, Math.max(0, p));
     const { start, end } = this.#part, ms = Math.min(end - 100, start + p * (end - start));
     this.time.textContent = clock(ms);
-    this.#preview(ms);
+    // Of several cameras the first one with a clip is shown.
+    this.#preview.show(this.pictures && this.#ids.map(id => this.clips.at(id, ms)).find(Boolean), ms);
     this.tip.hidden = false;
     const width = this.input.offsetWidth, half = this.tip.offsetWidth / 2, x = THUMB / 2 + p * (width - THUMB);
     this.tip.style.left = Math.max(half, Math.min(width - half, x)) + 'px';
@@ -97,38 +95,6 @@ export class SeekBar {
 
   #hideTip() {
     this.tip.hidden = true;
-    clearTimeout(this.#idle);
-    this.#idle = setTimeout(() => this.#load(null), PREVIEW_IDLE);
-  }
-
-  // The browser decodes the picture from the recording itself, so the server
-  // has nothing to do. Of several cameras the first one with a clip is shown.
-  #preview(ms) {
-    clearTimeout(this.#idle);
-    const clip = this.pictures && this.#ids.map(id => this.clips.at(id, ms)).find(Boolean);
-    this.video.hidden = !clip;
-    if (!clip) return;
-    this.#load(clip);
-    this.#wanted = (ms - clip.start) / 1000;
-    if (!this.video.seeking) this.#seekPreview();
-  }
-
-  #load(clip) {
-    const { video } = this;
-    if ((clip?.id ?? '') === (video.dataset.clip ?? '')) return;
-    this.#wanted = null;
-    video.dataset.clip = clip?.id ?? '';
-    video.poster = clip?.has_thumb ? thumbURL(clip) : BLANK;
-    // On mobile data the thumbnail of the clip has to do.
-    if (clip && !saving()) video.src = videoURL(clip);
-    else { video.removeAttribute('src'); video.load(); }
-  }
-
-  /** One seek at a time, always to the latest place. */
-  #seekPreview() {
-    if (this.#wanted === null || this.video.readyState < 1) return;
-    const to = this.#wanted;
-    this.#wanted = null;
-    if (Math.abs(this.video.currentTime - to) > .05) this.video.currentTime = to;
+    this.#preview.hide();
   }
 }

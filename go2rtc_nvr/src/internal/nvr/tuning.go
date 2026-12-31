@@ -3,6 +3,7 @@ package nvr
 import (
 	"math"
 	"math/bits"
+	"slices"
 	"time"
 
 	"go2rtc-nvr/internal/config"
@@ -17,6 +18,10 @@ const (
 	// A zone cuts off a part of the picture, so it needs more evidence.
 	zoneMinFalse  = 3
 	zoneMinOthers = 5
+	// Clips in which nothing was recognized are weaker evidence than a false alarm:
+	// somebody may have been missed. So there have to be many of both kinds.
+	emptyMin     = 20
+	emptyRemoves = 0.2 // of them at least
 
 	zoneCols, zoneRows = 16, 9 // of motion.Map
 )
@@ -26,8 +31,9 @@ type Suggestion struct {
 	Kind    string       `json:"kind"` // "size", "sensitivity" or "zone"
 	Value   float64      `json:"value,omitempty"`
 	Zone    *config.Zone `json:"zone,omitempty"`
-	Removes int          `json:"removes"` // false alarms that would not be recorded
-	Loses   int          `json:"loses"`   // other clips that would not be recorded
+	Removes int          `json:"removes"`         // false alarms that would not be recorded
+	Loses   int          `json:"loses"`           // other clips that would not be recorded
+	Empty   bool         `json:"empty,omitempty"` // from clips that show nothing, not from false alarms
 }
 
 // Tuning says what can be learned from the clips marked as false alarms.
@@ -35,6 +41,8 @@ type Tuning struct {
 	Marked      int          `json:"marked"` // false alarms the current settings would record again
 	Others      int          `json:"others"`
 	Unmeasured  int          `json:"unmeasured"` // marked, but recorded without measurements
+	Empty       int          `json:"empty"`      // clips in which nothing was recognized
+	Shown       int          `json:"shown"`      // clips in which something was
 	Suggestions []Suggestion `json:"suggestions"`
 }
 
@@ -50,31 +58,37 @@ func (m *Manager) Tuning(id string) (Tuning, error) {
 	clips := m.store.List(RecordingFilter{
 		CameraIDs: []string{id}, Trigger: triggerMotion, From: time.Now().Add(-tuningWindow),
 	})
-	return tune(cfg, noise, clips), nil
+	return tune(cfg, noise, clips, m.cfg.Recognition(id).Enabled), nil
 }
 
-func tune(cfg config.EffectiveCamera, noise float64, clips []Recording) Tuning {
+func tune(cfg config.EffectiveCamera, noise float64, clips []Recording, recognized bool) Tuning {
 	t := Tuning{Suggestions: []Suggestion{}}
 	byBitrate := cfg.MotionMode == config.ModeBitrate
 	if !byBitrate && cfg.MotionMode != config.ModeHybrid && cfg.MotionMode != config.ModeJPEG {
 		return t
 	}
-	limit := cfg.MinMotionPercent
-	value := func(r *Recording) float64 { return r.MotionSize }
+	limit, value := cfg.MinMotionPercent, measured(cfg.MotionMode)
 	if byBitrate {
 		limit = motion.ThresholdRatio(cfg.BitrateSensitivity, noise)
-		value = func(r *Recording) float64 { return r.MotionRatio }
 	}
 
-	var wrong, right []*Recording
+	var wrong, right, empty, shown []*Recording
 	for i := range clips {
 		r := &clips[i]
+		avoided := value(r) < limit || (!byBitrate && !inZones(r.MotionMap, cfg.Zones))
+		if recognized && !avoided && value(r) > 0 {
+			if len(r.Things) > 0 || r.Locked {
+				shown = append(shown, r)
+			} else if r.Look > 0 {
+				empty = append(empty, r)
+			}
+		}
 		switch {
 		case value(r) == 0:
 			if r.FalseAlarm {
 				t.Unmeasured++
 			}
-		case value(r) < limit || (!byBitrate && !inZones(r.MotionMap, cfg.Zones)):
+		case avoided:
 			// The current settings already avoid it.
 		case r.FalseAlarm:
 			wrong = append(wrong, r)
@@ -83,7 +97,21 @@ func tune(cfg config.EffectiveCamera, noise float64, clips []Recording) Tuning {
 		}
 	}
 	t.Marked, t.Others = len(wrong), len(right)
+	t.Empty, t.Shown = len(empty), len(shown)
+	t.suggest(cfg, noise, wrong, right)
+	if len(t.Suggestions) == 0 && len(empty) >= emptyMin && len(shown) >= emptyMin {
+		t.suggest(cfg, noise, empty, shown)
+		t.Suggestions = slices.DeleteFunc(t.Suggestions, func(s Suggestion) bool { return float64(s.Removes) < emptyRemoves*float64(len(empty)) })
+		for i := range t.Suggestions {
+			t.Suggestions[i].Empty = true
+		}
+	}
+	return t
+}
 
+// suggest adds changes that would have avoided the wrong clips and kept the right ones.
+func (t *Tuning) suggest(cfg config.EffectiveCamera, noise float64, wrong, right []*Recording) {
+	byBitrate, value := cfg.MotionMode == config.ModeBitrate, measured(cfg.MotionMode)
 	if s, ok := raiseLimit(wrong, right, value); ok {
 		s.Kind = "size"
 		if byBitrate {
@@ -99,7 +127,14 @@ func tune(cfg config.EffectiveCamera, noise float64, clips []Recording) Tuning {
 			t.Suggestions = append(t.Suggestions, s)
 		}
 	}
-	return t
+}
+
+// measured returns what the limit of a mode is compared with.
+func measured(mode string) func(*Recording) float64 {
+	if mode == config.ModeBitrate {
+		return func(r *Recording) float64 { return r.MotionRatio }
+	}
+	return func(r *Recording) float64 { return r.MotionSize }
 }
 
 // raiseLimit finds the lowest limit that avoids most false alarms without

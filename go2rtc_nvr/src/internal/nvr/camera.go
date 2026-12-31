@@ -96,6 +96,8 @@ type CameraWorker struct {
 
 	recorder    *clipRecorder
 	recordRetry time.Time
+	quietSince  time.Time        // the clip is over unless something moves soon, zero = it goes on
+	held        []*fmp4.Fragment // since then
 	manualHold  bool
 
 	bitrate      *motion.BitrateDetector
@@ -127,7 +129,7 @@ func NewCameraWorker(cfg config.EffectiveCamera, client *go2rtc.Client, store *S
 		ring:    fmp4.NewRingBuffer(seconds(cfg.PreBufferSeconds)),
 		subs:    make(map[*LiveSub]struct{}),
 		bitrate: motion.NewBitrateDetector(cfg.BitrateSensitivity, cfg.BitrateMinBytes, cfg.BitrateConsecutive),
-		jpeg:    motion.NewJPEGDetector(cfg.JPEGThreshold, cfg.JPEGAreaPercent, cfg.MinMotionPercent, cfg.Zones),
+		jpeg:    motion.NewJPEGDetector(cfg.JPEGThreshold, cfg.JPEGAreaPercent, cfg.MinMotionPercent, cfg.LightMotion == config.SoundOn, cfg.Zones),
 	}
 }
 
@@ -198,7 +200,7 @@ func (w *CameraWorker) UpdateConfig(cfg config.EffectiveCamera) {
 	if !slices.Equal(old.Zones, cfg.Zones) {
 		w.jpeg.Reset()
 	}
-	w.jpeg.UpdateParams(cfg.JPEGThreshold, cfg.JPEGAreaPercent, cfg.MinMotionPercent, cfg.Zones)
+	w.jpeg.UpdateParams(cfg.JPEGThreshold, cfg.JPEGAreaPercent, cfg.MinMotionPercent, cfg.LightMotion == config.SoundOn, cfg.Zones)
 	w.jpegMu.Unlock()
 
 	if restart {
@@ -263,7 +265,7 @@ func (w *CameraWorker) statusLocked() CameraStatus {
 			break
 		}
 	}
-	if w.recorder != nil {
+	if w.recorder != nil && w.quietSince.IsZero() {
 		st.Recording = true
 		st.RecordingTrigger = w.recorder.rec.Trigger
 		st.RecordingSec = w.recorder.Duration()
@@ -372,6 +374,10 @@ func (w *CameraWorker) measureLocked(f *fmp4.Fragment) {
 
 func (w *CameraWorker) recordLocked(f *fmp4.Fragment) {
 	if r := w.recorder; r != nil {
+		if !w.quietSince.IsZero() {
+			w.held = append(w.held, f)
+			return
+		}
 		if f.IsVideoKeyframe() && r.Duration() >= float64(w.cfg.MaxClipSeconds) {
 			// Rotate on a keyframe so the next clip continues without gap or overlap.
 			trigger, score := r.rec.Trigger, r.rec.MotionScore
@@ -379,12 +385,7 @@ func (w *CameraWorker) recordLocked(f *fmp4.Fragment) {
 			_ = w.startClipLocked(trigger, score, nil, []*fmp4.Fragment{f})
 			return
 		}
-		if err := r.Write(f); err != nil {
-			w.recordErr = err.Error()
-			w.recordRetry = f.WallTime.Add(recordRetryDelay)
-			w.finishClipLocked()
-			w.changed()
-		}
+		w.writeLocked(f)
 		return
 	}
 	if !f.IsVideoKeyframe() || f.WallTime.Before(w.recordRetry) {
@@ -399,6 +400,32 @@ func (w *CameraWorker) recordLocked(f *fmp4.Fragment) {
 	}
 }
 
+func (w *CameraWorker) writeLocked(f *fmp4.Fragment) bool {
+	err := w.recorder.Write(f)
+	if err != nil {
+		w.recordErr = err.Error()
+		w.recordRetry = f.WallTime.Add(recordRetryDelay)
+		w.finishClipLocked()
+		w.changed()
+	}
+	return err == nil
+}
+
+// resumeClipLocked goes on with a clip that was nearly over.
+func (w *CameraWorker) resumeClipLocked() {
+	if w.quietSince.IsZero() {
+		return
+	}
+	held := w.held
+	w.quietSince, w.held = time.Time{}, nil
+	w.recorder.quiet(time.Time{}) // it may end for another reason now
+	for _, f := range held {
+		if !w.writeLocked(f) {
+			return
+		}
+	}
+}
+
 func (w *CameraWorker) startClipLocked(trigger string, score float64, thumb []byte, frags []*fmp4.Fragment) error {
 	if w.init == nil {
 		return ErrStreamNotReady
@@ -407,15 +434,20 @@ func (w *CameraWorker) startClipLocked(trigger string, score float64, thumb []by
 		return errors.New("waiting for keyframe")
 	}
 	id := w.cfg.ID
-	tell := w.announcer(trigger)
-	extra := 0
-	if w.look != nil && w.look.cfg.Recognition(id).Thorough {
-		extra = extraPictures
+	tell, ctx := w.announcer(trigger), w.ctx
+	extra, shorten := 0, false
+	if w.look != nil && trigger == triggerMotion {
+		if what := w.look.cfg.Recognition(id); what.Enabled {
+			extra, shorten = extraPictures, what.Shorten
+		}
 	}
 	w.saving.Add(1)
 	cr, err := startClip(w.store, w.init, clipParams{
-		look:       func(rec *Recording, pictures [][]byte) { w.recognize(rec, pictures, tell) },
+		look: func(rec *Recording, pictures []shot, video string) []byte {
+			return w.recognize(ctx, rec, pictures, video, tell)
+		},
 		extra:      extra,
+		shorten:    shorten,
 		cameraID:   id,
 		cameraName: w.cfg.Name,
 		trigger:    trigger,
@@ -439,7 +471,7 @@ func (w *CameraWorker) startClipLocked(trigger string, score float64, thumb []by
 		w.goLocked(func(ctx context.Context) {
 			data, err := w.fetchJPEG(ctx)
 			if err == nil {
-				cr.SetThumb(data, 0)
+				cr.SetThumb(shot{jpeg: data})
 			}
 			tell.picture(data)
 		})
@@ -455,6 +487,7 @@ func (w *CameraWorker) finishClipLocked() {
 		w.recorder.Finish()
 		w.recorder = nil
 	}
+	w.quietSince, w.held = time.Time{}, nil
 }
 
 // clipDone runs in the recorder goroutine after the clip hit the disk.
@@ -490,6 +523,9 @@ func (w *CameraWorker) SetManualRecording(active bool) error {
 		if err := w.startClipLocked(triggerManual, 0, nil, w.ring.SnapshotFromFirstKeyframe()); err != nil {
 			return err
 		}
+	}
+	if active {
+		w.resumeClipLocked()
 	}
 	w.manualHold = active
 	if !active && w.recorder != nil && w.recorder.rec.Trigger == triggerManual {

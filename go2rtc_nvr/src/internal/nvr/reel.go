@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"math"
+	"os"
 	"slices"
 	"sync"
 	"time"
@@ -122,7 +123,7 @@ func (s *Store) reel(ctx context.Context, q ReelQuery, before, after float64) (*
 		if !ok {
 			continue // deleted meanwhile
 		}
-		index, err := readClip(path)
+		index, err := readPictures(path)
 		if err != nil {
 			out.LeftOut++
 			continue
@@ -171,6 +172,15 @@ func (s *Store) reel(ctx context.Context, q ReelQuery, before, after float64) (*
 	}
 	out.Times, out.Clips, out.Stills, out.SizeBytes = best.Times, best.Clips, best.Stills, best.Stills.Size()
 	return out, nil
+}
+
+func readPictures(path string) (*fmp4.Index, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	return fmp4.ReadPictures(f)
 }
 
 // choosePictures returns which keyframes to take between two times: one in so many

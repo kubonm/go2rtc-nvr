@@ -274,3 +274,15 @@ func TestCameraColor(t *testing.T) {
 		}
 	}
 }
+
+func TestThresholdFindsMore(t *testing.T) {
+	for _, tc := range []struct{ version, before, after int }{{5, 20, 15}, {5, 30, 30}, {6, 20, 20}, {5, 0, 15}} {
+		d := load(t, fmt.Sprintf(`{"config_version":%d,"defaults":{"jpeg_threshold":%d,"recognition":{"enabled":true,"people":true}}}`, tc.version, tc.before)).Snapshot()
+		if got := d.Defaults.JPEGThreshold; got != tc.after {
+			t.Errorf("version %d: %d became %d, want %d", tc.version, tc.before, got, tc.after)
+		}
+		if r := d.Defaults.Recognition; !r.Shorten || !r.Enabled || r.Thorough {
+			t.Errorf("recognition: %+v", r)
+		}
+	}
+}

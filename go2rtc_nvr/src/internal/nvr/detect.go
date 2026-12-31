@@ -58,7 +58,7 @@ func (w *CameraWorker) detectBitrateLocked(f *fmp4.Fragment) {
 // verifyIntervalLocked saves snapshots while a clip is being recorded: it is
 // enough to know in time that the motion goes on.
 func (w *CameraWorker) verifyIntervalLocked() time.Duration {
-	if w.recorder == nil {
+	if w.recorder == nil || !w.quietSince.IsZero() {
 		return verifyInterval
 	}
 	if w.lastVerify.Before(w.recorder.began) {
@@ -85,10 +85,11 @@ func (w *CameraWorker) triggerMotionLocked(hit motionHit) {
 	w.lastMotionAt = time.Now()
 	w.motionActive = true
 	w.motionScore = max(w.motionScore, hit.score)
+	w.resumeClipLocked()
 	if w.recorder != nil {
 		w.recorder.note(hit.ratio, hit.change)
 		if hit.thumb != nil {
-			w.recorder.SetThumb(hit.thumb, w.newInLocked(hit.change.Scene))
+			w.recorder.SetThumb(shot{hit.thumb, w.newInLocked(hit.change.Scene), hit.change.Where})
 			if w.told.waiting() {
 				tell, picture := w.told, hit.thumb
 				w.goLocked(func(context.Context) { tell.picture(picture) })
@@ -103,7 +104,7 @@ func (w *CameraWorker) triggerMotionLocked(hit motionHit) {
 		w.recorder.note(hit.ratio, hit.change)
 		if hit.thumb != nil {
 			w.recorder.empty = hit.change.Before
-			w.recorder.SetThumb(hit.thumb, w.newInLocked(hit.change.Scene))
+			w.recorder.SetThumb(shot{hit.thumb, w.newInLocked(hit.change.Scene), hit.change.Where})
 		}
 	}
 }
@@ -116,14 +117,24 @@ func (w *CameraWorker) newInLocked(scene motion.Scene) float64 {
 	return w.jpeg.Compare(w.recorder.empty, scene).Size
 }
 
-// endMotionClipLocked closes a clip once nothing moved for the post-record time.
+// endMotionClipLocked closes a clip once nothing moved for the post-record time. A
+// new clip would begin with what the ring buffer keeps from before the motion. While
+// that reaches back into this clip, it stays open: when something moves again, it
+// goes on, instead of a second clip that repeats its end.
 func (w *CameraWorker) endMotionClipLocked(now time.Time) {
 	if w.recorder == nil || w.manualHold || isContinuous(w.cfg.MotionMode) {
 		return
 	}
-	if !w.lastMotionAt.IsZero() && now.Sub(w.lastMotionAt) >= seconds(w.cfg.PostRecordSeconds) {
+	switch {
+	case w.lastMotionAt.IsZero():
+	case !w.quietSince.IsZero():
+		if w.ring.Since().After(w.quietSince) {
+			w.finishClipLocked()
+		}
+	case now.Sub(w.lastMotionAt) >= seconds(w.cfg.PostRecordSeconds):
 		w.motionActive = false
-		w.finishClipLocked()
+		w.recorder.quiet(w.lastMotionAt)
+		w.quietSince = now
 		w.changed()
 	}
 }

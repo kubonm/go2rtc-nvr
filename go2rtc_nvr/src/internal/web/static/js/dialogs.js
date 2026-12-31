@@ -2,6 +2,7 @@ import { hold } from './back.js';
 import { attempt, h, icon, iconButton, pref, toast, toastBar } from './util.js';
 import { t } from './i18n.js';
 import { pullToClose } from './pull.js';
+import { still } from './moves.js';
 
 /**
  * Opens a modal dialog. With "submit" (a label) it is a form: onSubmit may be
@@ -38,7 +39,12 @@ export function openDialog({ title, subtitle, body, submit, danger, cls = '', ac
     hold(dialog, false);
     // The toast may live in the dialog while it is open.
     if (dialog.contains(toastBar)) document.body.append(toastBar);
-    dialog.remove();
+    if (still() || dialog.classList.contains('let-go')) dialog.remove(); // that one is away already
+    else {
+      dialog.inert = true;
+      dialog.classList.add('gone');
+      setTimeout(() => dialog.remove(), 140);
+    }
     onClose?.();
   });
   document.body.append(dialog);
@@ -65,9 +71,9 @@ export function confirmDialog(title, text, submit = title) {
 export function section(id, symbol, title, state, ...content) {
   const open = new Set(pref.get('settings.open', ['cameras']));
   return h('details', {
-    class: 'card section', open: open.has(id),
+    class: 'card section', data: { id }, open: open.has(id),
     ontoggle: e => {
-      if (e.target !== e.currentTarget) return; // of a part inside
+      if (e.target !== e.currentTarget || e.target.closest('.finding')) return; // of a part inside, or opened by the search
       const now = new Set(pref.get('settings.open', ['cameras']));
       if (e.target.open) now.add(id); else now.delete(id);
       pref.set('settings.open', [...now]);

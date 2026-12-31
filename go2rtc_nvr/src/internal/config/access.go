@@ -34,6 +34,7 @@ type User struct {
 	ID      string           `json:"id"`
 	Name    string           `json:"name"`
 	Hash    string           `json:"hash,omitempty"` // of the password, only outside of Home Assistant
+	Code    string           `json:"code,omitempty"` // secret of the codes from the phone, see web/totp.go
 	Admin   bool             `json:"admin,omitempty"`
 	Level   Level            `json:"level"`             // for cameras without a level of their own
 	Cameras map[string]Level `json:"cameras,omitempty"` // by camera ID

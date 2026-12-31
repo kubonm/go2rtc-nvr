@@ -42,6 +42,16 @@ func (rb *RingBuffer) Clear() {
 	rb.frags, rb.keys = nil, nil
 }
 
+// Since is when the oldest kept fragment came, zero without any.
+func (rb *RingBuffer) Since() time.Time {
+	rb.mu.Lock()
+	defer rb.mu.Unlock()
+	if len(rb.frags) == 0 {
+		return time.Time{}
+	}
+	return rb.frags[0].WallTime
+}
+
 func (rb *RingBuffer) Push(f *Fragment) {
 	rb.mu.Lock()
 	defer rb.mu.Unlock()

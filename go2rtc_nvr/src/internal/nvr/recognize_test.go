@@ -350,7 +350,7 @@ func TestVehicleHasToMove(t *testing.T) {
 
 func TestRestBetweenOlderClips(t *testing.T) {
 	for took, want := range map[time.Duration]float64{100 * time.Millisecond: 0.7, 300 * time.Millisecond: 0.7, 2 * time.Second: 0.1} {
-		if share := took.Seconds() / (took + restAfter(took)).Seconds(); math.Abs(share-want) > 0.001 {
+		if share := took.Seconds() / (took + restAfter(took, took)).Seconds(); math.Abs(share-want) > 0.001 {
 			t.Errorf("a look of %v takes %.2f of a core, want %.2f", took, share, want)
 		}
 	}
@@ -358,7 +358,11 @@ func TestRestBetweenOlderClips(t *testing.T) {
 
 func TestTapoClipsAreRecognized(t *testing.T) {
 	changed := 0
-	note := func(Recording) { changed++ }
+	note := func(rec Recording) { // the page counts clips with somebody, so it hears of all
+		if changed++; rec.Look == 0 {
+			t.Error("told without the look")
+		}
+	}
 	r := newTapoRig(t)
 	now := time.Now().Unix()
 	name := func(ago int64) string {
@@ -381,8 +385,8 @@ func TestTapoClipsAreRecognized(t *testing.T) {
 		t.Fatal(err)
 	}
 	people := func() int { return len(r.store.List(RecordingFilter{Trigger: vision.Person})) }
-	if more := r.look.catchUp(t.Context(), note); changed == 0 || more || people() != 1 {
-		t.Errorf("%d clips with a person, want 1", people())
+	if more := r.look.catchUp(t.Context(), note); changed != 2 || more || people() != 1 {
+		t.Errorf("%d clips with a person, want 1, told of %d", people(), changed)
 	}
 	r.look.eyes = func([]byte) ([]vision.Thing, error) { t.Error("looked twice"); return nil, nil }
 	r.look.catchUp(t.Context(), func(Recording) {})
@@ -476,11 +480,11 @@ func TestCorrection(t *testing.T) {
 	}
 	m := &Manager{store: r.store, look: r.look}
 	oldest := people()[3].ID
-	changed, lesson, err := m.Correct([]string{oldest}, vision.Person)
+	changed, lesson, err := m.Correct(Correction{IDs: []string{oldest}, Kind: vision.Person, By: ByUser})
 	if err != nil || changed != 2 || len(people()) != 2 || m.Lessons() != 1 {
 		t.Fatalf("changed %d, %d left, %v", changed, len(people()), err)
 	}
-	if _, _, err := m.Correct([]string{oldest}, vision.Person); !errors.Is(err, config.ErrInvalid) {
+	if _, _, err := m.Correct(Correction{IDs: []string{oldest}, Kind: vision.Person}); !errors.Is(err, config.ErrInvalid) {
 		t.Errorf("a clip without a person: %v", err)
 	}
 	add(time.Minute, "coat")
@@ -494,12 +498,65 @@ func TestCorrection(t *testing.T) {
 	if len(again.lessons["garden"]) != 1 {
 		t.Error("it is forgotten after a restart")
 	}
-	if cam, found := m.LessonCamera(lesson); !found || cam != "garden" {
+	if cam, by, found := m.LessonCamera(lesson); by != ByUser || !found || cam != "garden" {
 		t.Errorf("the lesson is about %q", cam)
 	}
 	m.Uncorrect(lesson)
 	if n := len(people()); n != 4 || m.Lessons() != 0 {
 		t.Errorf("%d clips with a person after taking it back, want 4", n)
+	}
+
+	// The coat is a cat now, in the old clips and in the next one.
+	animals := func() []Recording { return r.store.List(RecordingFilter{Trigger: vision.Animal}) }
+	correct := func(c Correction) (int, string) {
+		t.Helper()
+		changed, id, err := m.Correct(c)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return changed, id
+	}
+	changed, lesson = correct(Correction{IDs: []string{oldest}, Kind: vision.Person, Is: vision.Animal, By: ByAssistant})
+	if changed != 2 || len(people()) != 2 || len(animals()) != 2 { // the third coat was never marked, as it was known then
+		t.Errorf("changed %d: %d people, %d animals", changed, len(people()), len(animals()))
+	}
+	add(time.Second, "coat")
+	r.look.catchUp(t.Context(), func(Recording) {})
+	if len(people()) != 2 || len(animals()) != 3 {
+		t.Errorf("the next clip: %d people, %d animals", len(people()), len(animals()))
+	}
+	cams, days := m.Learning(time.Now())
+	if len(cams) != 1 || cams[0].Kinds[vision.Person].Wrong != 2 || cams[0].Kinds[vision.Animal].Marked != 3 || len(cams[0].Mistakes) != 1 || len(days) != learningDays {
+		t.Fatalf("learning: %+v %+v", cams, days)
+	}
+	if l := cams[0].Mistakes[0]; l.By != ByAssistant || l.Is != vision.Animal || l.Clips != 2 || l.Hits != 1 || l.Last.IsZero() {
+		t.Errorf("mistake: %+v", l)
+	}
+	if n := days[learningDays-1].Marked + days[learningDays-2].Marked; n != 5 {
+		t.Errorf("%d clips in the last days", n)
+	}
+	m.Uncorrect(lesson)
+	if len(people()) != 4 || len(animals()) != 1 { // the last one was never marked as a person
+		t.Errorf("taken back: %d people, %d animals", len(people()), len(animals()))
+	}
+
+	// Somebody corrects first and says later what it is.
+	_, lesson = correct(Correction{IDs: []string{oldest}, Kind: vision.Person, By: ByUser})
+	if changed, again := correct(Correction{IDs: []string{oldest}, Kind: vision.Person, Is: vision.Animal, By: ByUser}); again != lesson || changed != 2 || len(animals()) != 3 || m.Lessons() != 1 {
+		t.Errorf("said later: %d changed, %d animals, %d lessons", changed, len(animals()), m.Lessons())
+	}
+	m.Uncorrect("")
+
+	// The clip shows a person, only the coat in it is none.
+	n := len(people())
+	if changed, _ := correct(Correction{IDs: []string{oldest}, Kind: vision.Person, Keep: true}); changed != 1 || len(people()) != n-1 || !slices.Contains(people()[len(people())-1].Things, vision.Person) || people()[len(people())-1].ID != oldest {
+		t.Errorf("kept: %d changed, %d people of %d", changed, len(people()), n)
+	}
+	for _, wrong := range []Correction{{Kind: "tree"}, {Kind: vision.Person, Is: "tree"}, {Kind: vision.Person, Is: vision.Person}, {Kind: vision.Person, Is: vision.Animal, Keep: true}, {Kind: vision.Vehicle, Is: vision.Animal}} {
+		wrong.IDs = []string{oldest}
+		if _, _, err := m.Correct(wrong); !errors.Is(err, config.ErrInvalid) {
+			t.Errorf("%+v: %v", wrong, err)
+		}
 	}
 }
 

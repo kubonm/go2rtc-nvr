@@ -2,11 +2,10 @@
 // of the clips and puts them into one video without encoding anything. Here
 // they are taken out of it one by one, so all the rest works as with pictures.
 import { api, cameraPath, h, stamp, url } from './util.js';
-import { Frames } from './frames.js';
+import { Frames, until } from './frames.js';
 
 const FPS = 10; // of the video, no matter how fast it is shown
 const PREVIEW = 1280; // wide is enough on the screen, saving takes them as they are
-const PATIENCE = 30e3;
 
 export class ReelFrames extends Frames {
   #video = null; #stop = () => {}; #queue = Promise.resolve(); #order; #query;
@@ -32,6 +31,8 @@ export class ReelFrames extends Frames {
   /** Address of the video itself, to be saved. */
   copy(fps) { return this.#address({ fps, download: 1 }); }
 
+  fork() { return new ReelFrames(this.cams[0], this.found, this.#query); }
+
   /** One after another, as there is a single video to take them from. */
   load(name, whole = false) {
     const taken = this.#queue.then(() => this.#take(name, whole)).catch(() => { this.failed = !this.closed; return null; });
@@ -55,15 +56,9 @@ export class ReelFrames extends Frames {
   }
 
   #wait(event, begin) {
-    const video = this.#video;
-    return new Promise((resolve, reject) => {
-      const done = finish => () => { clearTimeout(timer); video.removeEventListener(event, good); video.removeEventListener('error', bad); finish(); };
-      const good = done(resolve), bad = done(() => reject(new Error(event))), timer = setTimeout(bad, PATIENCE);
-      video.addEventListener(event, good);
-      video.addEventListener('error', bad);
-      this.#stop = bad;
-      begin();
-    });
+    const { done, stop } = until(this.#video, event, begin);
+    this.#stop = stop;
+    return done;
   }
 
   /** The memory of large pictures is given back at once, phones have little of it. */

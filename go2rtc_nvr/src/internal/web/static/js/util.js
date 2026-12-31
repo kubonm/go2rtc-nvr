@@ -55,8 +55,11 @@ export const wsURL = path => url(path).replace(/^http/, 'ws');
 export const below = (kind, id, rest = '') => `api/${kind}/${encodeURIComponent(id)}${rest}`;
 export const cameraPath = (id, rest) => below('cameras', id, rest);
 export const clipPath = (id, rest) => below('recordings', id, rest);
-export const thumbURL = clip => url(clipPath(clip.id, '/thumb.jpg'));
+/** A picture from inside of the clip, found later, has an address of its own: browsers keep the first one for a day. */
+export const thumbURL = clip => url(clipPath(clip.id, '/thumb.jpg' + (clip.within ? '?within=1' : '')));
 export const videoURL = (clip, download) => url(clipPath(clip.id, '/video.mp4' + (download ? '?download=1' : '')));
+/** The same clip with keyframes only, for a fast playback, or with every second one and so on, and from a second on. */
+export const lightURL = (clip, every = 1, from = 0) => url(clipPath(clip.id, `/video.mp4?light=${every}${from > 0 ? '&from=' + from.toFixed(2) : ''}`));
 
 /**
  * Draws a list again without moving what somebody is looking at: new rows may
@@ -224,6 +227,18 @@ export function duration(sec) {
 }
 export const clock = ms => { const d = new Date(ms); return `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`; };
 export const clockShort = ms => clock(ms).slice(0, 5);
+/** Without accents and capitals, so that nobody has to type them in a search. */
+export const plain = text => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+
+/** "5 min ago", for the last twelve hours. */
+export function ago(ms) {
+  const minutes = Math.floor((Date.now() - ms) / 60e3);
+  if (minutes < 0 || minutes >= 720) return '';
+  if (minutes < 1) return t('just_now');
+  if (relative?.language !== lang()) relative = { language: lang(), format: new Intl.RelativeTimeFormat(lang(), { style: 'short' }) };
+  return minutes < 60 ? relative.format.format(-minutes, 'minute') : relative.format.format(-Math.floor(minutes / 60), 'hour');
+}
+let relative = null;
 export const dayKey = ms => { const d = new Date(ms); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
 export const dayStart = ms => new Date(ms).setHours(0, 0, 0, 0);
 export const addDays = (ms, n) => { const d = new Date(ms); return d.setDate(d.getDate() + n); };

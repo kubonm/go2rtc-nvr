@@ -5,6 +5,7 @@ import (
 	"compress/gzip"
 	"crypto/sha256"
 	"embed"
+	"encoding/base64"
 	"encoding/hex"
 	"io"
 	"io/fs"
@@ -30,6 +31,7 @@ type asset struct {
 	contentType string
 	etag        string
 	gz          []byte
+	policy      string // of a page
 }
 
 func newAsset(name string, raw []byte) asset {
@@ -38,7 +40,22 @@ func newAsset(name string, raw []byte) asset {
 	_, _ = zw.Write(raw)
 	_ = zw.Close()
 	sum := sha256.Sum256(raw)
-	return asset{contentTypes[path.Ext(name)], `W/"` + hex.EncodeToString(sum[:8]) + `"`, bytes.Clone(gz.Bytes())}
+	return asset{contentType: contentTypes[path.Ext(name)], etag: `W/"` + hex.EncodeToString(sum[:8]) + `"`, gz: bytes.Clone(gz.Bytes())}
+}
+
+var inline = regexp.MustCompile(`(?s)<script>(.*?)</script>`)
+
+// policyOf lets a page run only the scripts that came with it. Should somebody ever
+// smuggle one in, such as in the name of a camera, the browser refuses it. Older
+// Safaris do not count a WebSocket of the same address as their own.
+func policyOf(page []byte) string {
+	scripts := "'self'"
+	for _, m := range inline.FindAllSubmatch(page, -1) {
+		sum := sha256.Sum256(m[1])
+		scripts += " 'sha256-" + base64.StdEncoding.EncodeToString(sum[:]) + "'"
+	}
+	return "default-src 'self'; script-src " + scripts + "; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; " +
+		"media-src 'self' data: blob:; connect-src 'self' ws: wss: data: blob:; object-src 'none'; base-uri 'self'; form-action 'self'"
 }
 
 var linked = regexp.MustCompile(`(href|src)="((?:js/)?[\w-]+\.(?:css|js))"`)
@@ -85,7 +102,11 @@ func staticHandler() http.Handler {
 		if path.Ext(name) == ".html" {
 			raw = linked.ReplaceAll(raw, []byte(`$1="`+version+`$2"`))
 		}
-		assets[name] = newAsset(name, raw)
+		a := newAsset(name, raw)
+		if path.Ext(name) == ".html" {
+			a.policy = policyOf(raw)
+		}
+		assets[name] = a
 	}
 
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -108,7 +129,9 @@ func staticHandler() http.Handler {
 		}
 		h := w.Header()
 		h.Set("Content-Type", a.contentType)
-		h.Set("X-Content-Type-Options", "nosniff")
+		if a.policy != "" {
+			h.Set("Content-Security-Policy", a.policy)
+		}
 		h.Set("Cache-Control", cache)
 		h.Set("ETag", a.etag)
 		h.Set("Vary", "Accept-Encoding")

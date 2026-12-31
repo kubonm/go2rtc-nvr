@@ -366,6 +366,11 @@ func (s *Store) VideoPath(id string) (string, Recording, bool) {
 
 func (s *Store) ThumbPath(id string) (string, bool) {
 	p, rec, ok := s.file(id, extThumb)
+	if rec.Within {
+		if within := s.withinPath(id); exists(within) {
+			p = within
+		}
+	}
 	return p, ok && rec.HasThumb
 }
 

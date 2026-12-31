@@ -4,22 +4,22 @@
 // Cards are kept between updates, so a changed filter or a started recording
 // never interrupts the running video.
 import {
-  $, api, attempt, cameraPath, clock, clockShort, dayName, dayStart, debounce, duration, h, icon, iconButton, keepAwake, outdated, pref, pressed, redraw, request, saveBlob, saving, setIcon, stamp, toast, toClip,
+  $, ago, api, attempt, cameraPath, clock, clockShort, dayName, dayStart, debounce, duration, h, icon, iconButton, keepAwake, outdated, pref, pressed, redraw, request, saveBlob, saving, setIcon, stamp, toast, toClip,
 } from './util.js';
 import { PAINT, shot, tagOf, vehicleName } from './kinds.js';
 import { t } from './i18n.js';
 import { can, onlyUsed, state, loadCameras, updateCamera } from './state.js';
 import { allColors, cameraChip, colorOf, tint } from './colors.js';
 import { LivePlayer } from './liveplayer.js';
-import { openMenu } from './menu.js';
-import { openRecording, sides } from './playback.js';
+import { openMenu, rightClick } from './menu.js';
+import { clipItems, openRecording, sides } from './playback.js';
 import { touchRows } from './rowtouch.js';
 import { editCamera } from './camera.js';
 import { showNotAdded } from './settings.js';
 import { openWizard } from './wizard.js';
 import { groupEvents } from './clips.js';
 import { openOrder } from './order.js';
-import { Stage, arrange, oneColumn, phone, scrollerOf } from './stage.js';
+import { Stage, arrange, oneColumn, phone, place, scrollerOf } from './stage.js';
 import { Zoom } from './zoom.js';
 import { sound, unlock } from './sound.js';
 import { Talk } from './talk.js';
@@ -34,7 +34,8 @@ import { openStatus } from './status.js';
 import { problem } from './problems.js';
 
 const SEARCH_FROM = 13; // fewer cameras are found faster by eye
-const MIN_WIDTH = 300; // smaller pictures are scrolled instead
+const MIN_WIDTH = 300; // of a picture where they are scrolled
+const LEAST = 160; // down to which they get smaller, so that all are seen at once
 const GAP = 4;
 
 const cards = new Map(); // camera id -> card
@@ -219,6 +220,7 @@ class Card {
   player = null; forcedHD = false; near = true; leaving = 0;
   taken = 0; // when the picture was that is shown until the stream plays
   asked = false; // for the one that the NVR has
+  error = ''; // until it plays again
 
   constructor(cam) {
     this.cam = cam;
@@ -298,6 +300,7 @@ class Card {
 
   showNote(status, message) {
     this.note.hidden = status === 'playing';
+    if (status !== 'connecting') { this.error = status === 'error' ? message : ''; tellOnce(); }
     if (status === 'playing') { this.still.hidden = true; return; }
     this.stored();
     this.showStill();
@@ -373,7 +376,7 @@ const view = new Stage($('tab-live'), {
     const n = $('live-grid').children.length;
     if (solo) return n ? { height: W * 9 / 16, width: arrange(1, W, H).width } : null;
     if (oneColumn() || !n) return null;
-    return cols === 'auto' ? arrange(n, W, H) : { width: W };
+    return cols === 'auto' ? arrange(n, W, H, Math.min(LEAST, W)) : { width: W };
   },
 });
 view.onFull = on => {
@@ -443,14 +446,15 @@ function layout() {
   const W = grid.offsetWidth, H = grid.offsetHeight;
   if (!n || !W) return;
   const flow = oneColumn() && !view.full; // the page scrolls, not the grid
-  let { w, cols: columns } = arrange(n, W, H);
+  const best = arrange(n, W, H, Math.min(LEAST, W));
   const fixed = !solo && cols !== 'auto' ? Math.min(cols, n) : 0;
+  let { w } = best, columns = 0; // 0: the rows that fit best
   const width = (count, space = W) => (space - GAP * (count - 1)) / count;
   let scrolls = false;
   if (flow && !solo) {
     columns = fixed || Math.max(1, Math.floor(W / 340));
     w = width(columns);
-  } else if (!solo && (fixed || w < Math.min(MIN_WIDTH, W))) {
+  } else if (!solo && (fixed || !best.fits)) {
     columns = fixed || Math.max(1, Math.floor(W / MIN_WIDTH));
     w = width(columns);
     const rows = Math.ceil(n / columns);
@@ -458,10 +462,22 @@ function layout() {
     if (scrolls) w = width(columns, W - 12);
   }
   grid.classList.toggle('scrolls', scrolls);
-  grid.style.gridTemplateColumns = `repeat(${columns}, ${Math.floor(w)}px)`;
+  place(grid, [...grid.children], columns ? null : best);
+  grid.style.gridTemplateColumns = columns ? `repeat(${columns}, ${Math.floor(w)}px)` : '';
 }
 
 // --- View ---
+
+/** What is wrong with all cameras, such as a server that does not answer, is said once instead of in each of them. */
+function tellOnce() {
+  const shown = [...cards.values()].filter(card => card.el.isConnected), error = shown[0]?.error, box = $('live-down');
+  const all = shown.length > 1 && !!error && shown.every(card => card.error === error);
+  $('live-grid').classList.toggle('down', all);
+  box.hidden = !all;
+  if (!all || !outdated(box, error, state.me.admin)) return;
+  box.replaceChildren(icon('alert'), h('span', {}, error),
+    state.me.admin && h('button', { type: 'button', class: 'btn tonal small', onclick: () => { const [card] = [...cards.values()].filter(x => x.el.isConnected); openStatus(card.cam, () => card.player); } }, t('status')) || '');
+}
 
 function render() {
   if (solo && !soloCam()) solo = ''; // it was removed
@@ -486,6 +502,7 @@ function render() {
     if (solo) card.video.muted = silent();
     card.sync();
   });
+  tellOnce();
   $('live-empty').hidden = list.length > 0;
   $('live-wizard').hidden = $('live-discover').hidden = !state.me.admin;
   $('recent-list').parentElement.hidden = !can('view', solo || undefined);
@@ -568,7 +585,7 @@ const loadRecent = debounce(async () => {
     if (dayStart(first.start) !== day) { day = dayStart(first.start); nodes.push(h('div', { class: 'hour' }, dayName(day))); }
     const row = h('button', { type: 'button', class: 'clip' + (solo ? '' : ' named tinted'), style: !solo && tint(cams), data: { clip: first.id }, onclick: () => openRecording(cams, first.start) },
       shot(event),
-      h('span', { class: 'clip-info' }, h('strong', {}, clock(first.start)),
+      h('span', { class: 'clip-info' }, h('strong', {}, clock(first.start), h('small', { class: 'ago', data: { ms: first.start } }, ago(first.start))),
         !solo && h('div', {}, cams.map(c => names.get(c) || first.camera_name).join(', ')),
         tagOf(event)),
       event.some(c => c.locked) && h('span', { class: 'lock-mark', title: t('locked') }, icon('lock')));
@@ -618,6 +635,8 @@ export function initLive() {
   });
   $('live-ptz').onclick = () => { turning = !turning; pref.set('live.ptz', turning); renderPlayer(); };
   swipes($('live-grid'));
+  rightClick($('live-grid'), '.cam', (el, anchor) => openMenu(anchor, el.card.menu(anchor)));
+  rightClick($('recent-list'), '.clip', (el, anchor) => openMenu(anchor, clipItems(shownAs.get(el), loadRecent)));
   touchRows($('recent-list'), { rows: '.clip', side: row => shownAs.has(row) && sides(shownAs.get(row), loadRecent), canHold: () => false });
   document.addEventListener('deleted', loadRecent);
   $('ptz').querySelectorAll('[data-way]').forEach(holdable);
@@ -641,13 +660,14 @@ export function initLive() {
     if (e.detail.id === solo) renderPlayer();
   });
   document.addEventListener('saver', () => cards.forEach(card => card.sync()));
-  new ResizeObserver(() => requestAnimationFrame(layout)).observe($('live-grid'));
+  new ResizeObserver(() => requestAnimationFrame(layout)).observe($('live-grid'), { box: 'border-box' });
   new ResizeObserver(() => arrows.place()).observe($('ptz').parentElement);
   phone.addEventListener('change', () => { if (active) renderPlayer(); });
   setInterval(() => {
     if (!active || document.hidden) return;
     $('live-time').textContent = clock(Date.now());
     cards.forEach(card => card.tick());
+    for (const el of $('recent-list').querySelectorAll('.ago')) { const text = ago(Number(el.dataset.ms)); if (el.textContent !== text) el.textContent = text; }
   }, 1000);
 
   // Do not stream into a hidden tab or a locked phone.

@@ -8,6 +8,7 @@ import (
 	"maps"
 	"net/http"
 	"net/netip"
+	"slices"
 	"strings"
 	"sync"
 
@@ -271,16 +272,31 @@ func (s *Server) me(w http.ResponseWriter, r *http.Request) error {
 		"login":          s.login != nil,
 		"old_supervisor": a.unknown,
 		"server_name":    s.cfg.Snapshot().ServerName,
+		"debugging":      s.debugging(),
+		"recognizing":    s.recognizing(),
 	})
 }
 
+// recognizing tells whether anything is looked for at some camera.
+func (s *Server) recognizing() bool {
+	d := s.cfg.Snapshot()
+	return d.Defaults.Recognition.Enabled || slices.ContainsFunc(d.Cameras, func(c config.Camera) bool { return c.Enabled && c.Recognize == config.SoundOn })
+}
+
 func (s *Server) listUsers(w http.ResponseWriter, r *http.Request) error {
-	users := []config.User{}
-	for _, u := range s.cfg.Snapshot().Users {
-		u.Hash = ""
+	users, codes := []config.User{}, []string{}
+	snap := s.cfg.Snapshot()
+	if snap.Login.Code != "" {
+		codes = append(codes, ownerID)
+	}
+	for _, u := range snap.Users {
+		if u.Code != "" {
+			codes = append(codes, u.ID)
+		}
+		u.Hash, u.Code = "", ""
 		users = append(users, u)
 	}
-	return ok(w, map[string]any{"users": users, "home_assistant": s.homeAssistant, "direct": s.direct})
+	return ok(w, map[string]any{"users": users, "codes": codes, "home_assistant": s.homeAssistant, "direct": s.direct})
 }
 
 // updateUser changes the rights of a user or adds one. Outside of Home Assistant
@@ -294,13 +310,14 @@ func (s *Server) updateUser(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	u := in.User
-	u.ID, u.Hash = r.PathValue("id"), ""
+	u.ID, u.Hash, u.Code = r.PathValue("id"), "", ""
 	if s.login != nil {
 		old, exists := s.cfg.User(u.ID)
 		if accountID(u.Name) != u.ID || !validAccount(u.Name) {
 			return fmt.Errorf("user name %q: %w", u.Name, config.ErrInvalid)
 		}
-		if u.Hash = old.Hash; in.Password != "" || !exists {
+		if u.Hash, u.Code = old.Hash, old.Code; in.Password != "" || !exists {
+			u.Code = "" // the way back in for somebody who has lost the phone
 			var err error
 			if u.Hash, err = newHash(in.Password); err != nil {
 				return err

@@ -3,6 +3,7 @@ package nvr
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"log"
 	"maps"
 	"math"
@@ -16,6 +17,7 @@ import (
 
 	"go2rtc-nvr/internal/config"
 	"go2rtc-nvr/internal/motion"
+	"go2rtc-nvr/internal/render"
 	"go2rtc-nvr/internal/safefile"
 	"go2rtc-nvr/internal/vision"
 )
@@ -36,7 +38,11 @@ const (
 	mostly      = 4                  // times as many animals as people
 	enoughSeen  = 40                 // small things, then the older ones count half
 
-	extraPictures = 4 // of a clip, when it is looked at more closely
+	extraPictures = 4 // of a clip besides the thumbnail
+
+	wellSeen    = 0.65 // from which no better thumbnail is looked for, see viewOf
+	peeking     = 0.2
+	closeEnough = 0.7 // part of the picture, up to which a closer look helps
 )
 
 // Seen says what a picture shows.
@@ -44,7 +50,11 @@ type Seen struct {
 	Things       []string `json:"things,omitempty"` // vision.Person, Animal, Vehicle
 	VehicleColor string   `json:"vehicle_color,omitempty"`
 	Marks        []Mark   `json:"marks,omitempty"`
-	Look         int      `json:"look,omitempty"` // recognitionVersion that looked, also when nothing was found
+	Look         int      `json:"look,omitempty"`   // recognitionVersion that looked, also when nothing was found
+	Added        []string `json:"added,omitempty"`  // of Things, what somebody added because it was missed
+	Within       bool     `json:"within,omitempty"` // a picture from inside of the clip of a Tapo camera shows it and is its thumbnail
+
+	view float64 // how well the best of Marks is seen, only while a picture is looked at
 }
 
 func (s *Seen) add(o Seen) {
@@ -61,6 +71,16 @@ func (s *Seen) add(o Seen) {
 
 func (s *Seen) show(v vision.Thing) {
 	s.add(Seen{Things: []string{v.Kind}, VehicleColor: v.Color, Marks: []Mark{markOf(v)}})
+	s.view = max(s.view, viewOf(v))
+}
+
+// viewOf says how well somebody can be seen. Who only peeks into the picture is not
+// a good thumbnail.
+func viewOf(v vision.Thing) float64 {
+	if v.Cut() {
+		return max(v.Score-peeking, 0.01)
+	}
+	return v.Score
 }
 
 // Parked is a vehicle that stands somewhere.
@@ -120,9 +140,12 @@ type recognizer struct {
 	left     atomic.Int64 // older clips that are being looked at, for the state of the program
 	caughtUp atomic.Bool  // there are none, so a picture of now comes after all clips
 
-	eyes    func(picture []byte) ([]vision.Thing, error) // vision.Find, except in tests
-	looking sync.Mutex                                   // one picture at a time
-	last    *byte                                        // the picture that was looked at last, and what was in it
+	inside  func(ctx context.Context, video string, second float64) ([]byte, error) // the whole picture before a moment of a clip, an error without ffmpeg
+	exactly func(ctx context.Context, video string, second float64) ([]byte, error) // the same, but of that very moment
+	eyes    func(picture []byte) ([]vision.Thing, error)                            // vision.Find, except in tests
+	closer  func(picture []byte, x, y, w, h float64) ([]vision.Thing, error)        // vision.FindIn
+	looking sync.Mutex                                                              // one picture at a time
+	last    *byte                                                                   // the picture that was looked at last, and what was in it
 	things  []vision.Thing
 
 	mu      sync.Mutex
@@ -131,7 +154,7 @@ type recognizer struct {
 }
 
 // recognitionVersion changes when much more is recognized than before.
-const recognitionVersion = 6
+const recognitionVersion = 9
 
 type recognized struct {
 	Version int                      `json:"version"`
@@ -141,7 +164,7 @@ type recognized struct {
 }
 
 func newRecognizer(cfg *config.Config, store *Store) *recognizer {
-	r := &recognizer{cfg: cfg, store: store, path: cfg.Sibling("recognized.json"), eyes: vision.Find, cameras: make(map[string]*cameraPlaces), lessons: make(map[string][]*lesson)}
+	r := &recognizer{cfg: cfg, store: store, path: cfg.Sibling("recognized.json"), eyes: vision.Find, closer: vision.FindIn, inside: inside, exactly: exactly, cameras: make(map[string]*cameraPlaces), lessons: make(map[string][]*lesson)}
 	r.load()
 	return r
 }
@@ -260,6 +283,37 @@ func (r *recognizer) look(cam string, at time.Time, picture []byte, moved motion
 		log.Printf("[cam:%s] cannot recognize anything: %v", cam, err)
 		return Seen{}
 	}
+	return r.judge(cam, at, things, moved, learn, what)
+}
+
+// lookCloser looks at the place in which a picture changed, when nothing was found in
+// the whole picture. Somebody small or half hidden is larger there.
+func (r *recognizer) lookCloser(cam string, at time.Time, s shot, moved motion.Map) Seen {
+	x, y, w, h := s.where.Box()
+	if w == 0 {
+		return Seen{}
+	}
+	// The model needs something of the surroundings, too.
+	grow := func(from, size float64) (float64, float64) {
+		to := size*1.5 + 0.1
+		return min(max(from-(to-size)/2, 0), 1-min(to, 1)), min(to, 1)
+	}
+	x, w = grow(x, w)
+	y, h = grow(y, h)
+	if w > closeEnough || h > closeEnough {
+		return Seen{} // it was seen as large already
+	}
+	r.looking.Lock()
+	things, err := r.closer(s.jpeg, x, y, w, h)
+	r.looking.Unlock()
+	if err != nil {
+		return Seen{}
+	}
+	return r.judge(cam, at, things, moved, false, r.cfg.Recognition(cam))
+}
+
+// judge decides which of the things that the model sees count.
+func (r *recognizer) judge(cam string, at time.Time, things []vision.Thing, moved motion.Map, learn bool, what config.Recognition) Seen {
 	var vehicles, living []vision.Thing
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -272,8 +326,14 @@ func (r *recognizer) look(cam string, at time.Time, picture []byte, moved motion
 	learn = learn && !late
 	for _, thing := range things { // a copy, they are kept for the next question
 		thing.Kind = c.kindOf(thing, moved, learn)
-		if r.wrong(cam, markOf(thing)) {
-			continue
+		if l := r.lessonAbout(cam, markOf(thing)); l != nil {
+			if learn || late {
+				l.Hits, l.Last = l.Hits+1, at
+			}
+			if l.Is == "" {
+				continue
+			}
+			thing.Kind = l.Is
 		}
 		if thing.Kind == vision.Vehicle && what.Vehicles {
 			vehicles = append(vehicles, thing)
@@ -283,7 +343,7 @@ func (r *recognizer) look(cam string, at time.Time, picture []byte, moved motion
 	}
 	seen, usual := c.living(living, at, moved, learn)
 	for _, v := range usual {
-		r.teach(cam, v.Kind, []Mark{markOf(v)})
+		r.teach(cam, []Mark{markOf(v)}, Correction{Kind: v.Kind, By: ByItself}).Shown = at
 	}
 	if what.Vehicles {
 		seen.add(c.vehicles(vehicles, at, moved, first, learn, late))
@@ -339,6 +399,8 @@ func (c *cameraPlaces) living(found []vision.Thing, at time.Time, moved motion.M
 		switch {
 		case v.Near(): // two cats next to each other move less than that
 			counts = counts && !often || moving && moved.Part() >= mostOf*v.W*v.H
+		case still && v.Kind == vision.Person && v.Score < vision.Certain && moved.Part() > 0 && moved.Share(v.X, v.Y, v.W, v.H) == 0:
+			counts = false // something else moved, and this only looks a little like somebody
 		case often:
 			counts = counts && !still && (len(moved) == 0 || alone || v.Score >= vision.Certain)
 		case moving && v.Doubtful(): // a cat from behind looks like that, too
@@ -486,14 +548,120 @@ const (
 	slowShare  = 0.1
 )
 
-// restAfter says how long to wait after a look at an older clip. On a fast computer
+// restAfter says how long to wait after an older clip, by the time that one look and all
+// of it took. On a fast computer
 // all of them are done in minutes, a weak one should hardly notice them.
-func restAfter(took time.Duration) time.Duration {
+func restAfter(look, all time.Duration) time.Duration {
 	share := slowShare
-	if took <= quickLook {
+	if look <= quickLook {
 		share = quickShare
 	}
-	return time.Duration(float64(took) * (1/share - 1))
+	return time.Duration(float64(all) * (1/share - 1))
+}
+
+// inside takes a picture out of a clip.
+func inside(ctx context.Context, video string, second float64) ([]byte, error) {
+	return takeOut(ctx, video, second, render.Keyframe)
+}
+
+// exactly decodes some more for it: other cameras than Tapo send a whole picture only
+// every 4 or 6 seconds.
+func exactly(ctx context.Context, video string, second float64) ([]byte, error) {
+	return takeOut(ctx, video, second, render.Frame)
+}
+
+func takeOut(ctx context.Context, video string, second float64, take func(context.Context, string, float64, int) ([]byte, error)) ([]byte, error) {
+	if render.Program() == "" {
+		return nil, errNoProgram
+	}
+	ctx, cancel := context.WithTimeout(ctx, insideTime)
+	defer cancel()
+	return take(ctx, video, second, insideWidth)
+}
+
+var errNoProgram = errors.New("there is no ffmpeg")
+
+const (
+	insideTime  = 10 * time.Second
+	insideWidth = 1280
+	wellInside  = 0.6 // nobody knows what moved, so it has to be clear
+	catSize     = 0.3 // of the area of a person
+)
+
+// betweenPictures are seconds after the motion began. A camera is asked for a picture
+// every two seconds or so, and a cat is quicker.
+var betweenPictures = []float64{-1, 0.5, 2, 4}
+
+// moments of a clip of a Tapo camera that are looked at. It starts some seconds before
+// somebody comes, and most of them are there soon after.
+func moments(seconds float64) (out []float64) {
+	for _, at := range []float64{5.5, 8.5, 15, seconds * 0.6} {
+		if at < seconds-1 && !slices.ContainsFunc(out, func(o float64) bool { return math.Abs(o-at) < 2 }) {
+			out = append(out, at)
+		}
+	}
+	return out
+}
+
+// lookInside looks at a few moments of a clip whose thumbnail shows nobody, until
+// somebody is there, and returns the picture that shows it. Tapo cameras make the
+// thumbnail before anybody comes. Somebody who bends down looks like an animal, so
+// after one the search goes on for a person of about that size.
+func (r *recognizer) lookInside(ctx context.Context, rec Recording, thumb []byte) (seen Seen, shows []byte) {
+	video, _, ok := r.store.VideoPath(rec.ID)
+	if !ok {
+		return Seen{}, nil
+	}
+	before, _ := r.find(thumb)
+	for _, at := range moments(rec.DurationSec) {
+		picture, err := r.inside(ctx, video, at)
+		if err != nil {
+			break // the file is damaged, or ffmpeg is missing
+		}
+		start := time.Now()
+		things, err := r.find(picture)
+		if err != nil {
+			break
+		}
+		things = slices.DeleteFunc(slices.Clone(things), func(v vision.Thing) bool {
+			return v.Kind == vision.Vehicle || v.Score < wellInside || slices.ContainsFunc(before, func(o vision.Thing) bool {
+				return o.Kind == v.Kind && vision.Overlap(o, v) >= sameChair // it did not come, it was there
+			})
+		})
+		found := r.judge(rec.CameraID, rec.StartTime, things, nil, false, r.cfg.Recognition(rec.CameraID))
+		person := slices.Contains(found.Things, vision.Person)
+		switch {
+		case shows == nil && living(found.Things):
+			seen, shows = found, picture
+		case person && bentDown(seen.Marks, found.Marks):
+			seen, shows = found, picture
+		case person:
+			seen.add(found)
+		}
+		if person || time.Since(start) > quickLook {
+			break
+		}
+	}
+	return seen, shows
+}
+
+// bentDown tells whether the animals were rather the person that is seen now: a cat is
+// much smaller than somebody at the same place.
+func bentDown(animals, now []Mark) bool {
+	size := func(marks []Mark, kind string) (most float64) {
+		for _, m := range marks {
+			if m.Kind == kind {
+				most = max(most, m.Box[2]*m.Box[3])
+			}
+		}
+		return most
+	}
+	return size(animals, vision.Animal) >= size(now, vision.Person)*catSize
+}
+
+// living tells whether somebody is among the things.
+func living(things []string) bool {
+	return slices.Contains(things, vision.Person) || slices.Contains(things, vision.Animal)
 }
 
 // catchUp looks at the thumbnails of clips that nobody looked at yet, which are the
@@ -519,13 +687,23 @@ func (r *recognizer) catchUp(ctx context.Context, changed func(Recording)) (more
 			break
 		}
 		r.left.Store(int64(len(clips) - i))
-		name, _ := r.store.ThumbPath(rec.ID)
+		name, _, _ := r.store.file(rec.ID, extThumb) // the first one, not that from inside
 		picture, err := os.ReadFile(name)
 		if err != nil {
 			continue
 		}
 		start := time.Now()
 		seen := r.look(rec.CameraID, rec.StartTime, picture, rec.MotionMap, true)
+		took := time.Since(start)
+		if what := r.cfg.Recognition(rec.CameraID); rec.External && what.Inside && (what.People || what.Animals) && took <= quickLook && !living(seen.Things) {
+			found, shows := r.lookInside(ctx, rec, picture)
+			if ctx.Err() != nil { // it may have been stopped in the middle
+				more = true
+				break
+			}
+			seen.add(found)
+			seen.Within = shows != nil && r.store.putWithin(rec.ID, shows) == nil
+		}
 		seen.Look = recognitionVersion
 		looks++
 		if rec.External {
@@ -533,16 +711,18 @@ func (r *recognizer) catchUp(ctx context.Context, changed func(Recording)) (more
 		} else {
 			r.store.setSeen(rec.ID, seen)
 		}
-		if !slices.Equal(seen.Things, rec.Things) || seen.VehicleColor != rec.VehicleColor {
-			rec.Seen = Seen{Things: seen.Things, VehicleColor: seen.VehicleColor}
+		seen = seen.keep(rec.Seen)
+		if rec.Look == 0 || !slices.Equal(seen.Things, rec.Things) || seen.VehicleColor != rec.VehicleColor || seen.Within != rec.Within {
+			rec.Seen = Seen{Things: seen.Things, VehicleColor: seen.VehicleColor, Added: seen.Added, Within: seen.Within, Look: seen.Look}
 			changed(rec)
 		}
 		select {
 		case <-ctx.Done():
-		case <-time.After(restAfter(time.Since(start))):
+		case <-time.After(restAfter(took, time.Since(start))):
 		}
 	}
 	if looks > 0 {
+		r.store.sweepWithin()
 		r.rest()
 	}
 	return more
@@ -560,8 +740,9 @@ func (s *Store) label(labels map[string]Seen) {
 	if s.seen == nil {
 		s.seen = make(map[string]Seen)
 	}
-	maps.Copy(s.seen, labels)
 	for id, seen := range labels {
+		seen = seen.keep(s.seen[id])
+		s.seen[id] = seen
 		if rec := s.foreignByID[id]; rec != nil {
 			rec.Seen = seen
 		}
@@ -598,33 +779,90 @@ func (s *Store) setSeen(id string, seen Seen) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if rec := s.byID[id]; rec != nil {
-		rec.Seen = seen
+		rec.Seen = seen.keep(rec.Seen)
 		_ = writeMeta(s.base, rec) // it would only be looked at again
 	}
 }
 
 // --- Clips ---
 
-// recognize fills in what a finished clip shows.
-func (w *CameraWorker) recognize(rec *Recording, pictures [][]byte, tell *announcer) {
-	if w.look == nil || rec.Trigger != triggerMotion || !w.look.cfg.Recognition(rec.CameraID).Enabled {
-		return
+// recognize fills in what a finished clip shows and tells which picture shows it. The
+// thumbnail is the one with the largest change, which may be a door or somebody's back.
+// When nothing is found there, or somebody is hardly seen, the others get a chance
+// until one shows somebody well. If nobody is in any of them, the place that changed
+// the most is looked at from close up, and then the video itself at the moments between
+// the pictures. A weak computer does all that only when it should look more closely,
+// and then with every picture, but never decodes the video.
+func (w *CameraWorker) recognize(ctx context.Context, rec *Recording, pictures []shot, video string, tell *announcer) (better []byte) {
+	if w.look == nil || rec.Trigger != triggerMotion {
+		return nil
 	}
+	what := w.look.cfg.Recognition(rec.CameraID)
+	if !what.Enabled {
+		return nil
+	}
+	defer w.look.rest()
 	for _, thing := range tell.found().Things {
 		if thing != vision.Vehicle { // it was not known yet whether it moved
 			rec.Seen.add(Seen{Things: []string{thing}})
 		}
 	}
-	if len(pictures[0]) > 0 {
+	if len(pictures[0].jpeg) > 0 {
 		rec.Seen.Look = recognitionVersion
 	}
-	for i, picture := range pictures {
+	view, quick := 0.0, true
+	for i, s := range pictures {
+		start := time.Now()
 		// Only the thumbnail tells what stands there, the others are of the same time.
-		seen := w.look.look(rec.CameraID, rec.StartTime, picture, rec.MotionMap, i == 0)
+		seen := w.look.look(rec.CameraID, rec.StartTime, s.jpeg, rec.MotionMap, i == 0)
+		rec.Seen.add(seen)
+		tell.about(s.jpeg, seen)
+		if seen.view > view {
+			view = seen.view
+			if i > 0 {
+				better = s.jpeg
+			}
+		}
+		quick = quick && time.Since(start) <= quickLook
+		if !what.Thorough && (view >= wellSeen || !quick) {
+			break
+		}
+	}
+	for i, s := range pictures {
+		if view > 0 || !quick && !what.Thorough {
+			break
+		}
+		if len(s.where) == 0 {
+			continue
+		}
+		seen := w.look.lookCloser(rec.CameraID, rec.StartTime, s, rec.MotionMap)
+		rec.Seen.add(seen)
+		tell.about(s.jpeg, seen)
+		if seen.view > 0 && i > 0 {
+			better = s.jpeg
+		}
+		break // the one with the largest change
+	}
+	if living(rec.Things) || !quick || !what.Inside || !what.People && !what.Animals {
+		return better
+	}
+	for _, after := range betweenPictures {
+		at := float64(w.cfg.PreBufferSeconds) + after
+		if at < 0 || at > rec.DurationSec-0.5 {
+			continue
+		}
+		picture, err := w.look.exactly(ctx, video, at)
+		if err != nil {
+			break // ffmpeg is missing, or the NVR ends
+		}
+		seen := w.look.look(rec.CameraID, rec.StartTime, picture, rec.MotionMap, false)
 		rec.Seen.add(seen)
 		tell.about(picture, seen)
+		if living(seen.Things) {
+			return picture
+		}
 	}
-	w.look.rest()
+	return better
 }
 
 // announcer sends at most one message about a clip: at once, or as soon as a

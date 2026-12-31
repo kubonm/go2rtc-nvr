@@ -18,6 +18,7 @@ import (
 	"time"
 	"unicode"
 
+	"go2rtc-nvr/internal/certs"
 	"go2rtc-nvr/internal/config"
 )
 
@@ -44,6 +45,7 @@ const (
 var (
 	errNotSignedIn   = statusError{http.StatusUnauthorized, errors.New("sign in first")}
 	errWrongPassword = statusError{http.StatusForbidden, errors.New("wrong name or password")}
+	errSetupAtHome   = statusError{http.StatusForbidden, errors.New("choose the first password in the home network, at the address without https")}
 	errPasswordSet   = statusError{http.StatusConflict, errors.New("a password is already set")}
 )
 
@@ -52,7 +54,10 @@ type login struct {
 	slot sync.Mutex // one hash at a time, so that guessing cannot take all the CPU
 
 	mu       sync.Mutex
-	failures map[string]failure
+	failures map[string]failure // by address, and by account for its codes
+	used     map[string]int64   // time steps of the last codes: each works once
+
+	https func() *certs.State
 }
 
 type failure struct {
@@ -115,6 +120,24 @@ func (l *login) hash(id string) string {
 	return user.Hash
 }
 
+// code returns the secret of the codes of an account, "" when it needs none.
+func (l *login) code(id string) string {
+	if id == ownerID {
+		return l.cfg.Snapshot().Login.Code
+	}
+	user, _ := l.cfg.User(id)
+	return user.Code
+}
+
+// proof is what a session of an account depends on: a change ends it.
+func (l *login) proof(id string) string {
+	hash, code := l.hash(id), l.code(id)
+	if hash == "" || code == "" {
+		return hash
+	}
+	return hash + "\x00" + code
+}
+
 // setPassword stores a new password of the owner. With onlyFirst it fails when
 // there is one.
 func setPassword(cfg *config.Config, password string, onlyFirst bool) error {
@@ -142,7 +165,10 @@ func EnsurePassword(cfg *config.Config, password string) error {
 	if checkPassword(cfg.Snapshot().Login.Hash, password) {
 		return nil
 	}
-	return setPassword(cfg, password, false)
+	if err := setPassword(cfg, password, false); err != nil {
+		return err
+	}
+	return cfg.Update(func(d *config.Data) error { d.Login.Code = ""; return nil }) // the phone may be lost, too
 }
 
 // sign returns the content of a session cookie.
@@ -167,7 +193,7 @@ func (l *login) session(r *http.Request) (id string, expires time.Time, signedIn
 	}
 	id = string(raw[8 : len(raw)-sha256.Size])
 	until := int64(binary.BigEndian.Uint64(raw))
-	key, hash := l.cfg.Snapshot().Login.Key, l.hash(id)
+	key, hash := l.cfg.Snapshot().Login.Key, l.proof(id)
 	if key == "" || hash == "" || !hmac.Equal(raw, sign(key, hash, id, until)) || time.Now().Unix() >= until {
 		return "", time.Time{}, false
 	}
@@ -175,7 +201,7 @@ func (l *login) session(r *http.Request) (id string, expires time.Time, signedIn
 }
 
 func (l *login) start(w http.ResponseWriter, r *http.Request, id string) {
-	value := sign(l.cfg.Snapshot().Login.Key, l.hash(id), id, time.Now().Add(sessionLife).Unix())
+	value := sign(l.cfg.Snapshot().Login.Key, l.proof(id), id, time.Now().Add(sessionLife).Unix())
 	l.setCookie(w, r, base64.RawURLEncoding.EncodeToString(value), int(sessionLife.Seconds()))
 }
 
@@ -191,6 +217,31 @@ func (l *login) setCookie(w http.ResponseWriter, r *http.Request, value string, 
 // which accounts exist.
 var noHash = fmt.Sprintf("pbkdf2-sha256$%d$%s$%s", hashRounds, strings.Repeat("A", 22), strings.Repeat("A", 43))
 
+// waits tells how long somebody has to wait after too many failures. l.mu is locked.
+func (l *login) waits(who string, now time.Time) error {
+	if wait := l.failures[who].until.Sub(now); wait > 0 {
+		return statusError{http.StatusTooManyRequests, fmt.Errorf("too many attempts, try again in %d s", int(wait.Seconds())+1)}
+	}
+	return nil
+}
+
+// failed counts a failure. l.mu is locked.
+func (l *login) failed(who string, now time.Time, free int, longest time.Duration) {
+	f := l.failures[who]
+	if now.Sub(f.until) > time.Hour && !f.until.IsZero() {
+		f.count = 0
+	}
+	f.count++
+	f.until = now
+	if over := f.count - free; over >= 0 {
+		f.until = now.Add(min(time.Second<<min(over, 10), longest))
+	}
+	if l.failures == nil || len(l.failures) > 1000 {
+		l.failures = make(map[string]failure)
+	}
+	l.failures[who] = f
+}
+
 // check verifies a password and slows down guessing.
 func (l *login) check(r *http.Request, id, password string) error {
 	who, _, err := net.SplitHostPort(r.RemoteAddr)
@@ -200,36 +251,22 @@ func (l *login) check(r *http.Request, id, password string) error {
 	l.slot.Lock()
 	defer l.slot.Unlock()
 
-	now := time.Now()
 	l.mu.Lock()
-	f := l.failures[who]
+	err = l.waits(who, time.Now())
 	l.mu.Unlock()
-	if wait := f.until.Sub(now); wait > 0 {
-		return statusError{http.StatusTooManyRequests, fmt.Errorf("too many attempts, try again in %d s", int(wait.Seconds())+1)}
+	if err != nil {
+		return err
 	}
 	hash := l.hash(id)
 	good := checkPassword(cmp.Or(hash, noHash), password) && hash != ""
-	// The pause starts now: on a slow computer the check alone takes seconds.
-	now = time.Now()
-
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	if good {
 		delete(l.failures, who)
 		return nil
 	}
-	if now.Sub(f.until) > time.Hour && !f.until.IsZero() {
-		f.count = 0
-	}
-	f.count++
-	f.until = now
-	if over := f.count - freeAttempts; over >= 0 {
-		f.until = now.Add(min(time.Second<<min(over, 10), maxPause))
-	}
-	if l.failures == nil || len(l.failures) > 1000 {
-		l.failures = make(map[string]failure)
-	}
-	l.failures[who] = f
+	// The pause starts now: on a slow computer the check alone takes seconds.
+	l.failed(who, time.Now(), freeAttempts, maxPause)
 	return errWrongPassword
 }
 
@@ -256,6 +293,7 @@ type passwords struct {
 	Name     string `json:"name"` // empty for the owner
 	Password string `json:"password"`
 	New      string `json:"new"`
+	Code     string `json:"code"` // from the phone
 }
 
 // protect lets only signed-in visitors use the NVR. Scripts and styles are
@@ -278,9 +316,26 @@ func (l *login) protect(next http.Handler) http.Handler {
 		if err := l.check(r, id, in.Password); err != nil {
 			return err
 		}
+		if err := l.checkCode(id, strings.ReplaceAll(in.Code, " ", "")); err != nil {
+			return err
+		}
 		l.start(w, r, id)
 		return ok(w, map[string]bool{"signed_in": true})
 	})
+	api("GET /api/login/access", func(w http.ResponseWriter, r *http.Request) error {
+		id, _, signedIn := l.session(r)
+		if !signedIn {
+			return errNotSignedIn
+		}
+		out := map[string]any{"code": l.code(id) != ""}
+		if id == ownerID && l.https != nil {
+			out["https"] = l.https()
+		}
+		return ok(w, out)
+	})
+	api("POST /api/login/code", l.own(l.offerCode))
+	api("PUT /api/login/code", l.own(l.enableCode))
+	api("POST /api/login/code/off", l.own(l.disableCode))
 	api("POST /api/login/setup", func(w http.ResponseWriter, r *http.Request) error {
 		var in passwords
 		if err := readJSON(r, &in); err != nil {
@@ -288,6 +343,9 @@ func (l *login) protect(next http.Handler) http.Handler {
 		}
 		if l.cfg.Snapshot().Login.Hash != "" {
 			return errPasswordSet
+		}
+		if r.TLS != nil { // open to the internet, where a stranger could be the first
+			return errSetupAtHome
 		}
 		if err := setPassword(l.cfg, in.New, true); err != nil {
 			return err

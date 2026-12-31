@@ -85,23 +85,55 @@ export const texts = {
   stands_since: '{what}, stojí tu od {when}',
   recognition: 'Rozpoznávání',
   rec_on: 'Rozpoznávat, co je na klipu',
-  rec_on_hint: 'Ve výchozím stavu vypnuto, protože je to nejnáročnější věc v aplikaci. NVR se podívá na náhled, který každý klip stejně má. Trvá to asi 0,2 s jednoho jádra procesoru na klip, na slabém počítači pár sekund, a mezi klipy nic. Vše zůstává na tomto zařízení.',
+  rec_on_hint: 'Ve výchozím stavu vypnuto, protože je to nejnáročnější věc v aplikaci. NVR se podívá na náhled, který každý klip stejně má, a když na něm nikdo není, nejvýše na čtyři další obrázky z klipu. Jeden trvá asi 0,2 s jednoho jádra procesoru a mezi klipy se neděje nic. Slabý počítač, kterému obrázek trvá pár sekund, se podívá jen na náhled. Vše zůstává na tomto zařízení.',
   rec_people: 'Osoby',
   rec_people_hint: 'Řekne, že je tam člověk, ne kdo to je. Někoho malého, daleko nebo napůl skrytého může přehlédnout.',
   rec_animals: 'Zvířata',
   rec_animals_hint: 'Kočky, psi, ptáci a hospodářská zvířata. Malá v noci často uniknou.',
   rec_vehicles: 'Vozidla a jejich barva',
   not_person: 'Toto není osoba',
+  similar: 'Najít podobné',
+  similar_none: 'Mezi klipy není podobné zvíře',
+  similar_hint: 'Zvířata podobně tmavá nebo světlá jako toto, nejpodobnější první. Může mezi nimi být i jiné, které vypadá stejně.',
   not_animal: 'Toto není zvíře',
   not_vehicle: 'Toto není vozidlo',
   corrected: 'Opraveno',
   corrected_n: 'Opraveno, i v podobných klipech: {n}',
+  mark_add: 'Doplnit chybějící značku',
+  mark_added: 'Značka doplněna',
+  statistics: 'Statistiky',
+  person_is_animal: 'Tohle je zvíře, ne osoba',
+  animal_is_person: 'Tohle je osoba, ne zvíře',
+  learn_title: 'Co se rozpoznávání naučilo',
+  learn_sum: 'Značek celkem: {n}. Špatných a opravených: {wrong} ({percent} %).',
+  learn_chart: 'Označené klipy podle dní',
+  learn_day: 'označené: {n}, špatně: {wrong}',
+  learn_marked: 'Označené',
+  learn_corrected: 'Špatné, opravené',
+  learn_wrong: 'špatných {n} z {all}',
+  learn_by_user: 'Opravili lidé: {n}',
+  learn_by_assistant: 'AI asistent: {n}',
+  learn_by_itself: 'naučilo se samo: {n}',
+  learn_hits: 'poznáno znovu na obrázcích: {n}, naposledy {date}',
+  learn_missed: 'Přehlédnuté a doplněné ručně: {n}',
+  learn_list: 'Naučené omyly: {n}',
+  learn_by: 'opravil {who}',
+  learn_who_user: 'uživatel',
+  learn_who_assistant: 'AI asistent',
+  learn_who_itself: 'samo NVR',
+  learn_again: 'poznáno znovu: {n}',
+  learn_hint: 'Počítá se z klipů, které ještě máte. Špatná značka se počítá, až když ji někdo opraví nebo když se ji NVR naučí samo, takže čím víc opravíte, tím je to přesnější. Kolikrát se něco poznalo znovu, se počítá od verze 2.54.',
+  learn_none: 'Zatím není nic označeno ani naučeno.',
   rec_learned: 'Naučené omyly: {n}',
   rec_learned_hint: 'Co jste opravili a co celé hodiny vypadá úplně stejně. Klipy už to neoznačuje.',
   forget: 'Zapomenout',
   rec_vehicles_hint: 'Klip dostane značku, jen když vozidlo přijelo, odjelo nebo se hýbe. Zaparkované se ukáže u živého obrazu i s časem, odkdy stojí. Černobílý noční obraz barvy nemá, proto zůstává naposledy známá.',
   rec_thorough: 'Dívat se důkladněji',
-  rec_thorough_hint: 'Podívá se až na pět obrázků z klipu místo jednoho, takže mu méně uteče, ale práce je až pětkrát víc. Klipy z kamer Tapo mají obrázek jen jeden.',
+  rec_inside: 'Dívat se i dovnitř klipů',
+  rec_inside_hint: 'Když na obrázcích z klipu nikdo není, prohlédnou se ještě nejvýše čtyři snímky přímo z videa. U klipů z Tapo kamer je to potřeba skoro vždy, protože jejich náhledy jsou z chvíle, než někdo přijde. Potřebuje to ffmpeg, který doplněk i Docker obraz mají, a pomalý počítač to vynechá.',
+  rec_shorten: 'Zkrátit prázdné klipy',
+  rec_shorten_hint: 'Klipu, na kterém se nic nerozpozná, zůstane po posledním pohybu jen 10 s, takže zabere méně místa. Když se něco znovu pohne, nahraje se to v každém případě.',
+  rec_thorough_hint: 'Vždy se podívá až na pět obrázků z klipu, i když je někdo už na prvním. Najde tak i kočku vedle osoby, ale práce je až pětkrát víc. Klipy z kamer Tapo mají obrázek jen jeden.',
   rec_differs: 'Vlastní volbu mají: {names}',
   rec_own: 'Co hledat, se volí pro všechny kamery v Nastavení → Rozpoznávání. Vypněte ho tam, kde ho netřeba, například na chodbě se stálým pohybem.',
   notify_only: 'Upozornit jen na',
@@ -115,6 +147,10 @@ export const texts = {
   jpeg_interval_hint: 'Jak často se porovnávají obrázky v režimu snímků. Častěji stojí go2rtc více, protože na každý spouští ffmpeg.',
   jpeg_threshold_hint: 'O kolik musí místo zesvětlat nebo ztmavnout, aby se počítalo jako změněné. Vyšší číslo ignoruje více šumu.',
   jpeg_area_hint: 'Jaká část obrazu se musí změnit, aby to byl pohyb. Vyšší číslo ignoruje malé věci.',
+  light_motion: 'Samotná změna světla',
+  light_off: 'Nenahrávat',
+  light_on: 'Nahrávat jako pohyb',
+  light_motion_hint: 'Vyjde slunce, rozsvítí se lampa nebo se kamera přizpůsobí tmě a nic jiného se v obraze nezmění. Zapněte tam, kde záleží na světlech auta nebo baterce.',
   main_stream_hint: 'Co se nahrává a přehrává v HD, s názvem jako v go2rtc.',
   detect_stream_hint: 'Menší stream téže kamery šetří data i výkon. Prázdné znamená nahrávaný stream.',
   nvr_name_hint: 'Ukazuje se nahoře na stránce a v upozorněních.',
@@ -152,15 +188,16 @@ export const texts = {
   false_marked: 'Označeno jako falešný poplach',
   false_unmarked: 'Označení je zrušené',
   show_suggestion: 'Zobrazit návrh',
-  tuning: 'Návrhy podle falešných poplachů',
+  tuning: 'Návrhy nastavení',
   tune_intro: 'Vypočítáno ze záznamů za posledních 60 dní. Dokud návrh nepoužijete, nic se nezmění.',
   tune_size: 'Ignorovat pohyb menší než {n} % obrazu',
   tune_sensitivity: 'Zvýšit práh bitrate na {n}×',
   tune_zone: 'Sledovat jen tuto část obrazu',
   tune_effect: 'Předejde {removes} z {marked} falešných poplachů a ztratí {loses} z {others} ostatních klipů.',
+  tune_effect_empty: 'Předejde {removes} z {empty} klipů, na kterých se nic nerozpoznalo, a ztratí {loses} z {shown}, na kterých někdo nebo něco je. Na pár prázdných se mohl někdo přehlédnout.',
   tune_none: 'Označené falešné poplachy se podobají skutečnému pohybu. Každé nastavení, které by jim předešlo, by ztratilo i skutečné záznamy, proto není co navrhnout.',
   tune_old: 'Označené záznamy vznikly před verzí 2.0 a chybí v nich měření. Označte některé novější.',
-  tune_empty: 'Zatím se není z čeho poučit. Zbytečný záznam označte v jeho nabídce jako falešný poplach.',
+  tune_empty: 'Zatím není co navrhnout. Zbytečný záznam označte v jeho nabídce jako falešný poplach. Se zapnutým rozpoznáváním se NVR učí i z klipů, na kterých se nic nerozpoznalo, když jich je dost.',
   apply: 'Použít',
   seek_bar: 'Pozice v záznamu',
   play_pause: 'Přehrát / pozastavit (mezerník)',
@@ -354,13 +391,75 @@ export const texts = {
   range_to: 'Konec zde',
   export_none: 'V tomto úseku není žádný záznam',
   export_hint: 'Jeden soubor na kameru, přesně od – do, bez mezer mezi klipy a bez ztráty kvality.',
-  section_keep: 'Natrvalo nechat v NVR',
+  section_keep: 'Nechat v NVR',
   section_rest: 'Původní delší klipy dát do koše',
   section_kept: 'Uloženo natrvalo. Klipy: {n}',
   export_range: 'Exportovat od – do',
+  export_go: 'Exportovat',
+  save_layout: 'Rozložení',
+  save_row: 'Vedle sebe',
+  save_column: 'Pod sebou',
+  save_grid: 'Mřížka',
+  save_order: 'Ťukněte v obraze na dvě kamery a vymění si místo.',
+  export_as_original: 'Originál',
+  export_as_video: 'Video',
+  done: 'Hotovo',
+  edit_picture: 'Výřez a zakrytí',
+  edit_crop: 'Výřez',
+  edit_cover: 'Zakrýt část',
+  edit_crop_hint: 'Do exportu půjde jen světlá část. Přetáhněte ji, kam chcete.',
+  edit_cover_hint: 'Nakreslete obdélník přes obličej nebo okno souseda. Zůstane z něj jen pár velkých čtverců a drží na místě, pohybující se věci nesleduje.',
+  edit_zoom: 'Zvětšení',
+  edit_whole: 'celý obraz',
+  edit_reset: 'Celý obraz',
+  sound_all: 'Všechny kamery dohromady',
+  sound_none: 'Bez zvuku',
+  export_max: 'Video by bylo delší než hodina. Zvolte kratší úsek nebo vyšší rychlost.',
+  export_as_gif: 'GIF',
+  export_files: 'Soubory: {n}',
+  export_get: 'Stáhnout',
+  export_make: 'Vytvořit',
+  section_keep_go: 'Ponechat',
+  section_keep_text: 'Úsek zůstane v NVR jako zamčený klip, který se sám nikdy nesmaže.',
+  job_waits: 'Čeká',
+  job_runs: 'NVR ho vytváří, {n} %',
+  job_hint_nvr: 'Vytváří to NVR. Aplikaci můžete zavřít, později to najdete tady.',
+  job_done: 'Hotovo',
+  job_remove: 'Zastavit nebo odstranit',
+  job_hint: 'Okno můžete zavřít. Ukládání pokračuje, dokud je otevřená tato stránka.',
+  exports: 'Exporty',
+  exports_none: 'Tady najdete videa a GIFy, které vytvoříte.',
+  export_newer: 'Novější',
+  export_older: 'Starší',
+  export_cannot: 'Tento prohlížeč soubor neumí přehrát. Stáhněte si ho.',
+  side_hide: 'Skrýt postranní okno',
+  side_show: 'Zobrazit postranní okno',
+  just_now: 'právě teď',
+  open: 'Otevřít',
+  exports_used: '{used} z {max}. Do limitu nahrávek se nepočítají.',
+  find_setting: 'Hledat v nastavení',
+  find_none: 'Nic se nenašlo. Nastavení jedné kamery najdete po klepnutí na ni.',
+  search: 'Hledat',
+  search_hint: 'Kamera, den, čas nebo co bylo vidět, například „osoba včera“ nebo „14:30“. I nastavení, exporty a návod.',
+  search_none: 'Nic se nenašlo',
+  also_record: 'citlivost, detekce pohybu, délka klipů',
+  also_storage: 'disk, místo, mazání starých, limit, složka',
+  also_notify: 'zpráva, telefon, upozornění, ntfy',
+  also_look: 'tmavý režim, barvy, vibrace, animace, data',
+  also_recognition: 'osoba, zvíře, kočka, pes, auto',
+  also_users: 'práva, přístup, heslo, správce',
+  also_backup: 'obnova, export nastavení',
+  side_width: 'Tažením změníte šířku, dvojklikem ji vrátíte na automatickou',
+  export_store: 'Do Exportů',
+  export_store_hint: 'Uloží úsek do složky Exporty v NVR, kde ho přehrajete nebo později stáhnete',
+  export_rename: 'Přejmenovat',
+  export_delete: 'Smazat export?',
+  export_delete_text: '{name} už nepůjde vrátit.',
+  job_sends: 'Ukládá se do NVR',
+  job_stored: 'Hotovo, je v Exportech, {size}',
+  job_not_stored: 'Do NVR se nedal uložit: {error}',
   export_from: 'Začátek',
   export_to: 'Konec',
-  export_step: '{n} s',
   export_length: 'Úsek {time}',
   export_too_long: 'V tomto úseku jsou víc než 3 hodiny záznamu, zvolte kratší.',
   gap: 'Bez záznamu',
@@ -461,6 +560,8 @@ export const texts = {
   follow: 'Sledovat pohyb',
   follow_hint: 'Kamera s pohybem se sama zvětší',
   last_picture: 'Poslední obraz: {time}',
+  moves: 'Animace',
+  moves_hint: 'Vypněte je, pokud je toto zařízení pomalé',
   haptic: 'Vibrace',
   haptic_hint: 'Jemné při otáčení, mluvení, nahrávání, fotce a mazání',
   privacy: 'Režim soukromí',
@@ -535,12 +636,22 @@ export const texts = {
   debug_taps: 'Do otevření přístupu pro ladění zbývá ťuknutí: {n}',
   debug_wait: 'Čeká se, až se počítač zeptá, nejvýše 10 minut.',
   debug_code: 'Povolte, jen když ukazuje kód {code}',
-  debug_hint: 'Když se něco rozpozná špatně nebo chybí klip, jeden počítač z vaší sítě může číst klipy, náhledy, co se rozpoznalo a stav kamer, i AI asistent na něm. Nedostane video, hesla ani uživatele a nic nezmění. Po 7 dnech se to samo vypne.',
+  debug_hint: 'Když se něco rozpozná špatně nebo chybí klip, jeden počítač z vaší sítě může číst klipy, náhledy, co se rozpoznalo, deník a stav kamer, i AI asistent na něm. Nedostane celá videa, hesla ani uživatele a nic nesmaže, nenastaví ani neovládne. Po 7 dnech se to samo vypne.',
+  debug_frames: 'Obrázky zevnitř klipů',
+  debug_frames_hint: 'Nejen náhled, ale i jiné okamžiky klipu.',
+  debug_correct: 'Opravovat špatné značky',
+  debug_correct_hint: 'Smí říct, že na klipu není osoba, zvíře nebo vozidlo, nebo že tam je a značka chybí, nejvýše 30× za den. Každá změna je v historii.',
+  did_debug_may: 'Změněná práva přístupu pro ladění: {name}',
+  did_mark: '{name}: opravená špatná značka',
+  did_mark_added: '{name}: doplněna chybějící značka',
+  did_mark_back: '{name}: oprava značky vrácena',
   debug_until: 'Může číst do {date}',
+  debug_more: 'Dalších 7 dní',
   debug_on: 'Čte {address}',
   debug_allow: 'Povolit na 7 dní',
   debug_stop: 'Ukončit',
   did_debug: 'Povolen přístup pro ladění: {name}',
+  did_debug_more: 'Prodloužen přístup pro ladění: {name}',
   did_debug_off: 'Přístup pro ladění ukončen',
   did_settings: 'Změněno nastavení',
   did_fast_on: 'Spuštěn rychlý časosběr: {name}',
@@ -630,6 +741,23 @@ export const texts = {
   password_rule: 'Aspoň 8 znaků',
   passwords_differ: 'Hesla se neshodují',
   wrong_password: 'Nesprávné heslo',
+  code: 'Kód z mobilu',
+  code_on: 'Zapnout kód z mobilu',
+  code_on_go: 'Zapnout',
+  code_off: 'Vypnout kód z mobilu',
+  code_off_go: 'Vypnout',
+  code_off_hint: 'K přihlášení bude stačit samotné heslo.',
+  code_hint: 'K přihlášení bude potřeba i 6místný kód z aplikace v mobilu, například Google Authenticator, Aegis nebo 2FAS. Kdo zjistí jen vaše heslo, dál se nedostane.',
+  code_scan: 'Naskenujte to v aplikaci, nebo na to v mobilu ťukněte. Potom napište kód, který aplikace ukáže.',
+  code_link: 'Otevřít v aplikaci s kódy',
+  code_secret: 'Bez kamery přepište do aplikace toto: ',
+  code_wrong: 'Nesprávný kód. Každý platí jednou a krátce; zkontrolujte, zda jdou hodiny v mobilu správně.',
+  code_works: 'Hotovo, při dalším přihlášení bude třeba i kód. Ostatní zařízení se musí přihlásit znovu.',
+  https_ok: 'https funguje pro {names}, certifikát platí do {date}.',
+  https_renews: 'NVR ho obnoví samo.',
+  https_waits: 'Čeká se na certifikát pro {names}.',
+  https_bad: 'Certifikát pro https nefunguje',
+  setup_home: 'První heslo zvolte doma, na adrese bez https. Tady by vás mohl předběhnout někdo cizí.',
   wrong_login: 'Nesprávné jméno nebo heslo',
   password_changed: 'Heslo je změněné',
 
@@ -715,6 +843,100 @@ export const texts = {
 };
 
 export const news = {
+  '2.61.0': [
+    '<b>Číslo u Událostí</b> počítá události, ve kterých se něco rozpoznalo, a ne každý klip.',
+    '<b>Kočka na kraji obrazu</b> se méně často označí jako osoba.',
+  ],
+  '2.60.0': [
+    '<b>Všechny kamery jsou zase vidět najednou.</b> Při některých velikostech okna jedna z nich skočila do dalšího řádku a zůstala po ní díra.',
+  ],
+  '2.59.0': [
+    '<b>Méně klipů bez značky.</b> Když na obrázcích z klipu nikdo není, NVR se podívá i do videa. Dosud to dělalo jen u klipů z Tapo kamer.',
+    '<b>Obnova starší zálohy</b> už nevypne nastavení, která tehdy ještě nebyla.',
+  ],
+  '2.58.0': [
+    '<b>Ohnutý člověk už není zvíře</b> v klipech z Tapo kamer: po nálezu zvířete se NVR podívá, jestli za chvíli není vidět člověk.',
+    '<b>Náhledy Tapo klipů ukazují, kdo přišel,</b> ne prázdné místo předtím.',
+  ],
+  '2.57.0': [
+    '<b>Klipy z Tapo kamer se rozpoznávají mnohem lépe.</b> Když na náhledu nikdo není, NVR se podívá i dovnitř klipu. Dá se to vypnout v Nastavení → Rozpoznávání.',
+    '<b>Méně přehlédnutých koček:</b> když se nic nenajde, místo pohybu se prohlédne ještě jednou zblízka.',
+    '<b>Lepší náhledy.</b> Náhledem je snímek, na kterém je někoho vidět nejlépe, ne první v pořadí.',
+  ],
+  '2.56.0': [
+    '<b>Méně zbytečných klipů.</b> Přepnutí kamery na noční vidění a zpět už klip nezačne, a když se pohyb za chvíli vrátí, pokračuje tentýž klip.',
+    '<b>Klipy, na kterých se nic nerozpozná, jsou kratší</b> a zaberou méně místa. Dá se to vypnout v Nastavení → Rozpoznávání.',
+    '<b>Návrhy nastavení</b> v nabídce kamery se učí i z klipů, na kterých se nic nerozpoznalo.',
+  ],
+  '2.55.0': [
+    '<b>Rozpoznávání méně přehlédne.</b> Když na náhledu nikdo není, podívá se i na jiné okamžiky klipu a náhledem se stane ten, kde je někdo vidět.',
+    '<b>Doplnit chybějící značku</b> v nabídce klipu, když se někdo přehlédl. Ve Statistikách je i seznam naučených omylů s obrázkem.',
+    '<b>Samotná změna světla</b>, jako slunce nebo lampa, už nezačne klip. Kde na světle záleží, zapněte ji v Nastavení → Nahrávání a pohyb.',
+  ],
+  '2.54.0': [
+    '<b>Statistiky učení</b> v Nastavení → Rozpoznávání: kolik značek bylo špatných podle dní a kamer a co se z toho NVR naučilo.',
+    'V nabídce klipu je i <b>Tohle je zvíře, ne osoba</b>, takže klip dostane správnou značku a další podobný také.',
+  ],
+  '2.53.0': [
+    '<b>Přístup pro ladění</b> pomůže najít víc: povolený AI asistent vidí i jiné okamžiky klipu, úložiště, exporty, deník a chyby stránky.',
+    'Umí také <b>opravit špatnou značku</b>, například židli označenou jako osobu. Dá se to vypnout a je to v historii.',
+  ],
+  '2.52.0': [
+    '<b>Bez Home Assistanta</b>: https s certifikátem od Let’s Encrypt, který si NVR samo vyřídí i obnoví, nebo s vlastním. Postup je v README.',
+    '<b>Kód z mobilu</b> jako druhý krok přihlášení mimo Home Assistant: Nastavení → Váš účet.',
+  ],
+  '2.51.0': [
+    '<b>Export se zvukem</b>: společné video 0,5× až 2× má zvuk jedné kamery nebo všech dohromady.',
+    '<b>Zpomalené video</b> 0,5× a 0,25×, a také 1× a 2×. Přehrávač umí nově i 0,25×.',
+    '<b>Výřez a zakrytí</b>: rámeček v rohu ukázky vyřízne část obrazu nebo zakryje obličej či okno souseda.',
+  ],
+  '2.50.0': [
+    '<b>Hledání ve všem</b>: lupa nahoře najde kamery, dny, „osoba včera“, „14:30“, nastavení, exporty i návod.',
+    '<b>Pravé tlačítko myši</b> na kameře, klipu, časové ose nebo exportu otevře nabídku.',
+    '<b>Více místa pro kamery</b>: vyplní okno bez děr a malá šipka vedle nich skryje postranní okno.',
+    '<b>Úsek na export</b> posunete celý, když ho chytíte za střed. Jeden klip dáte do Exportů jedním ťuknutím z jeho nabídky.',
+  ],
+  '2.49.0': [
+    '<b>Do Exportů jde i originál</b>: vyberte úsek a ťukněte na Do Exportů. Přehrajete ho tam a stáhnete později.',
+    '<b>Exporty se dají přejmenovat</b> v jejich menu ⋮.',
+  ],
+  '2.48.0': [
+    '<b>Exporty se přehrají přímo v NVR</b> a každý má náhled. Už je není třeba nejdřív stahovat.',
+    '<b>Potáhněte okraj bočního okna</b> vedle kamer a změníte jeho šířku. Dvojklik ji vrátí na automatickou.',
+  ],
+  '2.47.0': [
+    '<b>Zrychlená videa a GIFy vyrábí samo NVR</b>, mnohem rychleji než telefon. Aplikaci můžete mezitím zavřít.',
+    '<b>Jemné animace</b> v celé aplikaci. Vypnout se dají v Nastavení → Vzhled.',
+  ],
+  '2.46.0': [
+    '<b>Export přímo na časové ose</b>, jako ve střihovém programu: potáhněte oba konce úseku, nastavení je hned vedle.',
+    '<b>Videa a GIFy vznikají na pozadí</b> a čekají na vás v nové složce <b>Exporty</b> (⋮ v Záznamech).',
+  ],
+  '2.45.0': [
+    '<b>V Záznamech vyberete více kamer</b> a exportujete právě ty, všechny soubory najednou.',
+    '<b>GIF nebo zrychlené video z libovolného úseku</b>, kamery vedle sebe nebo pod sebou v pořadí, jaké chcete.',
+  ],
+  '2.44.0': [
+    '<b>Rychlé přehrávání už nezamrzá a neodskakuje</b>, když počítač nestíhá více kamer najednou.',
+  ],
+  '2.43.0': [
+    '<b>16× je plynulejší:</b> kamery, u kterých to jde, hrají celé, a u ostatních už prolínání tolik neruší.',
+  ],
+  '2.42.0': [
+    '<b>16× s více kamerami naběhne hned</b> a jedna opožděná kamera už nezastaví ostatní.',
+  ],
+  '2.40.0': [
+    '<b>Najít podobné</b> v nabídce klipu se zvířetem ukáže další klipy, obvykle s toutéž kočkou.',
+  ],
+  '2.39.0': [
+    '<b>Při 16× se obrázky plynule prolínají</b> jako v časosběru a nečeká se ani přes pomalé připojení.',
+  ],
+  '2.38.0': [
+    '<b>Rychlost 16× je zase plynulá</b> a přesto nečeká. Jen přes pomalé připojení se obraz mění několikrát za sekundu.',
+  ],
+  '2.37.0': [
+    '<b>Rychlost 16× hraje bez čekání,</b> i přes VPN a s více kamerami. Obraz se při ní mění několikrát za sekundu.',
+  ],
   '2.36.0': [
     '<b>Časosběr z klipů:</b> Záznamy → ⋮ poskládá, co se nahrálo při pohybu, například ptáky na balkoně.',
     '<b>Po přepnutí kamery</b> se v Záznamech hned přehraje její poslední záznam.',
@@ -857,6 +1079,9 @@ export const help = {
       <li><b>⋮ u kamery</b>: obraz v obraze, časosběr a pro správce i její stav a nastavení. <b>⋮ nahoře</b>: rozložení a pořadí kamer.</li>
       <li><b>Potažením</b> po velkém obraze přejdete na další kameru.</li>
       <li><b>⋮ nahoře → Sledovat pohyb</b>, pro tablet na stěně: kamera s pohybem se zvětší a 10 sekund po jeho konci se vrátí. Platí pro kamery, které NVR nahrává při pohybu.</li>
+      <li><b>Lupa nahoře</b> najde kameru, den, čas, co bylo vidět, nastavení, export i téma tohoto návodu. Zkuste „osoba včera“ nebo „14:30“.</li>
+      <li><b>Pravým tlačítkem</b> myši na kameře, klipu nebo exportu otevřete jeho nabídku.</li>
+      <li><b>Malá šipka</b> vedle obrazu skryje postranní okno, druhým kliknutím ho vrátíte.</li>
       <li><b>Červené tlačítko</b>: nahrává hned, i bez pohybu.</li>
       <li>Zvuk je na začátku vypnutý. Vaši volbu si toto zařízení zapamatuje.</li>
     </ul>`],
@@ -870,14 +1095,15 @@ export const help = {
     </ul>`],
   playback: ['Přehrávání záznamů', `
     <ul>
-      <li><b>Ťukněte na kameru</b> nad obrazem a uvidíte jen ji. <b>Všechny</b> je přehraje ve stejném okamžiku, <kbd>⤢</kbd> jednu zvětší a čas zůstane. Jen některé ukáže <b>⋮ nahoře → Vybrat kamery</b>.</li>
+      <li><b>Ťukněte na kameru</b> nad obrazem a uvidíte jen ji. <b>Všechny</b> je přehraje ve stejném okamžiku, <kbd>⤢</kbd> jednu zvětší a čas zůstane. Více kamer podle vlastního výběru ukáže <b>Vybrat kamery</b> vedle nich (v telefonu ikona se zatržítky): ťuknutím kameru přidáte nebo uberete. <b>Exportovat</b> hned vedle uloží právě tyto.</li>
       <li><b>Posuvník</b> posouvá v právě přehrávaném klipu, <b>časová osa</b> v celém dni. V čase se posunete i <b>potažením po obrazu</b> do strany, od kraje ke kraji je to minuta.</li>
+      <li>Podržte myš nad časovou osou a uvidíte <b>obraz z toho okamžiku</b>. Pravé tlačítko ho tam nabídne přehrát nebo začít export.</li>
       <li><b>Kliknutím na časovou osu</b> spustíte daný okamžik nebo nejbližší klip. Tažením si ji prohlížíte, kolečkem nebo dvěma prsty přibližujete.</li>
       <li><b>Ťukněte na čas</b> pod obrazem a napište, kdy se chcete podívat, například včera 14:35.</li>
       <li>Kliknutí na obraz pozastaví. V telefonu dvojité ťuknutí na okraj obrazu přeskočí 10 sekund.</li>
       <li>Pozastavený záznam posouvají <b>šipky v obrazu</b> po jednom snímku, podržením dál. Přibližte si obraz a najděte nejostřejší záběr.</li>
       <li>Na telefonu <b>potáhněte klip v seznamu</b> doleva a smažete ho, doprava a zamknete ho. <b>Podržením</b> začnete vybírat, tažením dál vyberete i ostatní.</li>
-      <li><b>Rychlost</b> až 16×. Čas bez záznamu se přeskakuje. <b>Podržte obraz</b> a dokud držíte, jde dvojnásobně rychle.</li>
+      <li><b>Rychlost</b> až 16×. Při 16× hrají kamery plynule, pokud to připojení a toto zařízení zvládnou. Z ostatních vidíte několik obrázků za sekundu, aby se na nic nečekalo. Čas bez záznamu se přeskakuje. <b>Podržte obraz</b> a dokud držíte, jde dvojnásobně rychle.</li>
       <li><b>Živě</b> ukáže stejnou kameru, jak vypadá teď.</li>
     </ul>`],
   events: ['Události a uložení klipů', `
@@ -885,7 +1111,10 @@ export const help = {
       <li>Klipy s odstupem do minuty jsou jedna <b>událost</b>. Šipka u ní ukáže všechny.</li>
       <li>Číslo na kartě počítá záznamy od vaší poslední návštěvy, na kterémkoli vašem zařízení.</li>
       <li><b>Zámek</b> uchová klip, dokud ho neodemknete. Klip z Tapo kamery se zkopíruje do NVR, takže zůstane, i když originál zmizí.</li>
-      <li><b>Stáhnout</b> jeden klip lze v jeho nabídce ⋮. Pro přesný úsek zvolte <b>⋮ → Exportovat od – do</b> nebo <b>nůžky</b> nad časovou osou. Dostanete jeden soubor vcelku. <b>Natrvalo nechat v NVR</b> ve stejném okně uloží a zamkne jen tento úsek.</li>
+      <li><b>Stáhnout</b> jeden klip lze v jeho nabídce ⋮. Na úsek použijte <b>nůžky</b> nad časovou osou: potáhněte jeho dva konce, nebo střed, kterým posunete celý úsek, nebo stiskněte <kbd>I</kbd> a <kbd>O</kbd>, a ťukněte na kamery, které chcete. <b>Originál</b> dá jeden soubor na kameru, <b>Nechat v NVR</b> uloží a zamkne jen tento úsek.</li>
+      <li><b>Video</b>, od zpomalení 0,25× až po 64×, a <b>GIF</b> dají všechny vybrané kamery do jednoho obrazu; ťukněte v ukázce na dvě a vymění si místo. Soubor vytvoří NVR, takže aplikaci můžete mezitím zavřít. Najdete ho v <b>⋮ nahoře → Exporty</b>, kde ho můžete i přehrát, stáhnout, přejmenovat nebo smazat. Originál tam uložíte přes <b>Do Exportů</b>.</li>
+      <li><b>Rámeček v rohu ukázky</b> vyřízne část obrazu nebo zakryje obličej či okno souseda. Od 0,5× do 2× může mít video <b>zvuk</b> z jedné kamery nebo ze všech.</li>
+      <li><b>Potáhněte okraj bočního okna</b> vedle kamer a změníte jeho šířku. Dvojklik ji vrátí na automatickou.</li>
       <li><b>Smazaný</b> klip čeká 24 hodin v koši: <b>⋮ nahoře → Koš</b>.</li>
       <li><b>Podržte obrázek</b>, nebo na něm nechte myš, a klip se přehraje přímo tam.</li>
       <li>Na telefonu <b>potáhněte obrázek</b> doleva a smažete ho, doprava a zamknete ho, stejně jako v seznamu v Živě a v Záznamech.</li>
@@ -894,7 +1123,8 @@ export const help = {
   app: ['NVR jako appka', `
     <ul>
       <li><b>Nastavení → Vzhled → Appka v tomto zařízení → Nainstalovat</b> dá NVR vlastní ikonu a okno, bez lišty prohlížeče.</li>
-      <li>Prohlížeč to nabídne jen na adrese s <b>https</b>, například za reverzní proxy.</li>
+      <li>Prohlížeč to nabídne jen na adrese s <b>https</b>. Certifikát pro vaši doménu si NVR umí vyřídit samo: nastavte <code>NVR_DOMAIN</code>, postup je v README.</li>
+      <li><b>Nastavení → Váš účet → Zapnout kód z mobilu</b>: k přihlášení je pak potřeba i kód z ověřovací aplikace. Zapněte ho, pokud je NVR dostupné z internetu. Při ztrátě mobilu nastavte nové heslo: správci admin přes <code>NVR_PASSWORD</code>, ostatním v <b>Nastavení → Uživatelé</b>.</li>
       <li><b>iPhone a iPad</b>: otevřete stránku v Safari, ťukněte na <b>Sdílet</b> a potom <b>Přidat na plochu</b>.</li>
       <li>Appka ukazuje totéž co stránka, takže potřebuje spojení s NVR. Zprávy o pohybu chodí přes ntfy, viz Další lidé a upozornění.</li>
     </ul>`],
@@ -920,10 +1150,11 @@ export const help = {
     <p>Příliš mnoho zbytečných klipů?</p>
     <ol>
       <li>Několik z nich označte v jejich nabídce ⋮ jako <b>falešný poplach</b>.</li>
-      <li>Otevřete <b>Nastavení → Kamery → ⋮ → Návrhy podle falešných poplachů</b>. NVR ukáže, co by pomohlo a o co byste přišli.</li>
+      <li>Otevřete <b>Nastavení → Kamery → ⋮ → Návrhy nastavení</b>. NVR ukáže, co by pomohlo a o co byste přišli.</li>
       <li>Dokud nezvolíte <b>Použít</b>, nic se nezmění.</li>
     </ol>
-    <p>Na kočky a stromy u cesty jsou <b>Zóny a velikost pohybu</b> v nastavení kamery.</p>`],
+    <p>Na kočky a stromy u cesty jsou <b>Zóny a velikost pohybu</b> v nastavení kamery.</p>
+    <p>Slunce, lampa nebo přizpůsobení kamery tmě klip nezačne, když se nic jiného nezmění. Kde na světle záleží, zapněte <b>Samotná změna světla</b>.</p>`],
   tapo: ['Nahrávky Tapo kamer', `
     <p>Tapo kamery nahrávají na vlastní SD kartu. Rozšíření „Tapo: Cameras Control“ je kopíruje do Home Assistanta a NVR je ukáže ve stejné časové ose.</p>
     <ol>
@@ -947,10 +1178,15 @@ export const help = {
       <li><b>Záznamy</b> a <b>Události</b> pak mají filtr na osoby, zvířata a vozidla, ta i podle barvy.</li>
       <li><b>Zaparkované vozidlo</b> klipy neoznačuje. Vidíte ho u živého obrazu i s barvou a časem, odkdy tam stojí.</li>
       <li>V černobílém nočním obrazu barvu nezná. Malé, vzdálené nebo napůl skryté věci může přehlédnout, i auto za plotem nebo keřem.</li>
+      <li><b>Najít podobné</b> v nabídce klipu se zvířetem ukáže klipy se stejně tmavým nebo světlým zvířetem, obvykle s toutéž kočkou.</li>
       <li><b>Špatnou značku</b> opravíte v nabídce klipu: <b>Toto není osoba</b>. Zmizí i z podobných klipů a co celé hodiny vypadá stejně, to se naučí samo.</li>
+      <li><b>Statistiky</b> v Nastavení → Rozpoznávání ukážou, kolik značek bylo špatných a co se z toho naučilo. Kočku označenou jako člověk opravíte přes <b>Tohle je zvíře, ne osoba</b>. Naučený omyl tam jde i zapomenout.</li>
+      <li>Když na obrázcích z klipu nikdo není, NVR se podívá i <b>do jeho videa</b>.</li>
+      <li>Náhledy <b>Tapo klipů</b> jsou z chvíle, než někdo přijde, proto se NVR podívá i dovnitř těchto klipů a za náhled vezme snímek, na kterém někdo je. Dá se to vypnout.</li>
+      <li>Někdo na klipu je a značka chybí? V nabídce klipu je <b>Doplnit chybějící značku</b>.</li>
       <li>Kočka zezadu vypadá jako člověk v dálce. Kde kamera vidí skoro jen zvířata, označí proto jako zvíře i malou nejistou osobu.</li>
-      <li>Mýlí se pořád? <b>Přístup pro ladění</b> v Nastavení dovolí jednomu počítači z vaší sítě 7 dní číst klipy, náhledy a co se rozpoznalo, aby ten, kdo vám pomáhá, našel příčinu.</li>
-      <li>Příčinu může hledat i <b>AI asistent</b>, například Claude: NVR je i MCP server, jen pro čtení. Jak ho připojit, je v dokumentaci.</li>
+      <li>Mýlí se pořád? <b>Přístup pro ladění</b> v Nastavení dovolí jednomu počítači z vaší sítě 7 dní číst klipy, náhledy a co se rozpoznalo, aby ten, kdo vám pomáhá, našel příčinu. AI asistent na něm smí i opravit špatnou značku, pokud to nevypnete.</li>
+      <li>Příčinu může hledat i <b>AI asistent</b>, například Claude: NVR je i MCP server. Jak ho připojit, je v dokumentaci.</li>
       <li><b>Nastavení → Upozornění</b> může posílat zprávy například jen o osobách.</li>
     </ul>`],
   people: ['Další lidé a upozornění', `
@@ -971,6 +1207,7 @@ export const help = {
       <dt><kbd>N</kbd></dt><dd>ze záznamu na živý obraz</dd>
       <dt><kbd>T</kbd></dt><dd>podržením mluvíte přes živou kameru</dd>
       <dt><kbd>S</kbd></dt><dd>uložit obrázek</dd>
+      <dt><kbd>/</kbd> <kbd>Ctrl K</kbd></dt><dd>hledat cokoli</dd>
       <dt><kbd>X</kbd></dt><dd>falešný poplach</dd>
       <dt><kbd>I</kbd> <kbd>O</kbd></dt><dd>začátek a konec úseku k exportu</dd>
       <dt><kbd>F</kbd> <kbd>M</kbd></dt><dd>celá obrazovka, zvuk</dd>
@@ -991,6 +1228,8 @@ export const help = {
     <p>V nastavení kamery ji vyberte v části <b>Časosběr, rozpoznávání, mluvení, otáčení</b>. Rozšíření musí v Home Assistantu fungovat.</p>
     <h4>Chybí klip z Tapo kamery</h4>
     <p>Rozšíření stahuje klipy postupně a chvíli to trvá. Podívejte se v Home Assistantu, jestli synchronizace kamery běží.</p>
+    <h4>Tapo kamera dělá mnoho prázdných klipů</h4>
+    <p>O nahrávání rozhoduje sama kamera. V aplikaci Tapo jí v nastavení detekce pohybu snižte citlivost nebo vyberte oblast bez silnice a stromů. Co je mimo ni, kamera potom nenahraje.</p>
     <h4>Jiný uživatel nic nevidí</h4>
     <p>Povolte mu kamery v části <b>Nastavení → Uživatelé</b>.</p>
     <h4>Klip má špatnou značku nebo žádnou</h4>

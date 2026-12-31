@@ -55,6 +55,16 @@ func eventually(t *testing.T, what string, cond func() bool) {
 	t.Fatalf("timed out waiting for %s", what)
 }
 
+// learnBitrate waits until the detector knows the usual size of frames.
+func (r rig) learnBitrate(t *testing.T) {
+	t.Helper()
+	eventually(t, "the usual size of frames", func() bool {
+		r.mu.Lock()
+		defer r.mu.Unlock()
+		return r.motionScore > 0 // it is measured only after enough of them
+	})
+}
+
 func (r rig) clips() []Recording { return r.store.List(RecordingFilter{}) }
 
 func TestManualRecordingIsPlayable(t *testing.T) {
@@ -112,7 +122,7 @@ func TestHybridNeedsVisibleChange(t *testing.T) {
 		c, _ := r.jpeg.Observe(testmedia.JPEG(false))
 		return c.Area == 0
 	})
-	time.Sleep(600 * time.Millisecond) // bitrate baseline
+	r.learnBitrate(t)
 	r.fake.FrameSize.Store(6000)
 	time.Sleep(700 * time.Millisecond)
 	if r.Status().Recording {
@@ -167,12 +177,11 @@ func TestHybridRecordsWhenSnapshotsFail(t *testing.T) {
 	t.Parallel()
 	r := newRig(t, config.ModeHybrid, nil)
 	r.fake.NoJPEG.Store(true)
-	time.Sleep(600 * time.Millisecond)
+	r.learnBitrate(t)
 	r.fake.FrameSize.Store(8000)
 	eventually(t, "motion recording", func() bool { return r.Status().RecordingTrigger == triggerMotion })
-	if r.Status().LastError == "" {
-		t.Error("broken snapshots should be reported in the camera status")
-	}
+	// A busy computer may not have asked for a snapshot yet.
+	eventually(t, "the broken snapshots in the camera status", func() bool { return r.Status().LastError != "" })
 }
 
 func TestStalledStreamReconnects(t *testing.T) {
@@ -285,7 +294,7 @@ func TestThumbShowsTheMost(t *testing.T) {
 		_ = jpeg.Encode(&buf, img, nil)
 		return buf.Bytes()
 	}
-	look := motion.NewJPEGDetector(20, 1, 0, nil)
+	look := motion.NewJPEGDetector(20, 1, 0, false, nil)
 	hit := func(width int) motionHit {
 		data := picture(width)
 		change, err := look.Observe(data)

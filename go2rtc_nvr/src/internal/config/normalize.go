@@ -34,10 +34,11 @@ func factoryDefaults() Defaults {
 		BitrateMinBytes:    900,
 		BitrateConsecutive: 5,
 		JPEGIntervalMS:     2000,
-		JPEGThreshold:      20,
+		JPEGThreshold:      15,
 		JPEGAreaPercent:    1.0,
+		LightMotion:        SoundOff,
 		TimelapseMinutes:   60,
-		Recognition:        Recognition{People: true, Animals: true, Vehicles: true}, // off, as it costs the most
+		Recognition:        Recognition{People: true, Animals: true, Vehicles: true, Shorten: true, Inside: true}, // off, as it costs the most
 	}
 }
 
@@ -113,6 +114,11 @@ func (d *Data) migrate() {
 	if d.Version < 5 && d.Defaults.PostRecordSeconds == 10 {
 		d.Defaults.PostRecordSeconds = def.PostRecordSeconds
 	}
+	// Since a change of light is no motion, a smaller difference finds a cat in the
+	// shadow without more needless clips.
+	if d.Version < 6 && d.Defaults.JPEGThreshold == 20 {
+		d.Defaults.JPEGThreshold = def.JPEGThreshold
+	}
 	d.Version = max(d.Version, currentVersion)
 }
 
@@ -120,6 +126,9 @@ func (v *Defaults) normalize() {
 	def := factoryDefaults()
 	if !ValidMode(v.MotionMode) {
 		v.MotionMode = def.MotionMode
+	}
+	if v.LightMotion != SoundOn {
+		v.LightMotion = SoundOff
 	}
 	if v.Sound != SoundOff {
 		v.Sound = def.Sound
@@ -160,6 +169,9 @@ func (c *Camera) normalize() {
 	}
 	if c.Sound != SoundOn && c.Sound != SoundOff {
 		c.Sound = ""
+	}
+	if c.LightMotion != SoundOn && c.LightMotion != SoundOff {
+		c.LightMotion = ""
 	}
 	if c.Recognize != SoundOn && c.Recognize != SoundOff {
 		c.Recognize = ""

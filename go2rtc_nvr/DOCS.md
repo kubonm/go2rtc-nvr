@@ -17,6 +17,10 @@ The same guide in short, with a search, is in the panel under **⋮ → Guide**.
 ## Live view
 
 - **Click a camera** in the live view to see it in HD, with recording, sound and its latest clips. The **⋮** menu on a camera shows its state and opens its settings.
+- **Search**: the magnifier at the top, `/` or `Ctrl K`. It finds cameras, days, times and what was seen, also together ("person yesterday", "garden 14:30", "Monday"), and also exports, settings and topics of the guide. Accents and capitals do not matter. The page searches what it knows already, so the NVR has no work with it. **Settings** have a field of their own that shows only the cards with a match.
+- **Right click** with a mouse on a camera, a clip, an event, the picture of a recording, the timeline, an export or a row of the settings opens its menu.
+- **Arrangement**: with an odd number of cameras the first ones get larger, so that the window is filled, or the last row is in the middle. **⋮ → Layout** sets a fixed number of columns instead.
+- **When go2rtc does not answer**, and all cameras have the same problem, one message says so instead of one in each picture.
 - **Order of cameras** (**⋮** in Live): drag the cameras into the order in which everybody sees them, live and in playback. With a keyboard use the arrow keys.
 - **Only watch** (**⋮** of an open camera, or of one under **Settings → Cameras → Not added**): nothing is recorded and the stream is open only while somebody watches it.
 - **Record by hand** with the red button of an open camera, also without motion. A second press ends it. A camera set to **Live view only** records nothing, not even by hand.
@@ -27,16 +31,20 @@ The same guide in short, with a search, is in the panel under **⋮ → Guide**.
 - **Delay of the live view**: the picture starts through the NVR and changes to WebRTC when the browser can reach go2rtc directly, usually at home (port 8555 of go2rtc, UDP or TCP). Away from home it stays with the NVR and needs no open port. WebRTC cannot carry AAC sound, so a camera with it goes through the NVR while its sound is on. **⋮ → State of the camera** tells which way is used. The NVR checks the rights before it lets a browser connect; a browser that is connected learns the address of go2rtc.
 - **Save data** (**Settings → Appearance**): on mobile data the live view uses the detection stream, also for a single camera. HD can be turned on in the **⋮** menu of the camera. An iPhone does not tell the kind of connection, so choose **Always** there if you need it. Recordings exist in full quality only.
 - **Theme and language** follow Home Assistant. The app speaks English, Slovak, Czech and German. You can choose others for one device under **Settings → Appearance**.
+- **Width of the panel** next to the picture, on a computer or a tablet: drag its edge in **Live** or **Playback**. A wider panel shows the clips with larger pictures and in more columns, and the cameras get smaller. The small arrow below the edge hides the panel, and brings it back. A double click on the edge makes it automatic again. Each device remembers its own.
+- **Animations** are short and move only what the graphics card moves by itself. They are off when your device asks for reduced motion, and **Settings → Appearance** turns them off on one device.
 - **Vibration** on a phone: a tiny one for turning, talking, recording, a photo and deleting. **Settings → Appearance** turns it off on that device.
 
 ## Playback
 
-- **Cameras**: the chips show one camera, which starts with its latest recording, or **All** at the moment that plays now. For some of them use **⋮ → Choose cameras**, or hold `Ctrl` and click.
+- **Cameras**: the chips show one camera, which starts with its latest recording, or **All** at the moment that plays now. For several of your choice click **Choose cameras** beside them (on a phone the icon with ticks) and add or take away cameras, or hold `Ctrl` and click. **Export**, which appears next to it, goes on to the export of just these.
 - **Move within a recording** with the slider in the picture (below it on a phone), which shows a preview of the place under the cursor or finger, through the day with the timeline below it. A click on the picture or on the clip that plays in the list pauses it. On a phone the picture stays at the top while you scroll and gets the controls once the player is out of sight.
 - **The picture itself**: hold it and it plays twice as fast until you let go. Move it aside to go through time; from edge to edge it is one minute of recordings, across the clips. An enlarged picture is moved instead.
 - **Colours**: every camera has its own on the timeline, in Live, in the lists and on its button. **Settings → Cameras → Colours of cameras** changes them for everybody, to one of the offered colours or any other.
-- **Loading ahead**: up to 45 seconds of watching, at every speed and as far as the memory of the device allows, so that clips follow each other without a stop and a short failure of the network is not seen. While saving mobile data only the next clip is loaded, two from 4× on. At 16× a camera needs 16 times its usual data, for example 24 Mbit/s for a camera with 1.5 Mbit/s.
-- **Timeline**: a click plays that moment, or the closest clip when there is none. While something plays, the timeline goes along with it, but once you move it away it stays there until you choose a clip, skip or bring the playhead back into view.
+- **Loading ahead**: up to 45 seconds of watching, at every speed and as far as the memory of the device allows, so that clips follow each other without a stop and a short failure of the network is not seen. While saving mobile data only the next clip is loaded, two from 4× on. At 8× and 16× it is up to 25 seconds, and what is needed first is loaded first: the picture you are waiting for comes before any clip that plays later.
+- **8× and 16×** play whole clips from memory at as many cameras as the connection and the device can manage, those with the least data and pictures first. A camera with 10 pictures a second and 0.5 Mbit/s needs 8 Mbit/s and 160 pictures a second at 16×, one with 25 pictures and 1.5 Mbit/s already 24 Mbit/s and 400 pictures. The player begins with 400 pictures a second in all, tries more once that goes well for 8 seconds, and plays fewer cameras as a whole at once when one shows no new picture for 0.3 seconds or stays uneven. Only that camera changes to its keyframes, the others play on. What it has learned is kept in the browser for 7 days.
+- **The other cameras show only keyframes**, the complete pictures that a camera sends every 1 to 6 seconds, with a short soft change between them. So does every clip until the whole one has come. The NVR picks them out of the clip without encoding anything, which usually takes less than half the data. A camera that is late for up to 0.6 seconds keeps its last picture while the others play on. When the line cannot bring all keyframes in time, the player asks for every second to fourth one only, and for more again as soon as it can. Once you pause or slow down, every frame is there again. A device that is set to reduce motion changes the pictures without softening.
+- **Timeline**: rest with the mouse on a clip and you see the picture of exactly that moment. A click plays that moment, or the closest clip when there is none. While something plays, the timeline goes along with it, but once you move it away it stays there until you choose a clip, skip or bring the playhead back into view.
 - **Latest**, at the top, is there when something newer was recorded than what plays. When clips come meanwhile, it says how many and plays them from the first one.
 - **Go to a time**: tap the time in the player, press `G` or use **⋮ → Go to a time**, and type the day and the time. When nothing was recorded in that minute, the closest recording plays and you are told so.
 - **Live** in the player leaves the recording and shows the same camera live.
@@ -48,20 +56,29 @@ The same guide in short, with a search, is in the panel under **⋮ → Guide**.
 ## Events
 
 - **Events**: clips less than a minute apart are listed as one event, also from different cameras. The arrow next to it shows all of them. The files stay separate.
+- **To Exports** (**⋮**, or a right click) stores the original of a clip or of a whole event in the folder [Exports](#locking-and-exporting) with one tap. In **Playback** the same is in the **⋮** menu of the player.
 - **Preview**: hold a picture, or leave the mouse on it, and the clip plays right there at double speed.
 - **A deleted recording** waits in the bin for 24 hours, see [Disk space](#disk-space).
 - **On a phone, swipe a picture** to the left to delete it or to the right to lock it. The lists in **Live** and **Playback** work the same way.
-- The number on **Events** counts recordings of motion since your last visit. It is the same on all devices where you are signed in as the same user.
+- The number on **Events** counts events with motion since your last visit, joined like in the list. With recognition those in which nothing was recognized do not count. It is the same on all devices where you are signed in as the same user.
 - **Length of clips**: 6 seconds before the motion and 25 seconds after it. Both can be changed under **Settings → Recording and motion**, or for a single camera.
 
 ## Locking and exporting
 
 - **Lock** a clip in Playback or Events and it is never deleted, neither automatically nor by hand, until you unlock it.
-- **Export from – to**: open it with **⋮ → Export from – to** in Playback. Type both times or move them by seconds, and check the pictures of both ends. You can also click the scissors above the timeline, drag the ends of the section (or press `I` and `O`) and then download.
-  - You get one MP4 per camera, in one piece: the clips are joined without the gaps between them and without loss of quality. More files are offered only if the picture format of the camera changed in between, such as its resolution.
-  - The file plays exactly from – to. The media in front of the start, up to the nearest keyframe, stays in the file but is hidden; a few simple players show it.
-  - Up to 3 hours of recordings at once. Nothing is stored on the disk of the NVR.
-- **Keep in the NVR for good**, in the same window, saves the section as a locked clip instead of downloading it. It begins at the keyframe before the start, as nothing is encoded. A clip that lies in the section as a whole is just locked. Turn on **Move the original longer clips to the bin** to free their space. It needs the right to control the camera.
+- **Export a section**: click the **scissors** above the timeline, or **⋮ → Export from – to**. The timeline then works like an editor of videos: every camera has its track, and the section has a frame with two handles. Drag them, and the player shows the picture at that place. Drag the middle to move the section as a whole; its length stays. You can also press `I` and `O` at the moment that plays, type both times, or move them by a second. Click cameras above to add them or take them away. The settings are beside the timeline, on a phone below it, and the last section comes back when you open the export again.
+  - **Original** downloads one MP4 per camera, in one piece: the clips are joined without the gaps between them and without loss of quality. More files are offered only if the picture format of the camera changed in between, such as its resolution. With several files the browser may ask once whether the page can download them all. **To Exports** stores the same files in the folder below instead, to be played there or downloaded later. It needs the right **Watch and control**.
+  - The file plays exactly from – to. The media in front of the start, up to the nearest keyframe, stays in the file but is hidden; a few simple players show it. Up to 3 hours of recordings at once. Nothing is stored on the disk of the NVR.
+  - **Video** and **GIF** make one file of all chosen cameras, from 0.25× (slow motion) to 64×. A video can be up to an hour long. A GIF has 10 pictures a second, a video 25. The cameras are **side by side**, **below each other** or in a **grid**: choose two in the preview and they change places. Time without a recording is left out.
+  - **Sound** is in videos from 0.5× to 2×, where people can still be understood: of **all cameras together** or of the one you choose. The pitch stays the same. The NVR makes it, so it is missing in files that the browser makes, see below. Originals always have the sound that was recorded.
+  - **Cut-out and covering**: click the frame in the corner of a camera in the preview. **Cut-out** enlarges a part of the picture up to 8×; use the slider or the wheel, and drag the bright part. **Cover a part** leaves only a few large squares of each rectangle you draw, for a face, a number plate or a window of a neighbour. What was there cannot be got back from the file. A cover stays in its place and does not follow what moves, so watch the finished video before you share it. Both are only for videos and GIFs, last until the page is closed, and never change the recording.
+- **Exports** (**⋮ at the top of Playback → Exports**, or the folder in the panel) is the folder with finished videos and GIFs, also those of timelapses, and with originals you have put there. Each one has a picture; click it and it plays right there, over and over, and the arrows go to the next one. Download them on any device, and rename or delete them in the **⋮** menu. A renamed file has its new name also when it is downloaded.
+  - **The NVR makes videos and GIFs of recordings**, with `ffmpeg`, which is a part of the add-on and of the Docker image. You can close the app meanwhile. It works on one file at a time, with the lowest priority and on half of the processor cores at most, so recording always goes first. About 7 minutes of three Full HD cameras at 16× took 18 seconds on two threads of a desktop processor; a small board needs several times longer. `ffmpeg` runs only during that work.
+  - **Your browser makes those of timelapses**, and also those of recordings when the NVR runs without `ffmpeg` or you may not control the cameras. Then it sends the file to the NVR. Keep the page open until it is done.
+  - A small button at the bottom shows how far it is and opens the list, where you can stop it. More of them wait for each other.
+  - Whoever may see all cameras in a file sees it. Storing one needs the right **Watch and control** for all of them; without it, or when the NVR cannot store it, the file is downloaded at once. Deleting needs **Control and delete**, or having made the file.
+  - Nothing deletes them by itself. **Settings → Storage** shows how much space they take. All together can have 5 GB, and they do not count to the quota of the recordings.
+- **Keep in the NVR**, in the same panel, saves the section as a locked clip instead of downloading it. It begins at the keyframe before the start, as nothing is encoded. A clip that lies in the section as a whole is just locked. Turn on **Move the original longer clips to the bin** to free their space. It needs the right to control the camera.
 
 ## Talking through a camera
 
@@ -107,7 +124,7 @@ Always the same hour is calmer over a longer time. Pictures older than 30 days a
 - **Fast timelapse**, at the bottom of the window, is for a storm, a sunset or building work: a picture every 5 seconds to 5 minutes, for 1 to 72 hours. It begins at once, or up to 30 days ahead when you choose **Begins → Later**. It ends by itself and goes on after a restart of the NVR. A camera has one at a time, and one that has not begun yet can be called off in the same window. While it runs, a badge on the live picture shows the number of pictures. Tap it to see the latest picture, the time left and the reason when pictures do not come. When it has been finished, the open page says so. **⋮ at the top → Finished timelapses** lists those of all cameras; tap one to play or save it, or delete it there. It is also in the menu **Period** of its camera. go2rtc starts `ffmpeg` for every picture, so a short interval is work for the computer that runs go2rtc. The pictures stay in the folder `timelapse` until you delete them. Starting one needs the right **Watch and control**, deleting it **Control and delete**.
 - **Then and now**, also at the bottom, lays two pictures of a camera over each other. Choose two days and the time of day, and move the edge between them. When there is no picture of that moment, the closest one is taken.
 - **Month in one picture**, next to it, makes a calendar with one picture of every day from the chosen time of day, or up to 2 hours from it. A tap on a day opens its recordings, the arrow at the top saves the calendar as a JPG.
-- **The arrow at the top** saves the chosen pictures as a **video**, a **GIF** or just the picture on the screen, in three sizes, with or without the date. Your browser makes the file, so it is no load for the NVR. On a page without `https` a video takes as long as playing it.
+- **The arrow at the top** saves the chosen pictures as a **video**, a **GIF** or just the picture on the screen, in three sizes, with or without the date. Your browser makes the file, so it is no load for the NVR, and videos and GIFs go to [Exports](#locking-and-exporting). You can close the timelapse meanwhile, but not the page. On a page without `https` a video takes as long as playing it.
 - **Smooth transitions** under **More options**, or when saving, make the pictures melt into each other. From 25 pictures a second on there is nothing to smooth. A GIF gets several times larger with them.
 - A GIF is much larger than a video, so its size is estimated first. It works everywhere, also in messages and e-mails.
 - After 30 days one picture in 3 hours stays, after three years all are deleted. A year of one camera takes about 400 MB, with a picture every 15 minutes about 650 MB. This does not count to the quota of the recordings, and **Clear disk** does not delete it.
@@ -151,21 +168,22 @@ When the snapshot does not come, `hybrid` rather records: a clip too many is bet
 | Setting | Default | What it does |
 | :--- | :--- | :--- |
 | Before motion | 6 s | How much from before the motion belongs to the clip. It is kept in memory |
-| After motion | 25 s | The clip ends when nothing moves for this long |
+| After motion | 25 s | The clip ends when nothing moves for this long. When something moves again within the time before motion, the same clip goes on. One in which nothing is recognized is [shortened](#recognition) |
 | Longest clip | 300 s | A longer recording goes on in the next clip without a gap |
 | Sound in recordings | on | Off leaves it out; the live view still has it |
 | Bitrate threshold | 1.85× | How many times larger than usual the frames have to be. Lower is more sensitive |
 | Smallest P-frame | 900 B | Smaller frames never count as motion |
 | Frames above the threshold | 5 | How many in a row are motion |
 | Snapshot interval | 2000 ms | How often pictures are compared in the mode `jpeg` |
-| Brightness change | 20 | By how much of 255 a spot has to change to count |
+| Brightness change | 15 | By how much of 255 a spot has to change to count |
 | Changed area | 1 % | How much of the picture has to change |
+| Change of light alone | does not record | The sun, a lamp or a camera that adapts to the dark, while nothing else changes. See [below](#tuning-motion-detection) |
 
-The last seven are under **Fine tuning** and rarely need a change. Rather mark needless clips as false alarms, as described below. If the camera has a second, smaller stream in go2rtc, choose it as the **detection stream**: it saves work with snapshots and is used in the grid of the live view.
+The last eight are under **Fine tuning** and rarely need a change. Rather mark needless clips as false alarms, as described below. If the camera has a second, smaller stream in go2rtc, choose it as the **detection stream**: it saves work with snapshots and is used in the grid of the live view.
 
 ## Tuning motion detection
 
-The easiest way: open the menu of a needless clip and mark it as a **false alarm** (`X` in Playback). When you have marked a few, choose **Settings → Cameras → ⋮ → Suggestions from false alarms**. The NVR compares them with the other clips of that camera and shows which size of motion, threshold or zone would have avoided them, and how many other clips it would have cost. Nothing changes until you apply it. Clips from versions before 2.0 contain no measurements.
+The easiest way: open the menu of a needless clip and mark it as a **false alarm** (`X` in Playback). When you have marked a few, choose **Settings → Cameras → ⋮ → Suggested settings**. The NVR compares them with the other clips of that camera and shows which size of motion, threshold or zone would have avoided them, and how many other clips it would have cost. With [recognition](#recognition) turned on, it also learns from clips in which nothing was recognized, once there are at least 20 of them and 20 others: it suggests a change that would avoid at least a fifth of them and lose at most one in twenty of the others. Somebody may have been missed in a few of the empty ones, so look at some of them first. Nothing changes until you apply it. Clips from versions before 2.0 contain no measurements.
 
 To set it by hand, open **⋮ → State of the camera** and walk past the camera. The bar at **Motion** shows the current frame size, the mark the threshold.
 
@@ -173,30 +191,37 @@ To set it by hand, open **⋮ → State of the camera** and walk past the camera
 - **Missed motion**: lower the threshold (for example to 1.5). If the bar does not move even when somebody walks by, the camera has a constant bitrate: switch it to VBR, or use `jpeg` for it.
 - **Cats and other small animals**: set the smallest size of motion under **Settings → Cameras → Zones and size of motion**. A dashed box shows it in the picture. Close to the camera even a cat is large.
 - **Only part of the picture matters**: draw detection zones in the same place.
+- **The light changes**: when the sun comes out, a lamp turns on or the camera adapts to the dark, things get lighter or darker but keep their shape. The NVR compares the shapes in the changed part of the picture and starts no clip when they are the same. Somebody who walks through changes them, also when the light changes at the same time, and even a cat mostly does. A camera that turns its night vision on or off changes everything at once, so such a pair of pictures is not compared and the next one tells whether somebody is there. Turn **Change of light alone** on where headlights or a torch should start a clip. Something small that comes in the very moment the light changes may start the clip a little later.
 
-Zones and the size work in the `hybrid` and `jpeg` modes, which compare pictures.
+Zones, the size and the check of light work in the `hybrid` and `jpeg` modes, which compare pictures.
 
 ## Recognition
 
 **Settings → Recognition** marks clips that show a person, an animal or a vehicle. It is off by default, as it is the most demanding thing the NVR does.
 
-- **What it looks at**: only pictures that the NVR has anyway, which are the thumbnails of clips and the timelapse. It never decodes video and asks go2rtc for nothing. Everything stays on your device.
-- **What it costs**: about 0.2 s of one core of a Ryzen 5 7600 and 20 MB of memory for a picture in Full HD, less for a smaller one, and nothing in between. A weak computer may need a few seconds.
+- **What it looks at**: only pictures that the NVR has anyway, which are the thumbnails of clips and the timelapse. When the thumbnail shows nobody, for example only a door that moves, it looks at up to four other pictures that the check of motion compared during the clip, and stops at the first one that shows somebody well. The one that shows the most becomes the thumbnail. When nobody is in any of them, the place that changed the most is looked at once more from close up. It asks go2rtc for nothing and decodes no video, except a few pictures of clips from Tapo cameras, see below. Everything stays on your device.
+- **What it costs**: about 0.2 s of one core of a Ryzen 5 7600 and 20 MB of memory for a picture in Full HD, less for a smaller one, and nothing in between. A clip that shows nobody costs up to five pictures and the closer look, which takes half as long. A weak computer may need a few seconds for one; when it takes more than half a second, only the thumbnail is looked at.
 - **People, Animals, Vehicles**: choose what to look for. It tells that there is a person, not who. Things that are small, far away or half hidden are missed now and then, animals at night more often. A cat seen from behind may still be taken for a person; correct it as described below.
 - **Vehicles** mark a clip only when they came, left or move. A parked one is shown with the live picture, with its colour and the time since when it stands there. It counts as gone after three pictures without it. Clips of Tapo cameras come late, so the time is corrected as soon as they arrive.
 - **A vehicle behind a fence, a bush or a gate** may not be found at all, not even when you see its colour, as the model needs its shape. A camera that sees it freely helps, a lower limit does not.
 - **Close and far**: the picture is looked at twice, large for what is far away and small for somebody right at the camera, which costs only a little more.
 - **Every camera learns what it sees.** Where nearly everything small that moves is an animal, a doubtful small person is an animal as well, for example a cat from behind in a cellar. One that is seen clearly stays a person, and so does everybody at a camera that sees people of that size.
-- **Doubtful things** get a second look from close up. What moved helps, too: a cat in the dark counts even when it is hard to recognize, if it is the thing that moved. When the whole picture changes, as after turning on a light, only what is clear counts. A vehicle counts at once only when it is seen clearly, a doubtful one only at a camera that has clearly seen one before. So a shelf in a cellar is no car.
+- **Doubtful things** get a second look from close up. What moved helps, too: a cat in the dark counts even when it is hard to recognize, if it is the thing that moved. When the whole picture changes, as after turning on a light, only what is clear counts. Something that stands still and only looks a little like a person, for example a chair with a towel, does not count when the motion was elsewhere. A vehicle counts at once only when it is seen clearly, a doubtful one only at a camera that has clearly seen one before. So a shelf in a cellar is no car.
 - **The colour** needs a colour picture, by day or under a street lamp. In a black and white night picture the NVR keeps the last known one.
 - **What is recognized is not a proof.** Use it to find a clip, not to rely on it: nobody recognized does not mean that nobody was there. The clip itself is recorded in any case.
-- **Look more closely** (off) goes through up to five pictures of a clip instead of one.
+- **Shorten empty clips** (on): a clip in which nothing is recognized keeps only 10 s after the last motion instead of the whole time set under **After motion**. Whether anything is there is known only at the end, so the file is written whole and then cut, which copies nothing.
+- **Look inside of clips** (on): when none of the pictures taken during a clip shows anybody, up to four moments of its video are looked at: from one second before the motion to four seconds after it began. A camera is asked for a picture only every two seconds or so, and a cat is quicker. In a test with 36 clips without a mark somebody was found in 10 of them and nothing was made up, though two cats at the edge were taken for a person. Such a clip takes up to 2 s of one core. Clips of **Tapo cameras** need it most: these cameras start a clip some seconds before somebody comes, and the thumbnail that the integration stores is from the beginning. When it shows nobody, up to four pictures from inside of the clip are looked at, until one shows a person or an animal. In a test with 171 clips of three cameras 95 were marked with a person or an animal instead of 23. After an animal the search goes on, because somebody who bends down looks like one: a person of about that size takes its place, and a much smaller cat or dog stays marked. The picture that shows somebody becomes the thumbnail of the clip. A small copy of it is kept in the folder `tapo-thumbs` next to the recordings until the integration deletes the clip, as its folder is only read. One picture takes `ffmpeg` about 0.1 s, as it decodes a single whole picture, and the recognition 0.2 s, so 160 clips a day cost at most 3 minutes of one core. Only what is seen clearly counts, and nothing that the thumbnail shows as well. A computer that needs more than half a second for a picture leaves it out, and so does one without `ffmpeg`. The add-on and the Docker image have it.
+- **Look more closely** (off) always goes through up to five pictures of a clip, also when the first one shows somebody. So it finds a cat next to a person as well.
 - Each camera can turn it on or off for itself in **Settings → Cameras → a camera → Timelapse, recognition, talking, turning**.
-- When you turn it on, it looks at the clips of the last day, too. A fast computer uses up to 70 % of one core for it and is done with 300 clips in about 2 minutes. A weak one, which needs over half a second for a picture, uses about a tenth of a core and takes its time. The same happens after an update that changes the recognition itself, which the changelog says; other updates and restarts do not repeat it. Clips of **Tapo cameras** are recognized from the pictures that the integration stores with them.
+- When you turn it on, it looks at the clips of the last day, too. A fast computer uses up to 70 % of one core for it and is done with 300 clips in about 2 minutes. A weak one, which needs over half a second for a picture, uses about a tenth of a core and takes its time. The same happens after an update that changes the recognition itself, which the changelog says; other updates and restarts do not repeat it. Clips of **Tapo cameras** are recognized from the pictures that the integration stores with them and from inside, as described above.
 - **Vehicles by colour**: choose Vehicle in the filter of Playback or Events and the colours that were seen appear next to it.
+- **Find similar** in the menu of a clip with an animal lists up to 60 clips with one that is as dark or as light compared with its surroundings, from all cameras you may see. In a test with a black and a tabby cat nine of ten were right, but two black cats cannot be told apart. It compares a few numbers and looks at no picture again, so it costs nothing. Clips from before version 2.40.0 are included only if they were not older than a day at the update.
 - **A wrong mark** is corrected in the menu of a clip with **This is not a person** (an animal, a vehicle). It disappears also from the clips that show the same thing in the same place, and it does not come back. **Undo** takes it back.
+- **An animal taken for a person**, or the other way round, is corrected with **This is an animal, not a person**. The clip gets the right mark, and so does the next one with the same thing in the same place.
+- **A missing mark** is added in the same menu with **Add a missing mark**. It stays also after an update that looks at the clips again, and it can be taken back there. It says something about this clip only, the recognition learns nothing from it.
 - **It learns by itself**, too. What looks exactly the same in four pictures and for two hours, for example a statue or a coat on a hook, is nobody. For this the NVR keeps an imprint of 8 x 8 shades of grey with each find, so it costs next to nothing.
-- **Learned mistakes** in Settings → Recognition can be forgotten. The clips then get their marks back.
+- **Learned mistakes** in Settings → Recognition can be forgotten, all at once or one by one in **Statistics**, where each is shown with its picture. The clips then get their marks back.
+- **Statistics** next to it show how many clips are marked and how many of the marks were wrong, for each of the last 14 days and for each camera, who corrected them, how often the NVR saw the same thing again and how many marks were missing and added by hand. A wrong mark counts only when it was corrected or learned, so nobody knows of mistakes that nobody told. It counts what is stored already, so it costs nothing.
 
 **Settings → Notifications → Send a message only about** uses it for messages. While a clip is being recorded, up to four pictures are looked at until one shows what you chose.
 
@@ -204,7 +229,7 @@ The model is [YOLOX-Nano](https://github.com/Megvii-BaseDetection/YOLOX) by Megv
 
 ## Load of the computer
 
-The NVR copies streams as they come and never decodes or encodes video. The bottom of **Settings** shows how much processor and memory it takes. That is the NVR alone, not go2rtc and not the whole computer. From the most demanding:
+The NVR copies streams as they come. It decodes video only for exports and for a few pictures of Tapo clips with recognition turned on. The bottom of **Settings** shows how much processor and memory it takes. That is the NVR alone, not go2rtc and not the whole computer. From the most demanding:
 
 1. **Snapshots.** go2rtc starts `ffmpeg` for each one of an H.264 or H.265 camera. This load belongs to go2rtc. The mode `bitrate` needs next to none, a detection stream with a low resolution makes each one cheaper, and `jpeg` is the most expensive mode.
 2. **A fast timelapse** with an interval of a few seconds, for the same reason.
@@ -302,10 +327,11 @@ go2rtc connects to a camera only when somebody needs it, so a camera that is not
 | The microphone button is missing | go2rtc does not know a speaker of the camera, or the user has less than **Watch and control**. The NVR looks for speakers every 5 minutes, and a camera reports its speaker only while it is connected. |
 | The arrows for turning are missing | Choose the camera in its settings under **Timelapse, recognition, talking, turning**. |
 | A Tapo recording is missing | The integration downloads them one after another. Check in Home Assistant that the synchronization of the camera runs and that its entity for it is not disabled. |
+| A Tapo camera makes many clips in which nobody is | The camera itself decides what it records. In the settings of its motion detection in the Tapo app lower the sensitivity, or choose an area without the road and trees. The camera then does not record what is outside of it. |
 | The integration refuses the storage path | The folder has to exist: **Settings → Recordings of Tapo cameras → Create a folder**. |
 | The card is not in the list of cards | Reload Home Assistant on that device, in the app by closing it completely. |
 | Another user sees nothing | Allow them cameras in **Settings → Users**. |
-| A clip shows a person and is not marked, or is marked wrongly | Correct a wrong mark in the menu of the clip. What can be missed is under [Recognition](#recognition). When it goes on, [Access for debugging](#access-for-debugging) shows what the model saw. |
+| A clip shows a person and is not marked, or is marked wrongly | Correct a wrong mark or add a missing one in the menu of the clip. What can be missed is under [Recognition](#recognition). When it goes on, [Access for debugging](#access-for-debugging) shows what the model saw. |
 | "No snapshots for motion detection" in the history | go2rtc did not make a picture in time. A few seconds now and then do no harm, as the NVR records then even without the check. When it lasts, open `http://<address of go2rtc>:1984/api/frame.jpeg?src=<stream>`; a detection stream with a lower resolution, or the mode `bitrate`, helps. |
 | The disk is getting full although recordings are below the quota | Something else takes the space. In Home Assistant look at **Settings → System → Storage**; it is often backups or the database. |
 | "Home Assistant does not let this page in" | The login of the page has ended. Open the panel again from the sidebar. |
@@ -333,7 +359,8 @@ When something is recognized wrongly or a clip is missing, whoever looks for the
 | `/debug/mcp` | the same for an AI assistant, see below |
 
 - It works also with `ingress_only` turned on and in Docker.
-- It never returns video, passwords, users or addresses of servers, and nothing can be changed through it.
+- It never returns whole videos, passwords, users or addresses of servers. Nothing can be deleted, set or controlled through it.
+- Two switches in the same card, on for a computer that you allow, say what an assistant may do besides that: see **pictures from inside of clips** and **correct wrong marks**. You can change them at any time. A computer allowed before version 2.53.0 has both off.
 - Only the computer that showed the code is let in: it has to come from the same address and with its cookie. Keep the file with the cookie to yourself.
 - Text of errors is given without addresses.
 - Requests from the internet, through a proxy or through the gateway of a container are refused.
@@ -358,9 +385,21 @@ The same access is a server of the [Model Context Protocol](https://modelcontext
 | `list_problems` | outages, errors and starts |
 | `list_clips` | clips by time, camera and what they show |
 | `clip_pictures` | thumbnails of up to 5 clips with the marks made in them |
+| `clip_files` | how the files of up to 5 clips are made: codec, size of the picture, keyframes, and how long the disk needs to read them |
+| `playback` | how playing at 4× and faster, and any that had to wait, went in browsers since the start of the NVR: how long it waited and why, and the speed of the line. Pages tell it only while a computer is paired, and it is kept in memory only |
 | `recognize_again` | everything the model sees in the thumbnails of up to 10 clips, with scores |
+| `clip_frames` | pictures of one clip at up to 6 chosen seconds, and what the model sees in them. Needs ffmpeg, which is in the add-on and in the Docker image. Has a switch |
+| `storage` | how much each camera takes and records a day, and for how many days there is room |
+| `exports` | sizes of finished videos and GIFs, and why one failed. Without titles that you wrote |
+| `false_alarms` | what clips marked as false alarms say about the settings of motion of a camera |
+| `log` | the last lines of the log, up to 400, without addresses and names of users |
+| `page_errors` | errors of the page in browsers. Pages tell them only while a computer is allowed, and they are kept in memory only |
+| `learning` | the statistics of learning, with every learned mistake |
+| `correct_mark` | says that a clip shows no person, animal or vehicle, like **This is not a person** in the menu of a clip, and what it is instead. Or that only the marked thing is wrong and the clip shows a person elsewhere. At most 30 times a day. Has a switch |
+| `add_mark` | says that a clip does show a person, animal or vehicle that was missed, or takes back such a mark. Counts to the same 30 times a day and has the same switch |
+| `undo_correction` | takes back a correction made with `correct_mark` |
 
-All tools only read. **The assistant gets pictures from your cameras**, and most assistants send what they read to the company that runs them, so allow it only when you agree with that. The key works only from the paired computer and ends after 7 days; then pair it again.
+All tools but the last three only read. Each change is in the history with the address of the computer, and in the app you can take back all of them in the settings of recognition. **The assistant gets pictures from your cameras**, and most assistants send what they read to the company that runs them, so allow it only when you agree with that. The key works only from the paired computer and ends after 7 days. **7 more days** in Settings → Access for debugging prolongs it before that, afterwards pair it again.
 
 ## Options of the add-on
 
@@ -402,10 +441,13 @@ The name, storage folder, motion mode, retention and quota can also be changed i
 | Place | What is there |
 | :--- | :--- |
 | `<storage_path>/recordings/<camera_id>/<YYYY-MM-DD>/` | Clips as normal MP4 files, each with its thumbnail and a description |
+| `<storage_path>/exports/` | Finished videos and GIFs, each with a description |
 | `<storage_path>/recordings-bin/` | Deleted clips, for 24 hours |
 | `<storage_path>/timelapse/` | Pictures of the timelapse, also of the fast ones |
+| `<storage_path>/tapo-thumbs/` | Thumbnails of Tapo clips from inside of them, about 30 kB each |
 | `<storage_path>/recordings-catalog.json.gz` | A copy of the descriptions of all clips for a quick start. It can be deleted at any time; the next start then takes longer and makes it again |
 | `config.json` | All settings, with passwords. In Home Assistant in the data of the add-on, so its backup includes it; in Docker in `/config` |
+| `certs/` next to it | Certificates from Let's Encrypt with their keys, only [outside of Home Assistant](https://github.com/kubonm/go2rtc-nvr#access-from-the-internet-with-https) |
 | `history.json`, `recognized.json`, `seen.json` next to it | The history, what the recognition has learned, and what each user has already seen |
 
 A **backup** of the add-on in Home Assistant holds the settings. Recordings are in `/media` or on the NAS, so whether they are included depends on what you choose there. Uninstalling the add-on leaves the recordings where they are.

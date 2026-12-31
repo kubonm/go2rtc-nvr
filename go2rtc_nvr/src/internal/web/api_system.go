@@ -190,11 +190,17 @@ func (s *Server) storageLocations(w http.ResponseWriter, r *http.Request) error 
 }
 
 // storageUsage estimates for how many days the space for recordings lasts.
-func (s *Server) storageUsage(w http.ResponseWriter, r *http.Request) error {
+func (s *Server) storageUsage(w http.ResponseWriter, _ *http.Request) error { return ok(w, s.usage()) }
+
+func (s *Server) usage() map[string]any {
 	snap := s.cfg.Snapshot()
 	cameras, perDay := s.store.Usage(time.Now())
 	st := s.store.Stats()
-	resp := map[string]any{"cameras": cameras, "per_day": perDay}
+	exports := int64(0)
+	for _, file := range s.exports.List() {
+		exports += file.SizeBytes
+	}
+	resp := map[string]any{"cameras": cameras, "per_day": perDay, "exports": map[string]int64{"bytes": exports, "max_bytes": nvr.MaxExports}}
 	free, total, found := nvr.DiskSpace(snap.DataDir)
 	room, limit := int64(-1), ""
 	if found {
@@ -206,7 +212,7 @@ func (s *Server) storageUsage(w http.ResponseWriter, r *http.Request) error {
 	if perDay > 0 && room >= 0 {
 		resp["days"], resp["limit"] = float64(room)/float64(perDay), limit
 	}
-	return ok(w, resp)
+	return resp
 }
 
 // clearStorage deletes all recordings that are not locked, of one camera or, for

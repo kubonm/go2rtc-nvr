@@ -23,7 +23,7 @@ function summary(user) {
 
 /** The card for administrators. onChange redraws the settings. */
 export async function usersCard(onChange) {
-  const { users, home_assistant: ha, direct } = await api.get('api/users');
+  const { users, codes, home_assistant: ha, direct } = await api.get('api/users');
   const saved = new Map(users.map(u => [u.id, u]));
   let list = users, known = true;
   if (ha) {
@@ -47,7 +47,7 @@ export async function usersCard(onChange) {
     await onChange();
   });
   const row = user => {
-    const text = [h('strong', {}, user.name), h('small', {}, user.fixed ? t(ha ? 'user_ha_admin' : 'user_owner') : summary(user))];
+    const text = [h('strong', {}, user.name), h('small', {}, [user.fixed ? t(ha ? 'user_ha_admin' : 'user_owner') : summary(user), codes.includes(user.id || '') && t('code')].filter(Boolean).join(' · '))];
     if (user.fixed) return h('div', { class: 'list-row' }, icon('account'), h('div', { class: 'list-main' }, text));
     const edit = () => userDialog(user, ha, onChange);
     const more = iconButton('dots', t('more'), () => openMenu(more, [

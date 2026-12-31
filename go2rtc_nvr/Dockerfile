@@ -19,7 +19,8 @@ COPY src/ ./
 RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w -X main.version=${BUILD_VERSION}" -o /out/go2rtc-nvr .
 
 FROM ghcr.io/home-assistant/base:3.24
-RUN apk add --no-cache ca-certificates tzdata cifs-utils jq
+# ffmpeg makes quick videos and GIFs of the recordings, and runs only then.
+RUN apk add --no-cache ca-certificates tzdata cifs-utils jq ffmpeg
 COPY --from=builder /out/go2rtc-nvr /usr/local/bin/go2rtc-nvr
 COPY run.sh /run.sh
 RUN chmod +x /run.sh

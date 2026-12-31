@@ -9,7 +9,8 @@ import { openFast, openRuns, when } from './fast.js';
 import { openCompare } from './compare.js';
 import { openMonth } from './month.js';
 import { clockOf, Frames, isDark, pick, time } from './frames.js';
-import { between, openExport, SPEEDS } from './tlexport.js';
+import { between, owner } from './savepictures.js';
+import { openSave, SPEEDS } from './tlsave.js';
 import { kindsOf } from './kinds.js';
 import { ReelFrames } from './reel.js';
 
@@ -336,7 +337,14 @@ export const openTimelapse = (first, wanted, clipsOf = '') => attempt(async () =
   speed.onchange = () => { pref.set('tl.speed', Number(speed.value)); summary(); };
   seek.oninput = () => { run(false); at = Number(seek.value); draw(); };
 
-  const save = () => { run(false); if (shown.length) openExport({ frames, names: [...shown], now: shown[at], fps: Number(speed.value), dark: images => skips() && isDark(images), copy: frames.copy && !part.value && !days.value && (fps => frames.copy(fps)) }); else toast(t('tl_nothing')); };
+  const save = () => {
+    run(false);
+    if (!shown.length) return toast(t('tl_nothing'));
+    const names = [...shown], name = `${owner(frames.cams)}_${dayKey(time(names[0]))}_${dayKey(time(names.at(-1)))}`;
+    openSave({
+      frames, names, now: names[at], fps: Number(speed.value), name, dark: images => skips() && isDark(images), copy: frames.copy && !part.value && !days.value && (fps => frames.copy(fps)),
+    });
+  };
   const dialog = openDialog({
     title: t('timelapse'), subtitle: all.length === 1 && first.name, cls: 'timelapse',
     actions: [iconButton('download', t('tl_save'), save),

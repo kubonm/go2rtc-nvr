@@ -1,6 +1,7 @@
 package config
 
 import (
+	"encoding/json"
 	"fmt"
 	"path"
 	"path/filepath"
@@ -28,6 +29,18 @@ type Backup struct {
 	Notify     Notify    `json:"notify"`
 }
 
+// UnmarshalJSON gives settings that did not exist when the backup was made their
+// default instead of nothing, as when the settings of an older version are read.
+func (b *Backup) UnmarshalJSON(raw []byte) error {
+	type plain Backup
+	p := plain{Defaults: factoryDefaults()}
+	if err := json.Unmarshal(raw, &p); err != nil {
+		return err
+	}
+	*b = Backup(p)
+	return nil
+}
+
 // Backup returns the settings for a file, with passwords only on request.
 func (d Data) Backup(secrets bool) Backup {
 	d = d.clone()
@@ -41,7 +54,7 @@ func (d Data) Backup(secrets bool) Backup {
 			b.Servers[i].Password = ""
 		}
 		for i := range b.Users {
-			b.Users[i].Hash = ""
+			b.Users[i].Hash, b.Users[i].Code = "", ""
 		}
 		// Whoever knows the topic can read the messages.
 		b.Notify.URL, b.Notify.Token = "", ""
@@ -64,7 +77,7 @@ func (d *Data) Restore(b Backup) error {
 	}
 	for i := range b.Users {
 		if at := slices.IndexFunc(d.Users, func(u User) bool { return u.ID == b.Users[i].ID }); at >= 0 && b.Users[i].Hash == "" {
-			b.Users[i].Hash = d.Users[at].Hash
+			b.Users[i].Hash, b.Users[i].Code = d.Users[at].Hash, d.Users[at].Code
 		}
 	}
 	if b.Notify.URL == "" {

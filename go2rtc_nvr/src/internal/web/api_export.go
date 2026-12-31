@@ -11,6 +11,10 @@ import (
 	"go2rtc-nvr/internal/nvr"
 )
 
+func originalName(camera string, file *nvr.Export) string {
+	return config.SanitizeID(camera) + "_" + file.StartTime.Local().Format("20060102_150405") + ".mp4"
+}
+
 func (s *Server) prepareExport(r *http.Request) (camera string, files []*nvr.Export, err error) {
 	q := r.URL.Query()
 	start, err1 := time.Parse(time.RFC3339, q.Get("from"))
@@ -48,8 +52,7 @@ func (s *Server) exportVideo(w http.ResponseWriter, r *http.Request) error {
 	h := w.Header()
 	h.Set("Content-Type", "video/mp4")
 	h.Set("Content-Length", strconv.FormatInt(file.SizeBytes, 10))
-	h.Set("Content-Disposition", fmt.Sprintf("attachment; filename=%q",
-		config.SanitizeID(camera)+"_"+file.StartTime.Local().Format("20060102_150405")+".mp4"))
+	h.Set("Content-Disposition", fmt.Sprintf("attachment; filename=%q", originalName(camera, file)))
 	h.Set("Cache-Control", "no-store")
 	if _, err := file.WriteTo(w); err != nil && r.Context().Err() == nil {
 		// The size is already announced, so the browser notices the missing rest.
